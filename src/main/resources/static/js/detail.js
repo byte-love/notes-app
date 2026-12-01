@@ -471,8 +471,10 @@
         try { localStorage.setItem(KEY, off ? '1' : '0'); } catch (e) {}
     };
 
-    let folded = false;
-    try { folded = localStorage.getItem(KEY) === '1'; } catch (e) {}
+    let folded = true;
+    try { folded = localStorage.getItem(KEY) !== '0'; } catch (e) {}
+    if (location.hash && pane.contains(document.getElementById(location.hash.slice(1)))) folded = false;
+    pane.addEventListener('show-comments', () => apply(false));
     apply(folded);
     btn.addEventListener('click', () => apply(!document.body.classList.contains('cmt-off')));
 })();

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{fragments/layout :: head(${pageTitle + ' · byte-love'})}"></head>
-<body>
+<body class="notes-index">
 <header th:replace="~{fragments/layout :: nav}"></header>
 
 <div class="with-tree" th:classappend="${#lists.isEmpty(tree) and categorySlug == null} ? 'no-tree' : ''"

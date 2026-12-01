@@ -219,6 +219,7 @@
             chipText.textContent = anchor.quote ? anchor.quote.slice(0, 80) : '';
             chip.hidden = !anchor.quote;
         }
+        pane.dispatchEvent(new Event('show-comments'));
         form.hidden = false;
         if (anchor.range) {
             paintAnchor(anchor.range);
@@ -649,6 +650,7 @@
 
     const focusThread = (thread) => {
         if (!thread) return;
+        pane.dispatchEvent(new Event('show-comments'));
         pane.querySelectorAll('.cmt-thread.on').forEach((el) => el.classList.remove('on'));
         thread.classList.add('on');
         thread.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
