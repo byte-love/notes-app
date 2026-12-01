@@ -8001,3 +8001,11 @@ html[data-theme='dark'] .cl-latest {
 @media (max-width: 1100px) {
     .note-reader .with-tree .doc-wrap .cmt-pane { display: block; position: static; height: auto; max-height: none; }
 }
+@media (max-width: 560px) {
+    .site-header .tabs {
+        min-width: 0;
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+    .site-header .tab, .site-header .header-tools { flex-shrink: 0; }
+}
