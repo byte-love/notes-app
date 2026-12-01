@@ -17,6 +17,10 @@
     </aside>
 
     <main class="tree-main">
+        <header class="desk-heading">
+            <h1>我的笔记</h1>
+            <a class="desk-create" sec:authorize="isAuthenticated()" th:href="@{/admin/new(kind=${kind.name()})}">＋ 新建笔记</a>
+        </header>
         <div class="page-head">
             <nav th:replace="~{fragments/layout :: mineTabs}"></nav>
             <span class="count" th:text="${#lists.size(items)} + ' 篇'">0 篇</span>
@@ -63,7 +67,9 @@
         </nav>
 
         <!-- 标签筛选：按现在这批内容的自动标签排，条数跟当前星级筛选取交集 -->
-        <nav class="rate-filter tag-filter" th:if="${tagCounts != null and !tagCounts.isEmpty()}">
+        <details class="desk-filter" th:if="${tagCounts != null and !tagCounts.isEmpty()}">
+            <summary th:text="${tagFilter == null ? '全部标签' : tagFilter}">全部标签</summary>
+            <nav class="rate-filter tag-filter">
             <a class="rate-chip"
                th:classappend="${tagFilter == null} ? 'on'"
                th:href="${basePath + (rateFilter != null ? '?rate=' + rateFilter : '')}">全部标签</a>
@@ -74,9 +80,13 @@
                     th:text="${e.value}">0</span>
             </a>
         </nav>
+        </details>
         </th:block>
 
         <!-- 分组外层：收起的分组在这里并排成卡片网格，展开的那组占满整行 -->
+        <div class="desk-columns" th:if="${!#lists.isEmpty(groups)}" aria-hidden="true">
+            <span>标题</span><span>更新时间</span><span>标签</span><span>星级</span>
+        </div>
         <div class="group-grid">
             <th:block th:replace="~{fragments/list :: groupSections(${groups}, ${basePath}, ${nextFrom})}"/>
         </div>
