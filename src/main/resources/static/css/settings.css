@@ -284,6 +284,7 @@ label.setting-row { cursor: pointer; }
 .settings-card .assistant-looks > a { text-underline-offset: 0.16em; }
 .settings-categories .cat-row { padding: 0.65rem 0; }
 .settings-categories .cat-row:last-child { padding-bottom: 0; }
+.settings-categories .cat-new { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .settings-categories input[type="text"] { border-radius: 7px; background: var(--bg-2); padding: 0.4rem 0.65rem; }
 .settings-categories .cat-btn:disabled { cursor: default; }
 .settings-categories .cat-btn-del:hover { color: var(--danger); }
