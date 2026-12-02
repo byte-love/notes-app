@@ -766,9 +766,10 @@ Java / SQL / JS / Python / Shell，其余默认 Java，猜出来写成 `language
 - `static/js/float.js`：两个浮球共用行为——可以拖动换位置（`float-pos:<id>`）；桌面右键隐藏；
   手机第一次点先出「打开 / 隐藏」菜单，勾过「不再显示此提示」后直接打开，长按可以再叫出菜单；
   隐藏状态存 `float:assistant` / `float:timer`；
-- `static/js/assistant.js`：机器人球 + 悬浮窗。正文页从模板的 `data-note-slug / data-note-kind / data-note-title`
+- `static/js/assistant.js` 创建鲸鱼娘入口和对话窗。先显示本地透明预览，悬停、聚焦或打开助手时按需加载 `assistant-whale.js`、模型和绘制库。Cubism Core 从官方地址按完整性校验加载，网络失败、省流量或减弱动画时仍可点预览打开对话。素材版本、作者和非商业许可见[素材署名](../src/main/resources/static/img/whale-q/CREDITS.txt)。
+  正文页从模板的 `data-note-slug / data-note-kind / data-note-title`
   读当前笔记并默认锁定（chip 可点 × 取消），项目页这类没写 data 属性的按 URL 兜底；列表页不锁；
-  球可以拖动（`float-pos:assistant`）；窗口可以拖标题栏移动、拖八条边/四角缩放，位置和尺寸存
+  角色可以拖动（`float-pos:assistant`）；窗口可以拖标题栏移动、拖八条边/四角缩放，位置和尺寸存
   `agent-geo:<账号>`，默认 720×560；打开面板时如果正文有选中文字，会自动以 `> ` 引用进输入框；
 - 会话在左侧栏：`agent-chats:<账号>` 存一组 `{id,title,messages,pending,usage,pinned,at}`，当前会话 id 存
   `agent-active:<账号>`；标题取第一条用户消息前 24 字，可以搜索、双击重命名、置顶、删除、新建；

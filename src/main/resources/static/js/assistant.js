@@ -1,4 +1,4 @@
-// 站内助手：机器人球 + 可拖动/缩放的悬浮窗。会话、key、模型选择都存在本机（按账号分开）。
+// 站内助手：鲸鱼娘入口与可拖动、缩放的对话窗。会话、key、模型选择按账号保存在本机。
 (() => {
     const meta = (name) => (document.querySelector('meta[name="' + name + '"]') || {}).content || '';
     const user = meta('user-name');
@@ -185,24 +185,36 @@
         return blocks;
     };
 
-    /* ---------- 机器人球 ---------- */
+    /* ---------- 鲸鱼娘入口 ---------- */
+    const whaleModule = document.currentScript.dataset.whaleModule;
+    const whaleArt = App.root + '/img/whale-q/';
+    const portrait = document.createElement('img');
+    portrait.src = whaleArt + 'portrait.webp';
+    portrait.alt = '';
+    portrait.draggable = false;
+    portrait.decoding = 'async';
+    portrait.fetchPriority = 'low';
     const fab = document.createElement('button');
     fab.type = 'button';
     fab.className = 'ai-fab';
     fab.setAttribute('aria-label', 'AI 助手');
-    fab.innerHTML = `
-        <svg viewBox="0 0 64 64" aria-hidden="true">
-            <circle cx="32" cy="7" r="3.2" class="ai-antenna"></circle>
-            <path d="M32 10.5v4.5" class="ai-line"></path>
-            <rect x="10" y="15" width="44" height="34" rx="12" class="ai-head"></rect>
-            <rect x="17" y="23" width="30" height="18" rx="8" class="ai-face"></rect>
-            <circle cx="25" cy="31" r="2.7" class="ai-eye"></circle>
-            <circle cx="39" cy="31" r="2.7" class="ai-eye"></circle>
-            <path d="M28 39.5h8" class="ai-mouth"></path>
-            <rect x="5.5" y="26" width="3.5" height="11" rx="1.75" class="ai-ear"></rect>
-            <rect x="55" y="26" width="3.5" height="11" rx="1.75" class="ai-ear"></rect>
-        </svg>`;
+    fab.setAttribute('aria-controls', 'ai-assistant-panel');
+    fab.setAttribute('aria-expanded', 'false');
+    fab.append(portrait);
     document.body.appendChild(fab);
+
+    let whaleReady;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const wakeWhale = () => {
+        if (whaleReady || !whaleModule || fab.hidden || document.hidden ||
+            reducedMotion.matches || navigator.connection?.saveData) return;
+        // 对话先打开。即使动画未下载成功，角色预览和按钮也随时可用。
+        whaleReady = import(whaleModule)
+            .then(module => module.mountWhale(fab, whaleArt, reducedMotion))
+            .catch(() => { whaleReady = null; });
+    };
+    fab.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') wakeWhale(); });
+    fab.addEventListener('focus', wakeWhale);
 
     const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
     const iconMenu = svg('M4 6h16M4 12h16M4 18h16');
@@ -215,6 +227,7 @@
 
     const panel = document.createElement('section');
     panel.className = 'ai-panel';
+    panel.id = 'ai-assistant-panel';
     panel.hidden = true;
     panel.innerHTML = `
         <div class="ai-handle" data-dir="nw"></div>
@@ -272,6 +285,15 @@
             </div>
         </div>`;
     document.body.appendChild(panel);
+    const credit = document.createElement('a');
+    credit.className = 'ai-whale-credit';
+    credit.href = whaleArt + 'CREDITS.txt';
+    credit.target = '_blank';
+    credit.rel = 'noopener';
+    credit.title = '鲸鱼娘素材署名';
+    credit.setAttribute('aria-label', credit.title);
+    credit.append(portrait.cloneNode());
+    panel.querySelector('.ai-title').before(credit);
 
     const lightbox = document.createElement('div');
     lightbox.className = 'ai-lightbox';
@@ -414,7 +436,7 @@
     };
 
     const startDrag = (e) => {
-        if (narrow.matches || e.button !== 0 || e.target.closest('button, select, input')) return;
+        if (narrow.matches || e.button !== 0 || e.target.closest('a, button, select, input')) return;
         e.preventDefault();
         const r = detach();
         const start = { x: e.clientX, y: e.clientY, left: r.left, top: r.top };
@@ -1183,6 +1205,8 @@
 
     const open = async () => {
         panel.hidden = false;
+        fab.setAttribute('aria-expanded', 'true');
+        wakeWhale();
         applyGeo();
         applySide();
         renderKey();
@@ -1202,6 +1226,7 @@
 
     const close = () => {
         panel.hidden = true;
+        fab.setAttribute('aria-expanded', 'false');
     };
 
     keyBox.querySelector('.ai-keysave').addEventListener('click', () => {

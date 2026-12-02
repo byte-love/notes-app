@@ -6895,128 +6895,79 @@ html[data-theme='dark'] .cl-latest {
     display: inline-flex;
 }
 
-/* 站内助手 */
-/* 站内助手：球 + 面板 */
+/* 站内助手：鲸鱼娘和对话窗 */
 .ai-fab {
     position: fixed;
     right: 1.1rem;
     bottom: 1.1rem;
     z-index: 70;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 64px;
-    height: 64px;
+    display: block;
+    width: 96px;
+    height: 88px;
     padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 50%;
-    background:
-        radial-gradient(120% 120% at 30% 16%, color-mix(in srgb, #58a6ff 20%, transparent), transparent 64%),
-        color-mix(in srgb, var(--bg-2) 86%, transparent);
-    color: var(--fg);
+    border: 0;
+    border-radius: 26%;
+    background: transparent;
     cursor: grab;
     touch-action: none;
-    backdrop-filter: blur(8px);
-    box-shadow:
-        0 10px 30px rgba(0, 0, 0, 0.22),
-        0 0 0 1px color-mix(in srgb, #58a6ff 12%, transparent);
-    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    user-select: none;
+    filter: drop-shadow(0 1px 1px #e2ecff) drop-shadow(0 3px 4px #23355342);
 }
 
 .ai-fab:active {
     cursor: grabbing;
 }
 
-.ai-fab:hover {
-    transform: translateY(-2px);
-    border-color: color-mix(in srgb, #58a6ff 50%, var(--line));
-    box-shadow:
-        0 12px 34px rgba(0, 0, 0, 0.26),
-        0 0 0 1px color-mix(in srgb, #58a6ff 26%, transparent);
+.ai-fab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
 .ai-fab[hidden] {
     display: none;
 }
 
-.ai-fab svg {
-    width: 44px;
-    height: 44px;
-    fill: none;
-    stroke: none;
-    animation: ai-float 4.8s ease-in-out infinite;
+.ai-fab > img,
+.ai-fab > canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
 }
 
-.ai-fab .ai-head {
-    fill: currentColor;
-    opacity: 0.92;
-    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.22));
+.ai-fab > canvas,
+.ai-fab.ai-whale-live > img {
+    visibility: hidden;
 }
 
-.ai-fab .ai-face {
-    fill: var(--bg);
+.ai-fab.ai-whale-live > canvas {
+    visibility: visible;
 }
 
-.ai-fab .ai-eye {
-    fill: #58a6ff;
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: ai-blink 5.4s infinite;
-    filter: drop-shadow(0 0 3px color-mix(in srgb, #58a6ff 70%, transparent));
-}
-
-.ai-fab .ai-antenna {
-    fill: #58a6ff;
-    animation: ai-pulse 2.6s ease-in-out infinite;
-}
-
-.ai-fab .ai-ear {
-    fill: currentColor;
-    opacity: 0.7;
-}
-
-.ai-fab .ai-line {
-    stroke: currentColor;
-    stroke-width: 2.4;
-    stroke-linecap: round;
-    opacity: 0.8;
-}
-
-.ai-fab .ai-mouth {
-    stroke: var(--bg);
-    stroke-width: 2.2;
-    stroke-linecap: round;
-}
-
-@keyframes ai-blink {
-    0%, 93%, 100% { transform: scaleY(1); }
-    96% { transform: scaleY(0.12); }
-}
-
-@keyframes ai-pulse {
-    0%, 100% { opacity: 0.4; }
-    50% { opacity: 1; }
-}
-
-@keyframes ai-float {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-1.5px); }
+.ai-whale-credit,
+.ai-whale-credit img {
+    display: block;
+    width: 30px;
+    height: 28px;
+    object-fit: contain;
 }
 
 /* 助手占最下面，计时器往上挪一格 */
 .study-fab {
-    bottom: 5.9rem;
+    bottom: calc(1.7rem + 88px);
 }
 
 .ai-panel {
     position: fixed;
     right: 1.1rem;
-    bottom: 5.1rem;
+    bottom: calc(1.6rem + 88px);
     z-index: 71;
     display: flex;
     flex-direction: column;
     width: min(720px, calc(100vw - 1.6rem));
-    height: min(560px, calc(100vh - 6.4rem));
+    height: min(560px, calc(100vh - 2.4rem - 88px));
     overflow: hidden;
     background: var(--bg);
     border: 1px solid var(--line);
@@ -7838,26 +7789,21 @@ html[data-theme='dark'] .cl-latest {
     .ai-fab {
         right: 0.9rem;
         bottom: 0.9rem;
-        width: 56px;
-        height: 56px;
-    }
-
-    .ai-fab svg {
-        width: 38px;
-        height: 38px;
+        width: 72px;
+        height: 66px;
     }
 
     .study-fab {
         right: 0.9rem;
-        bottom: 5.4rem;
+        bottom: calc(1.4rem + 66px);
     }
 
     .ai-panel {
         right: 0.5rem;
-        bottom: 4.6rem;
+        bottom: calc(1.3rem + 66px);
         left: 0.5rem;
         width: auto;
-        height: min(600px, calc(100vh - 5.4rem));
+        height: min(600px, calc(100vh - 1.8rem - 66px));
     }
 
     .ai-shell {
