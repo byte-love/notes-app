@@ -188,6 +188,9 @@
 
     /* ---------- 鲸鱼娘入口 ---------- */
     const whaleArt = App.root + '/img/assistant-looks/';
+    // /img 使用长期缓存，更新导出的素材时一起递增版本。
+    const artVersion = '?v=1';
+    const lookImage = (look, suffix = '') => whaleArt + look.id + suffix + '.webp' + artVersion;
     const looks = [
         {id: 'A', name: '圆脸围裙', author: 'YunYueSama'},
         {id: 'B', name: '圆眼小肥鱼', author: '狐宫静'},
@@ -304,7 +307,7 @@
             thumb.alt = '';
             thumb.width = thumb.height = 80;
             thumb.loading = 'lazy';
-            thumb.src = whaleArt + look.id + '.webp';
+            thumb.src = lookImage(look);
             tile.append(thumb, look.id + ' ' + look.name);
             label.append(radio, tile);
             options.append(label);
@@ -319,18 +322,17 @@
     }
 
     function renderLook() {
-        const base = whaleArt + currentLook.id;
         if (fab.hidden) {
             portrait.removeAttribute('src');
         } else {
             const still = reducedMotion.matches || navigator.connection?.saveData;
-            const src = base + (still ? '-still.webp' : '-idle.webp');
+            const src = lookImage(currentLook, still ? '-still' : '-idle');
             if (portrait.getAttribute('src') !== src) portrait.src = src;
         }
-        if (!panel.hidden && panelPortrait.getAttribute('src') !== base + '.webp') {
-            panelPortrait.src = base + '.webp';
+        if (!panel.hidden && panelPortrait.getAttribute('src') !== lookImage(currentLook)) {
+            panelPortrait.src = lookImage(currentLook);
         }
-        credit.href = whaleArt + 'credits.html#' + currentLook.id;
+        credit.href = whaleArt + 'credits.html' + artVersion + '#' + currentLook.id;
         credit.title = currentLook.name + ' · ' + currentLook.author + ' · 素材署名';
         credit.setAttribute('aria-label', credit.title);
         if (picker) {
