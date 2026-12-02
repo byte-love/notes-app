@@ -48,7 +48,7 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" th:href="@{/css/app.css(v=223)}">
+    <link rel="stylesheet" th:href="@{/css/app.css(v=224)}">
     <!-- 通用小工具（CSRF / POST / 转义）：页面自己的脚本都要用它，所以放 head 里先加载 -->
     <script th:src="@{/js/base.js(v=3)}"></script>
 </head>
@@ -63,15 +63,31 @@
         <nav class="tabs" aria-label="站点分区">
             <a class="tab" th:href="@{${mineHome}}"
                th:classappend="${tabActive == 'note' or tabActive == 'project' or tabActive == 'bagu' or tabActive == 'interview' or tabActive == 'algo'
-                   or (tabActive != null and #strings.startsWith(tabActive, 'c:'))} ? 'is-active'">我的笔记</a>
+                   or (tabActive != null and #strings.startsWith(tabActive, 'c:'))} ? 'is-active'">
+                <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z M14 3v6h6 M8 13h8 M8 17h5"/>
+                </svg>我的笔记</a>
             <a class="tab" th:href="@{/explore}"
-               th:classappend="${tabActive == 'explore'} ? 'is-active'">技术广场</a>
+               th:classappend="${tabActive == 'explore'} ? 'is-active'">
+                <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="m12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5"/>
+                </svg>技术广场</a>
             <a sec:authorize="isAuthenticated()" class="tab" th:href="@{/quest}"
-               th:classappend="${tabActive == 'quest'} ? 'is-active'">知识考核</a>
+               th:classappend="${tabActive == 'quest'} ? 'is-active'">
+                <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <rect x="3.5" y="3.5" width="17" height="17" rx="2"/>
+                    <path d="m7.5 12 3 3 6-6"/>
+                </svg>知识考核</a>
             <a class="tab" th:href="@{/guide}"
-               th:classappend="${tabActive == 'guide'} ? 'is-active'">用户指南</a>
+               th:classappend="${tabActive == 'guide'} ? 'is-active'">
+                <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12 6c-3-2-6-2.5-10-1.5v14c4-1 7-.5 10 1.5 3-2 6-2.5 10-1.5v-14C18 3.5 15 4 12 6z M12 6v14"/>
+                </svg>用户指南</a>
             <a class="tab" th:href="@{/changelog}"
-               th:classappend="${tabActive == 'updates'} ? 'is-active'">更新日志</a>
+               th:classappend="${tabActive == 'updates'} ? 'is-active'">
+                <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M3.5 10a8.5 8.5 0 1 1 .5 6 M3.5 5.5V10H8 M12 7.5V12l3.5 2"/>
+                </svg>更新日志</a>
         </nav>
         <div class="header-tools">
             <a sec:authorize="isAuthenticated()" th:href="@{/settings}">设置</a>

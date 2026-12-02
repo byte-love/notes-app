@@ -7943,15 +7943,24 @@ html[data-theme="light"] {
     --fg-3:#66738a; --line:#dce3ee; --accent:#2156ec; --accent-soft:#e6edff;
 }
 html[data-bg="aurora"][data-theme="light"] body {background:#fff}
+.site-header .nav-icon {display:none}
 @media(min-width:821px){
     body:has(> .site-header){padding-left:202px}
     body > .site-header {position:fixed; inset:0 auto 0 0; width:202px; background:var(--bg-2); border:0; border-right:1px solid var(--line)}
     .site-header .header-inner {height:100%;box-sizing:border-box;flex-direction:column;padding:32px 14px 18px;align-items:stretch}
     .site-header .tabs {display:grid;gap:6px}
     .site-header .tab {display:flex;align-items:center;gap:12px;padding:12px;font-weight:600;color:var(--fg-2)}
-    .site-header .tab::before {content:"▤";font:20px/1 system-ui;width:22px;text-align:center}
-    .site-header .tab:nth-child(2)::before {content:"◇"}
-    .site-header .tab:nth-child(3)::before {content:"☷"}
+    .site-header .nav-icon {
+        display:block;
+        width:22px;
+        height:22px;
+        flex:none;
+        fill:none;
+        stroke:currentColor;
+        stroke-width:1.8;
+        stroke-linecap:round;
+        stroke-linejoin:round;
+    }
     .site-header .tab.is-active {color:var(--accent);background:var(--accent-soft)}
     .site-header .header-tools {margin:auto 0 0;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line)}
 }
