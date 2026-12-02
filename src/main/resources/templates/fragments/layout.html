@@ -19,8 +19,8 @@
                         || theme === 'mist' || theme === 'dusk') {
                     document.documentElement.dataset.theme = theme;
                 } else if (theme !== 'system') {
-                    // 没选过就用默认：深色（选了「跟随系统」就交给系统）
-                    document.documentElement.dataset.theme = 'dark';
+                    // 没选过就用默认：浅色（选了「跟随系统」就交给系统）
+                    document.documentElement.dataset.theme = 'light';
                 }
                 const size = localStorage.getItem('read-size');
                 if (size === 'sm' || size === 'md' || size === 'lg') {
@@ -48,7 +48,7 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" th:href="@{/css/app.css(v=222)}">
+    <link rel="stylesheet" th:href="@{/css/app.css(v=223)}">
     <!-- 通用小工具（CSRF / POST / 转义）：页面自己的脚本都要用它，所以放 head 里先加载 -->
     <script th:src="@{/js/base.js(v=2)}"></script>
 </head>

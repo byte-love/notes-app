@@ -226,7 +226,7 @@
         } else {
             unpaintAnchor();
         }
-        if (isNarrow()) {
+        if (isNarrow() || document.body.classList.contains('note-reader')) {
             // 窄屏右栏在正文下方，直接滚过去
             pane.scrollIntoView({ block: 'start', behavior: 'smooth' });
             setTimeout(() => textarea && textarea.focus(), 260);

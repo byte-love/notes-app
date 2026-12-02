@@ -136,3 +136,30 @@
     };
     start();
 })();
+
+// 按本分类完整标题索引查找，包含尚未滚动加载的笔记。
+(() => {
+    const input = document.getElementById('note-query');
+    const panel = document.getElementById('note-results');
+    if (!input || !panel) return;
+    const links = [...panel.querySelectorAll('a')];
+    function update() {
+        const term = input.value.trim().toLocaleLowerCase();
+        panel.hidden = !term;
+        let matches = 0;
+        for (const link of links) {
+            link.hidden = !term || !link.textContent.toLocaleLowerCase().includes(term);
+            if (!link.hidden) matches++;
+        }
+        panel.querySelector('span').hidden = matches > 0;
+    }
+    input.addEventListener('input', update);
+    input.addEventListener('focus', update);
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Escape') panel.hidden = true;
+        if (e.key === 'Enter') panel.querySelector('a:not([hidden])')?.click();
+    });
+    document.addEventListener('click', e => {
+        if (!input.parentElement.contains(e.target)) panel.hidden = true;
+    });
+})();

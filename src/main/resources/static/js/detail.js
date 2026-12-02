@@ -259,7 +259,7 @@
         const tree = wrap.querySelector('.tree-pane');
         const docWrap = wrap.querySelector('.doc-wrap');
         const toc = docWrap ? docWrap.querySelector('.toc') : null;
-        if (!tree || !docWrap) return;
+        if (!tree || !docWrap || tree.closest('details')) return;
 
         const MIN_TREE = 140, MAX_TREE = 520;
         const MIN_TOC = 240, MAX_TOC = 460;

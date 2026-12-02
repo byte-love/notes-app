@@ -6,7 +6,14 @@
 
 <div class="with-tree" th:classappend="${item.kind.name() != 'PROJECT'} ? 'has-tree' : ''"
      th:attr="data-area=${#strings.toLowerCase(item.kind.name())},data-note-slug=${item.slug},data-note-kind=${#strings.toLowerCase(item.kind.name())},data-note-title=${item.title}">
-    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(item.kind.name())}" th:if="${item.kind.name() != 'PROJECT' and tree != null}">
+
+
+    <main class="doc-wrap">
+        <!-- data-prev / data-next 只给键盘左右键用，页面上不出现「上一篇」按钮 -->
+        <article class="doc"
+                 th:attr="data-prev=${prevNote != null} ? ${basePath + '/' + prevNote.slug} : null,
+                          data-next=${nextNote != null} ? ${basePath + '/' + nextNote.slug} : null">
+            <div class="reader-tools"><a th:replace="~{fragments/layout :: back(${basePath})}"></a><details><summary>目录</summary>    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(item.kind.name())}" th:if="${item.kind.name() != 'PROJECT' and tree != null}">
         <nav class="desk-outline" th:if="${toc != null and !#lists.isEmpty(toc)}" aria-label="本篇目录">
             <h2>本篇目录</h2>
             <a th:each="h : ${toc}" th:href="${'#' + h.id()}" th:text="${h.text()}" th:attr="data-level=${h.level()}"></a>
@@ -20,14 +27,9 @@
                     data-parent="" aria-label="在最外层新建">+</button>
         </div>
         <ul th:replace="~{fragments/tree :: nodes(${tree})}"></ul>
-    </aside>
-
-    <main class="doc-wrap">
-        <!-- data-prev / data-next 只给键盘左右键用，页面上不出现「上一篇」按钮 -->
-        <article class="doc"
-                 th:attr="data-prev=${prevNote != null} ? ${basePath + '/' + prevNote.slug} : null,
-                          data-next=${nextNote != null} ? ${basePath + '/' + nextNote.slug} : null">
-            <a th:replace="~{fragments/layout :: back(${basePath})}"></a>
+    </aside></details>
+                <form sec:authorize="isAuthenticated()" th:action="@{/star/{s}(s=${item.slug})}" method="post"><button th:text="${starred ? '★ 已收藏' : '☆ 收藏'}"></button></form>
+                <a class="primary-action" th:if="${canRate == true}" th:href="@{/admin/{id}/edit(id=${item.id})}">编辑</a></div>
 
             <nav class="crumbs" th:if="${crumbs != null and #lists.size(crumbs) > 1}">
                 <a th:each="c, s : ${crumbs}"
@@ -146,13 +148,7 @@
     </main>
 
     <!-- 评论区的展开 / 收起：收起后只在右上角留这个图标 -->
-    <button type="button" class="cmt-toggle" id="cmt-toggle" aria-label="收起评论" aria-expanded="true">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20.5 14.6a2 2 0 0 1-2 2H8.2l-4.2 3.2V5.4a2 2 0 0 1 2-2h12.5a2 2 0 0 1 2 2Z"/>
-            <path d="M8.6 9.6h6.8"/>
-        </svg>
-    </button>
+
 </div>
 
 <!-- 注释的数据和输入框（不占版面），正文里的短虚下划线由 comments.js 读这一块画出来 -->
@@ -161,9 +157,9 @@
 <!-- 重点高亮的数据（不占版面），正文里的彩色底纹由 comments.js 画出来 -->
 <div th:replace="~{fragments/highlights :: data(${commentSlug}, ${highlights})}"></div>
 
-    <script th:src="@{/js/comments.js(v=27)}"></script>
+    <script th:src="@{/js/comments.js(v=28)}"></script>
     <script th:src="@{/js/code.js(v=4)}"></script>
-    <script th:src="@{/js/detail.js(v=17)}"></script>
+    <script th:src="@{/js/detail.js(v=18)}"></script>
     <script th:src="@{/js/rate.js(v=3)}"></script>
 <script th:src="@{/js/tree-admin.js(v=6)}"></script>
 <script th:src="@{/js/body-edit.js(v=3)}"></script>

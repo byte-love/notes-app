@@ -344,6 +344,8 @@ public class PublicController {
         model.addAttribute("bookmarkIds", bookmarks.ids(viewer.userId()));
         model.addAttribute("lastReadId", lastReadId);
         model.addAttribute("lastRead", lastRead);
+        model.addAttribute("featured", lastRead != null && !lockedIds.contains(lastRead.getId()) ? lastRead :
+                leaves.stream().filter(i -> !lockedIds.contains(i.getId())).findFirst().orElse(null));
         model.addAttribute("lockedIds", lockedIds);
         model.addAttribute("lockedCount", lockedIds.size());
         model.addAttribute("kind", kind);

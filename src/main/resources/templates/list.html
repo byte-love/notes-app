@@ -6,19 +6,16 @@
 
 <div class="with-tree" th:classappend="${#lists.isEmpty(tree) and categorySlug == null} ? 'no-tree' : ''"
      th:attr="data-area=${#strings.toLowerCase(kind.name())}">
-    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(kind.name())},data-category=${categorySlug}"
-           th:if="${!#lists.isEmpty(tree) or categorySlug != null}">
-        <div class="tree-head">
-            <span class="tree-head-text">我的目录</span>
-            <button sec:authorize="isAuthenticated()" type="button" class="tree-act tree-add"
-                    data-parent="" aria-label="在最外层新建">+</button>
-        </div>
-        <ul th:replace="~{fragments/tree :: nodes(${tree})}"></ul>
-    </aside>
+
 
     <main class="tree-main">
         <header class="desk-heading">
             <h1>我的笔记</h1>
+            <div class="note-search"><input type="search" id="note-query" placeholder="搜索本分类笔记" aria-label="搜索本分类笔记">
+                <div id="note-results" hidden>
+                    <a hidden th:each="i : ${items}" th:href="${lockedIds.contains(i.id)} ? @{/login} : ${basePath + '/' + i.slug}" th:text="${i.title}"></a>
+                    <span hidden>没有匹配的笔记</span>
+                </div></div>
             <a class="desk-create" sec:authorize="isAuthenticated()" th:href="@{/admin/new(kind=${kind.name()})}">＋ 新建笔记</a>
         </header>
         <div class="page-head">
@@ -30,9 +27,20 @@
             还没有分类：点上面的 + 新建一个，或者直接让右下角的智能助手帮你建——它没配 API Key 时会告诉你怎么申请。
         </p>
 
-        <p class="last-read" th:if="${lastRead != null}">
-            上次看到 · <a th:href="${basePath + '/' + lastRead.slug}" th:text="${lastRead.title}">标题</a>
-        </p>
+        <section class="read-banner" th:if="${featured != null}">
+            <span class="paper-icon" aria-hidden="true">▤</span>
+            <div><small th:text="${featured == lastRead ? '继续阅读' : '开始阅读'}"></small><h2><a th:href="${basePath + '/' + featured.slug}" th:text="${featured.title}"></a></h2><p th:text="${featured.summary}"></p></div>
+            <a class="primary-action" th:href="${basePath + '/' + featured.slug}" th:text="${featured == lastRead ? '继续阅读 ›' : '阅读笔记 ›'}"></a>
+        </section>
+        <div class="library-tools"><details><summary>目录</summary>    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(kind.name())},data-category=${categorySlug}"
+           th:if="${!#lists.isEmpty(tree) or categorySlug != null}">
+        <div class="tree-head">
+            <span class="tree-head-text">我的目录</span>
+            <button sec:authorize="isAuthenticated()" type="button" class="tree-act tree-add"
+                    data-parent="" aria-label="在最外层新建">+</button>
+        </div>
+        <ul th:replace="~{fragments/tree :: nodes(${tree})}"></ul>
+    </aside></details><details><summary>筛选</summary>
 
         <p class="tree-hint" th:if="${lockedCount > 0}">
             登录后可查看其余 <span th:text="${lockedCount}">0</span> 篇
@@ -84,16 +92,14 @@
         </th:block>
 
         <!-- 分组外层：收起的分组在这里并排成卡片网格，展开的那组占满整行 -->
-        <div class="desk-columns" th:if="${!#lists.isEmpty(groups)}" aria-hidden="true">
-            <span>标题</span><span>更新时间</span><span>标签</span><span>星级</span>
-        </div>
+        </details></div>
         <div class="group-grid">
             <th:block th:replace="~{fragments/list :: groupSections(${groups}, ${basePath}, ${nextFrom})}"/>
         </div>
     </main>
 </div>
 
-<script th:src="@{/js/list.js(v=8)}" defer></script>
+<script th:src="@{/js/list.js(v=9)}" defer></script>
 <script th:src="@{/js/rate.js(v=3)}" defer></script>
 <script th:src="@{/js/tree-admin.js(v=6)}" defer></script>
 <script sec:authorize="isAuthenticated()" th:src="@{/js/category-tabs.js(v=2)}" defer></script>
