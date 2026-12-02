@@ -65,10 +65,18 @@ public class ContentItem {
         if (studySheet == null || studySheetSourceHash == null) {
             return null;
         }
+        return sourceHash().equals(studySheetSourceHash) ? studySheet : null;
+    }
+
+    public void attachStudySheet(String sheet) {
+        studySheet = sheet;
+        studySheetSourceHash = sourceHash();
+    }
+
+    private String sourceHash() {
         try {
             byte[] source = (title + "\n" + body).getBytes(StandardCharsets.UTF_8);
-            String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(source));
-            return digest.equals(studySheetSourceHash) ? studySheet : null;
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(source));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

@@ -6,7 +6,8 @@
     <meta name="referrer" content="same-origin">
     <title th:text="${item.title + ' · byte-love'}">试卷解析</title>
     <link rel="stylesheet" th:href="${@uiAssets.url('css/study-sheet.css')}">
-    <script defer th:src="${@uiAssets.url('js/study-sheet.js')}"></script>
+    <script defer th:src="${@uiAssets.url('js/study-sheet.js')}"
+            th:attr="data-exam-module=${@uiAssets.url('js/exam-photo.js')},data-math-lib=@{/webjars/katex/0.18.11/dist/katex.min.js}"></script>
 </head>
 <body>
 <header class="mast">

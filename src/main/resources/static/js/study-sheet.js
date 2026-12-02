@@ -3,6 +3,7 @@
     const root = document.getElementById('study-content');
     const sourceLink = document.getElementById('original-note');
     const data = document.getElementById('study-data');
+    const assets = document.currentScript.dataset;
     const svg = 'http://www.w3.org/2000/svg';
     const math = 'http://www.w3.org/1998/Math/MathML';
     const words = value => new Set(value.split(' '));
@@ -55,7 +56,7 @@
         const methods = new Map(sheet.methods.map(method => [method.id, method]));
         const byId = id => document.getElementById(id);
         let question = questions[0].id;
-        let method = sheet.methods[0].id;
+        let method = sheet.methods[0]?.id;
         function current(element, active, value = 'page') {
             if (active) element.setAttribute('aria-current', value);
             else element.removeAttribute('aria-current');
@@ -122,7 +123,7 @@
             if (isMap) showMap(mapId);
             else showQuestion(article ? questions.indexOf(article) : 0);
             byId('reading-tab').href = '#' + question;
-            byId('map-tab').href = '#map-' + method;
+            if (method) byId('map-tab').href = '#map-' + method;
             if (article && target !== article) {
                 target.focus({preventScroll: true});
                 target.scrollIntoView({block: 'center'});
@@ -149,11 +150,19 @@
             byId('table-status').textContent = sheet.filterText[filter.checked ? 'on' : 'off'];
         });
     }
-    try {
+    async function load() {
         const sheet = JSON.parse(data.content.textContent);
         data.remove();
-        start(sheet);
-    } catch {
-        openOriginal();
+        if (sheet.version === 2) {
+            const exam = await import(assets.examModule);
+            start(exam.prepare(sheet));
+            const library = document.createElement('script');
+            library.onload = () => exam.typeset(root, window.katex);
+            library.src = assets.mathLib;
+            document.head.append(library);
+        } else {
+            start(sheet);
+        }
     }
+    load().catch(openOriginal);
 })();

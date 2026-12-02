@@ -182,7 +182,6 @@
         if (blocks.every((b) => b.type === 'text')) {
             return blocks.map((b) => b.text).join('\n\n');
         }
-        if (blocks.length === 1) return blocks[0];
         return blocks;
     };
 
@@ -281,7 +280,7 @@
                     <button type="button" class="btn-quiet ai-file" aria-label="上传文件">${svg('M21 12.5 12 21a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 19a2 2 0 0 1-3-3l8-8')}</button>
                     <button type="button" class="btn-quiet ai-send">发送</button>
                 </div>
-                <input class="ai-file-input" type="file" accept=".md,.txt,.pdf" hidden>
+                <input class="ai-file-input" type="file" accept="image/*,.md,.txt,.pdf" multiple hidden>
             </div>
         </div>`;
     document.body.appendChild(panel);
@@ -605,7 +604,8 @@
 
     const fmtCost = (model, usage) => {
         const m = MODELS[model] || MODELS['deepseek-flash'];
-        const cost = ((usage.prompt || 0) * m.inPrice + (usage.completion || 0) * m.outPrice) / 1_000_000;
+        const cost = ((usage.billedPrompt ?? usage.prompt ?? 0) * m.inPrice
+            + (usage.billedCompletion ?? usage.completion ?? 0) * m.outPrice) / 1_000_000;
         return '$' + cost.toFixed(4);
     };
 
@@ -993,7 +993,8 @@
         const img = new Image();
         const src = URL.createObjectURL(file);
         img.onload = () => {
-            const max = 1280;
+            // 保留整页试卷中上下标、根号与几何图标注的笔画。
+            const max = 2304;
             const scale = Math.min(1, max / Math.max(img.width, img.height));
             const canvas = document.createElement('canvas');
             canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -1003,7 +1004,7 @@
             g.fillRect(0, 0, canvas.width, canvas.height);
             g.drawImage(img, 0, 0, canvas.width, canvas.height);
             URL.revokeObjectURL(src);
-            resolve(canvas.toDataURL('image/jpeg', 0.82));
+            resolve(canvas.toDataURL('image/jpeg', 0.89));
         };
         img.onerror = () => {
             URL.revokeObjectURL(src);
@@ -1012,13 +1013,39 @@
         img.src = src;
     });
 
-    const pickImages = async (list) => {
-        for (const file of list.slice(0, 6 - pendingImages.length)) {
-            if (!file.type.startsWith('image/')) continue;
-            const url = await shrinkImage(file);
-            if (url) pendingImages.push(await putImage(url));
+    let attachmentsReady = Promise.resolve();
+    let preparing = 0;
+    const queueFiles = (list) => {
+        const target = chat;
+        preparing++;
+        if (!sending) {
+            sendBtn.disabled = true;
+            sendBtn.textContent = '读取中…';
         }
-        renderAttach();
+        attachmentsReady = attachmentsReady.then(async () => {
+            if (list.filter(f => f.type.startsWith('image/')).length + pendingImages.length > 6) {
+                throw new Error('一次最多发送 6 张照片，请分批选择。');
+            }
+            for (const file of list) {
+                if (chat !== target) return;
+                if (file.type.startsWith('image/')) {
+                    const url = await shrinkImage(file);
+                    if (!url) throw new Error('图片无法读取，请使用 JPG、PNG 或 WebP 照片。');
+                    const block = await putImage(url);
+                    if (chat !== target) return;
+                    pendingImages.push(block);
+                    renderAttach();
+                } else {
+                    await uploadFile(file);
+                }
+            }
+        }).catch(e => append('error', e.message || '读取附件失败')).finally(() => {
+            preparing--;
+            if (!preparing) {
+                sendBtn.disabled = false;
+                if (!sending) sendBtn.textContent = '发送';
+            }
+        });
     };
 
     input.addEventListener('paste', (e) => {
@@ -1029,7 +1056,7 @@
             .filter(Boolean);
         if (!list.length) return;
         e.preventDefault();
-        pickImages(list);
+        queueFiles(list);
     });
 
     const uploadFile = async (file) => {
@@ -1058,8 +1085,7 @@
 
     fileBtn.addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', () => {
-        const f = fileInput.files && fileInput.files[0];
-        if (f) uploadFile(f);
+        if (fileInput.files.length) queueFiles(Array.from(fileInput.files));
         fileInput.value = '';
     });
 
@@ -1108,7 +1134,11 @@
         ctl = new AbortController();
         try {
             const messages = target.messages.slice(-20).map((m) => ({ role: m.role, content: apiContent(m.content) }));
-            const res = await fetch('/app/api/agent/chat', {
+            const latest = messages[messages.length - 1].content;
+            const photo = Array.isArray(latest) && latest.some(part => part.type === 'image_url');
+            const signal = ctl.signal;
+            if (photo) think.textContent = '正在识别图片…';
+            let res = await fetch(photo ? '/app/api/agent/photo' : '/app/api/agent/chat', {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: {
@@ -1121,11 +1151,25 @@
                     contextSlug: locked ? locked.slug : null,
                     model: modelSel.value,
                 }),
-                signal: ctl.signal,
+                signal,
             });
-            const data = await res.json().catch(() => null);
+            let data = await res.json().catch(() => null);
+            if (res.ok && photo && data && data.jobId) {
+                const url = '/app/api/agent/photo/' + encodeURIComponent(data.jobId);
+                const cancel = () => fetch(url, {method: 'DELETE', headers: {'X-CSRF-TOKEN': App.csrf()}}).catch(() => {});
+                signal.addEventListener('abort', cancel, {once: true});
+                try {
+                    do {
+                        await new Promise(resolve => setTimeout(resolve, 1100));
+                        res = await fetch(url, {signal, cache: 'no-store'});
+                        data = await res.json().catch(() => null);
+                    } while (res.ok && data && data.pending);
+                } finally {
+                    signal.removeEventListener('abort', cancel);
+                }
+            }
             if (my !== reqId || chat !== target) return;
-            if (!res.ok) {
+            if (!res.ok || !data) {
                 append('error', (data && data.error) || '请求失败');
                 return;
             }
@@ -1140,6 +1184,8 @@
                 target.usage = {
                     prompt: data.usage.prompt_tokens,
                     completion: data.usage.completion_tokens || 0,
+                    billedPrompt: data.billedPrompt,
+                    billedCompletion: data.billedCompletion,
                     total: data.usage.total_tokens,
                     limit: data.contextLimit || 1_000_000,
                     model: data.model,
@@ -1162,7 +1208,7 @@
     };
 
     const send = async () => {
-        if (sending) return;
+        if (sending || preparing) return;
         if (!hasKey()) {
             renderKey();
             keyInput.focus();

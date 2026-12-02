@@ -7,6 +7,8 @@ import cn.bytelove.notes.domain.Visibility;
 import cn.bytelove.notes.repo.ContentItemRepository;
 import cn.bytelove.notes.service.CategoryService;
 import cn.bytelove.notes.service.ExploreSearchService;
+import cn.bytelove.notes.service.ExamPhoto;
+import cn.bytelove.notes.service.PhotoJobs;
 import cn.bytelove.notes.service.TagService;
 import cn.bytelove.notes.service.ViewerService;
 import cn.bytelove.notes.service.VisibilityService.Viewer;
@@ -19,7 +21,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -93,6 +99,7 @@ public class AgentController {
     private final TagService tags;
     private final CategoryService categories;
     private final ExploreSearchService explore;
+    private final PhotoJobs photoJobs;
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
@@ -100,7 +107,7 @@ public class AgentController {
 
     public AgentController(ContentItemRepository items, JdbcTemplate jdbc, ObjectMapper mapper,
                            ViewerService viewers, TagService tags, CategoryService categories,
-                           ExploreSearchService explore) {
+                           ExploreSearchService explore, PhotoJobs photoJobs) {
         this.items = items;
         this.jdbc = jdbc;
         this.mapper = mapper;
@@ -108,6 +115,7 @@ public class AgentController {
         this.tags = tags;
         this.categories = categories;
         this.explore = explore;
+        this.photoJobs = photoJobs;
     }
 
     public record Msg(String role, JsonNode content) {
@@ -121,7 +129,29 @@ public class AgentController {
 
     private record Proposal(String id, long ownerId, String action, String slug, String title,
                             String body, String kind, String visibility, String summary,
-                            String oldBody, String category, long expiresAt) {
+                            String oldBody, String category, String studySheet, long expiresAt) {
+    }
+
+    /** 上下文长度取最后一次请求；费用包含分流、格式重试和工具轮次。 */
+    private static final class Usage {
+        private long prompt, completion;
+        private JsonNode last;
+
+        void record(JsonNode response) {
+            JsonNode usage = response.path("usage");
+            if (!usage.isObject()) return;
+            last = usage;
+            prompt += usage.path("prompt_tokens").asLong();
+            completion += usage.path("completion_tokens").asLong();
+        }
+
+        void includeIn(Map<String, Object> result) {
+            if (last != null) {
+                result.put("usage", last);
+                result.put("billedPrompt", prompt);
+                result.put("billedCompletion", completion);
+            }
+        }
     }
 
     @PostMapping("/api/agent/chat")
@@ -129,7 +159,36 @@ public class AgentController {
     public Map<String, Object> chat(@RequestHeader(name = "X-Agent-Key", required = false) String key,
                                     Authentication auth,
                                     @RequestBody ChatIn in) throws Exception {
-        long userId = requireUser(auth);
+        return answer(key, requireUser(auth), in);
+    }
+
+    @PostMapping("/api/agent/photo")
+    @ResponseBody
+    public Map<String, String> startPhoto(Authentication auth, @RequestHeader("X-Agent-Key") String key,
+                                          @RequestBody ChatIn in) {
+        long owner = requireUser(auth);
+        if (in == null || in.messages() == null || in.messages().isEmpty()
+                || !"user".equals(in.messages().getLast().role()) || !hasImages(in.messages().getLast().content())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请附上需要识别的照片");
+        }
+        return Map.of("jobId", photoJobs.start(owner, () -> answer(key, owner, in)));
+    }
+
+    @GetMapping("/api/agent/photo/{id}")
+    @ResponseBody
+    public ResponseEntity<Map<String, Object>> photoResult(Authentication auth, @PathVariable String id) throws Exception {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(photoJobs.poll(requireUser(auth), id));
+    }
+
+    @DeleteMapping("/api/agent/photo/{id}")
+    @ResponseBody
+    public Map<String, Boolean> cancelPhoto(Authentication auth, @PathVariable String id) {
+        photoJobs.cancel(requireUser(auth), id);
+        return Map.of("ok", true);
+    }
+
+    private Map<String, Object> answer(String key, long userId, ChatIn in) throws Exception {
         if (key == null || key.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "未填写 API Key");
         }
@@ -152,22 +211,28 @@ public class AgentController {
         if (apiMessages.isEmpty() || !"user".equals(apiMessages.get(apiMessages.size() - 1).get("role"))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "最后一条必须是 user");
         }
+        long now = System.currentTimeMillis();
+        proposals.entrySet().removeIf(e -> e.getValue().expiresAt() < now);
+        Usage usage = new Usage();
+        JsonNode lastContent = (JsonNode) apiMessages.getLast().get("content");
+        if (hasImages(lastContent)) {
+            Map<String, Object> exam = recognizeExam(key, userId, lastContent, usage);
+            if (exam != null) return exam;
+        }
+        boolean imageHistory = apiMessages.stream().anyMatch(row -> hasImages((JsonNode) row.get("content")));
         Map<String, Object> sys = new LinkedHashMap<>();
         sys.put("role", "system");
         sys.put("content", SYSTEM + "\n" + instruction(userId, in));
         apiMessages.add(0, sys);
 
-        long now = System.currentTimeMillis();
-        proposals.entrySet().removeIf(e -> e.getValue().expiresAt() < now);
-
-        String modelName = in.model() != null && Set.of("deepseek-flash", "deepseek-v4-pro").contains(in.model())
+        String modelName = imageHistory ? "deepseek-flash"
+                : in.model() != null && Set.of("deepseek-flash", "deepseek-v4-pro").contains(in.model())
                 ? in.model()
                 : model;
 
         List<Map<String, Object>> made = new ArrayList<>();
         List<String> toolsUsed = new ArrayList<>();
         String reply = "";
-        JsonNode lastUsage = null;
         for (int round = 0; round < MAX_ROUNDS; round++) {
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("model", modelName);
@@ -175,9 +240,7 @@ public class AgentController {
             body.put("tools", toolDefs());
             body.put("tool_choice", "auto");
             JsonNode resp = call(key, body);
-            if (!resp.path("usage").isMissingNode()) {
-                lastUsage = resp.path("usage");
-            }
+            usage.record(resp);
 
             JsonNode message = resp.path("choices").path(0).path("message");
             String content = message.path("content").asText("");
@@ -215,10 +278,65 @@ public class AgentController {
         out.put("tools", toolsUsed);
         out.put("contextLimit", CONTEXT_LIMIT);
         out.put("model", modelName);
-        if (lastUsage != null) {
-            out.put("usage", lastUsage);
-        }
+        usage.includeIn(out);
         return out;
+    }
+
+    private static boolean hasImages(JsonNode content) {
+        if (content == null || !content.isArray()) return false;
+        for (JsonNode part : content) if ("image_url".equals(part.path("type").asText())) return true;
+        return false;
+    }
+
+    /** 本轮相片先识别类型；数学卷从结构化结果直接生成建议，不依赖模型自选写入工具。 */
+    private Map<String, Object> recognizeExam(String key, long userId, JsonNode content, Usage usage) throws Exception {
+        String prompt = ExamPhoto.PROMPT;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var request = Map.<String, Object>of("model", "deepseek-flash", "response_format", Map.of("type", "json_object"),
+                    "max_tokens", 24576, "messages", List.of(Map.of("role", "system", "content", prompt),
+                            Map.of("role", "user", "content", content)));
+            JsonNode response = call(key, request);
+            usage.record(response);
+            JsonNode choice = response.path("choices").path(0);
+            if ("length".equals(choice.path("finish_reason").asText())) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "这批题目超过单次解析长度，请分开拍页发送。");
+            }
+            if (!"stop".equals(choice.path("finish_reason").asText())) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "识图服务未完成本次解析，请重试。");
+            }
+            JsonNode result = parseArgs(choice.path("message").path("content").asText(""));
+            String type = result.path("type").asText("");
+            if ("other".equals(type)) return null;
+            var out = new LinkedHashMap<String, Object>();
+            out.put("model", "deepseek-flash");
+            usage.includeIn(out);
+            out.put("contextLimit", CONTEXT_LIMIT);
+            if ("unreadable".equals(type)) {
+                out.put("reply", "这张试卷的题干看不清。请正对纸面拍摄，或裁出需要解析的题目再发送。");
+                out.put("proposals", List.of());
+                return out;
+            }
+            try {
+                if (!"exam".equals(type)) throw new IllegalArgumentException("type 缺失");
+                ExamPhoto exam = ExamPhoto.parse(result);
+                String body = bodyOf(exam.markdown());
+                String category = categories.of(userId).stream()
+                        .filter(c -> c.getKind() == ContentKind.NOTE && "学习".equals(c.getName()))
+                        .map(NoteCategory::getSlug).findFirst().orElse(null);
+                Proposal p = new Proposal(java.util.UUID.randomUUID().toString(), userId, "create", freeSlug(userId),
+                        exam.title(), body, "NOTE", "PRIVATE", "数学试卷 · 共 " + exam.questions().size() + " 题",
+                        null, category, mapper.writeValueAsString(exam), System.currentTimeMillis() + PROPOSAL_TTL);
+                proposals.put(p.id(), p);
+                long review = exam.questions().stream().filter(q -> !q.review().isEmpty()).count();
+                out.put("reply", "已整理 " + exam.questions().size() + " 道题"
+                        + (review == 0 ? "" : "，其中 " + review + " 道标记为待核原卷") + "。点「写入」保存私有试卷。");
+                out.put("proposals", List.of(view(p)));
+                return out;
+            } catch (IllegalArgumentException e) {
+                prompt = ExamPhoto.PROMPT + "\n上一次结果不完整：" + e.getMessage() + "。请重新读取原图并补全 JSON。";
+            }
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "识图结果缺少必要字段，请重试或分开拍页。");
     }
 
     @PostMapping("/api/agent/apply")
@@ -232,7 +350,17 @@ public class AgentController {
         if (p == null || p.ownerId() != userId) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "这条建议不存在或已过期");
         }
-        proposals.remove(p.id());
+        if (!proposals.remove(p.id(), p)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "这条建议已在写入");
+        }
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override public void afterCompletion(int status) {
+                        if (status == STATUS_ROLLED_BACK && p.expiresAt() > System.currentTimeMillis()) {
+                            proposals.putIfAbsent(p.id(), p);
+                        }
+                    }
+                });
 
         ContentItem saved;
         if ("create".equals(p.action())) {
@@ -253,6 +381,7 @@ public class AgentController {
                 }
             }
             categories.attachDefault(item);
+            if (p.studySheet() != null) item.attachStudySheet(p.studySheet());
             saved = items.save(item);
         } else {
             ContentItem item = mine(userId, p.slug());
@@ -273,7 +402,10 @@ public class AgentController {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ok", true);
         out.put("slug", saved.getSlug());
-        out.put("url", urlOf(saved));
+        String category = p.studySheet() == null ? null : categories.of(userId).stream()
+                .filter(c -> c.getId().equals(saved.getCategoryId())).map(NoteCategory::getSlug)
+                .findFirst().orElse(CategoryService.UNCATEGORIZED);
+        out.put("url", category == null ? urlOf(saved) : "/app/c/" + category + "/" + saved.getSlug());
         return out;
     }
 
@@ -474,7 +606,7 @@ public class AgentController {
             return Map.of("error", "没有这个分类：" + categorySlug + "（先用 list_categories 查）");
         }
         Proposal p = new Proposal(java.util.UUID.randomUUID().toString(), userId, "create",
-                freeSlug(userId), title, body, kind, visibility, summary, null, categorySlug,
+                freeSlug(userId), title, body, kind, visibility, summary, null, categorySlug, null,
                 System.currentTimeMillis() + PROPOSAL_TTL);
         proposals.put(p.id(), p);
         made.add(view(p));
@@ -512,7 +644,7 @@ public class AgentController {
         }
         Proposal p = new Proposal(java.util.UUID.randomUUID().toString(), userId, "update",
                 item.getSlug(), title, body, item.getKind().name(),
-                item.getVisibility().name(), summary, oldBody, null,
+                item.getVisibility().name(), summary, oldBody, null, null,
                 System.currentTimeMillis() + PROPOSAL_TTL);
         proposals.put(p.id(), p);
         made.add(view(p));
@@ -599,7 +731,7 @@ public class AgentController {
     private JsonNode call(String key, Map<String, Object> body) throws Exception {
         String json = mapper.writeValueAsString(body);
         HttpRequest req = HttpRequest.newBuilder(URI.create(upstream))
-                .timeout(Duration.ofSeconds(60))
+                .timeout(Duration.ofSeconds(body.containsKey("response_format") ? 240 : 60))
                 .header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + key)
                 .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
@@ -683,7 +815,7 @@ public class AgentController {
 
     private long requireUser(Authentication auth) {
         Viewer viewer = viewers.current(auth);
-        if (viewer == null || viewer.userId() <= 0) {
+        if (viewer == null || viewer.userId() == null || viewer.userId() <= 0) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录");
         }
         return viewer.userId();

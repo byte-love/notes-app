@@ -1,4 +1,35 @@
 /* 仅用于分题阅读页，普通笔记不加载。 */
+.exam-text {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.question-hero.exam-hero {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.exam-heading, .exam-stem {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.exam-text math {
+    max-width: 100%;
+    overflow-x: auto;
+    font-size: 1.16em;
+    math-style: normal;
+}
+
+.exam-network {
+    max-height: 72vh;
+    overflow-y: auto;
+}
+
+.exam-text .katex-display {
+    display: block;
+    overflow-x: auto;
+}
+
 :root {
     color-scheme: light;
     --ink: #182a45;
