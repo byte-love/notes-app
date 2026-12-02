@@ -414,6 +414,18 @@ public class PublicController {
         // 只记自己内容的阅读位置：别人的推荐内容记下来也没法在自己列表里标出来
         if (viewer.isSelf(item)) {
             positions.remember(viewer.userId(), kind, item.getId());
+            String sheet = kind == ContentKind.NOTE ? item.currentStudySheet() : null;
+            if (sheet != null) {
+                String categoryPath = contextPath() + base;
+                String notePath = categoryPath + "/" + item.getSlug();
+                model.addAttribute("studyLink", notePath);
+                if (!"source".equals(request.getParameter("view"))) {
+                    model.addAttribute("item", item);
+                    model.addAttribute("studySheet", sheet);
+                    model.addAttribute("basePath", categoryPath);
+                    return "study-sheet";
+                }
+            }
         }
         // 上次滚到哪儿：下次打开同一条时前端按这个比例滚回去
         model.addAttribute("resumeProgress", positions.progressOf(viewer.userId(), kind, item.getId()));

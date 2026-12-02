@@ -31,6 +31,7 @@
                 <form sec:authorize="isAuthenticated()" th:action="@{/star/{s}(s=${item.slug})}" method="post" data-favorite="★ 已收藏">
                     <button th:attr="aria-pressed=${starred}" th:text="${starred ? '★ 已收藏' : '☆ 收藏'}"></button>
                 </form>
+                <a th:if="${studyLink != null}" th:href="${studyLink}">试卷解析</a>
                 <a class="primary-action" th:if="${canRate == true}" th:href="@{/admin/{id}/edit(id=${item.id})}">编辑</a></div>
 
             <nav class="crumbs" th:if="${crumbs != null and #lists.size(crumbs) > 1}">

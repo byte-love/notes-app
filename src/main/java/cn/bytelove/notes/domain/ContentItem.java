@@ -1,5 +1,7 @@
 package cn.bytelove.notes.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,7 +14,11 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.SQLRestriction;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.HexFormat;
 
 /**
  * 笔记和项目共用一张表：两者字段结构相同，只有 kind 不同，分成两张表只会多一份重复代码。
@@ -45,6 +51,28 @@ public class ContentItem {
 
     @Column(nullable = false)
     private String body;
+
+    @JsonIgnore
+    @Column(name = "study_sheet", columnDefinition = "text")
+    private String studySheet;
+
+    @JsonIgnore
+    @Column(name = "study_sheet_source_hash", length = 64)
+    private String studySheetSourceHash;
+
+    /** 作者改过原文后直接显示新原文，避免阅读稿继续展示旧题或旧答案。 */
+    public String currentStudySheet() {
+        if (studySheet == null || studySheetSourceHash == null) {
+            return null;
+        }
+        try {
+            byte[] source = (title + "\n" + body).getBytes(StandardCharsets.UTF_8);
+            String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(source));
+            return digest.equals(studySheetSourceHash) ? studySheet : null;
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)

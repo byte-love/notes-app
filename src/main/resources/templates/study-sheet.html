@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="same-origin">
+    <title th:text="${item.title + ' · byte-love'}">试卷解析</title>
+    <link rel="stylesheet" th:href="${@uiAssets.url('css/study-sheet.css')}">
+    <script defer th:src="${@uiAssets.url('js/study-sheet.js')}"></script>
+</head>
+<body>
+<header class="mast">
+    <div class="frame mast-inner">
+        <a class="identity" th:href="@{/notes}">
+            <span class="brand-mark" aria-hidden="true">▤</span><span class="brand">byte-love</span>
+        </a>
+        <nav class="crumb" aria-label="笔记位置"><a th:href="${basePath}">返回分类</a></nav>
+        <a class="source-link" id="original-note" th:href="${studyLink + '?view=source'}">原文与操作</a>
+    </div>
+</header>
+<main class="frame" id="study-content">
+    <noscript><h1 th:text="${item.title}"></h1><a th:href="${studyLink + '?view=source'}">查看笔记原文</a></noscript>
+</main>
+<!-- 始终输出转义后的文本。阅读器只从结构化数据创建受支持的元素。 -->
+<template id="study-data" th:text="${studySheet}"></template>
+</body></html>
