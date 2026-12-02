@@ -104,8 +104,11 @@ public class TagService {
     }
 
     /** 重算一条内容的标签：先清空再写，词表改了以后跑一遍就能整体对齐。 */
+    @org.springframework.transaction.annotation.Transactional
     public void retag(Long itemId, String title, String body) {
         List<String> tags = compute(title, body);
+        List<String> current = jdbc.queryForList("select tag from content_tag where item_id = ?", String.class, itemId);
+        if (current.size() == tags.size() && current.containsAll(tags)) return;
         jdbc.update("delete from content_tag where item_id = ?", itemId);
         for (String tag : tags) {
             jdbc.update("insert into content_tag (item_id, tag, score) values (?, ?, ?)"

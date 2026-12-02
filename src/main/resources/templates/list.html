@@ -4,7 +4,7 @@
 <body class="notes-index">
 <header th:replace="~{fragments/layout :: nav}"></header>
 
-<div class="with-tree" th:classappend="${#lists.isEmpty(tree) and categorySlug == null} ? 'no-tree' : ''"
+<div class="with-tree" th:classappend="${!hasDirectory and categorySlug == null} ? 'no-tree' : ''"
      th:attr="data-area=${#strings.toLowerCase(kind.name())}">
 
 
@@ -13,7 +13,6 @@
             <h1>我的笔记</h1>
             <div class="note-search"><input type="search" id="note-query" placeholder="搜索本分类笔记" aria-label="搜索本分类笔记">
                 <div id="note-results" hidden>
-                    <a hidden th:each="i : ${items}" th:href="${lockedIds.contains(i.id)} ? @{/login} : ${basePath + '/' + i.slug}" th:text="${i.title}"></a>
                     <span hidden>没有匹配的笔记</span>
                 </div></div>
             <a class="desk-create" sec:authorize="isAuthenticated()" th:href="@{/admin/new(kind=${kind.name()})}">＋ 新建笔记</a>
@@ -33,20 +32,20 @@
             <a class="primary-action" th:href="${basePath + '/' + featured.slug}" th:text="${featured == lastRead ? '继续阅读 ›' : '阅读笔记 ›'}"></a>
         </section>
         <div class="library-tools"><details><summary>目录</summary>    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(kind.name())},data-category=${categorySlug}"
-           th:if="${!#lists.isEmpty(tree) or categorySlug != null}">
+           th:if="${hasDirectory or categorySlug != null}">
         <div class="tree-head">
             <span class="tree-head-text">我的目录</span>
             <button sec:authorize="isAuthenticated()" type="button" class="tree-act tree-add"
                     data-parent="" aria-label="在最外层新建">+</button>
         </div>
-        <ul th:replace="~{fragments/tree :: nodes(${tree})}"></ul>
+        <ul class="tree" data-load-directory></ul>
     </aside></details><details><summary>筛选</summary>
 
         <p class="tree-hint" th:if="${lockedCount > 0}">
             登录后可查看其余 <span th:text="${lockedCount}">0</span> 篇
         </p>
 
-        <p class="empty" th:if="${#lists.isEmpty(tree)}">暂无内容</p>
+        <p class="empty" th:if="${!hasDirectory}">暂无内容</p>
 
         <!-- 星级 / 收藏筛选：只换屏幕上的卡片，左边目录照旧整棵；条数为 0 的那档置灰点不动。
              带着标签筛的时候，切星级要保留标签，反过来也一样 -->
@@ -99,7 +98,7 @@
     </main>
 </div>
 
-<script th:src="@{/js/list.js(v=9)}" defer></script>
+<script th:src="@{/js/list.js(v=10)}" defer></script>
 <script th:src="@{/js/rate.js(v=3)}" defer></script>
 <script th:src="@{/js/tree-admin.js(v=6)}" defer></script>
 <script sec:authorize="isAuthenticated()" th:src="@{/js/category-tabs.js(v=2)}" defer></script>

@@ -142,8 +142,22 @@
     const input = document.getElementById('note-query');
     const panel = document.getElementById('note-results');
     if (!input || !panel) return;
-    const links = [...panel.querySelectorAll('a')];
-    function update() {
+    let links = null;
+    let pending;
+    async function load() {
+        if (links) return;
+        const url = new URL(location.href);
+        url.searchParams.set('part', 'titles');
+        pending ??= fetch(url).then(async res => {
+            if (!res.ok || res.redirected) throw new Error();
+            panel.insertAdjacentHTML('afterbegin', await res.text());
+            links = [...panel.querySelectorAll('a')];
+        });
+        try { await pending; } finally { pending = null; }
+    }
+    async function update() {
+        try { await load(); } catch { panel.hidden = true; return; }
+        if (!input.parentElement.contains(document.activeElement)) return;
         const term = input.value.trim().toLocaleLowerCase();
         panel.hidden = !term;
         let matches = 0;

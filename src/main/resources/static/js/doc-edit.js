@@ -34,6 +34,14 @@
     if (!body || body.getAttribute('contenteditable') !== 'true' || !body.dataset.save) return;
 
     const saveUrl = body.dataset.save;
+    const status = document.createElement('small');
+    status.setAttribute('role', 'status');
+    body.before(status);
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = '重试';
+    retry.hidden = true;
+    status.after(retry);
 
     const inline = (node) => {
         if (node.nodeType === 3) return node.textContent.replace(/\s+/g, ' ');
@@ -223,18 +231,27 @@
         const md = toMarkdown();
         if (md === lastSaved) {
             dirty = false;
+            status.textContent = '已保存';
+            retry.hidden = true;
             return;
         }
         saving = true;
+        status.textContent = '保存中…';
+        retry.hidden = true;
+        dirty = false;
         try {
-            await App.post(saveUrl, { body: md, back: location.pathname });
+            await App.saveBody(saveUrl, md);
             lastSaved = md;
-            dirty = false;
+            if (!dirty) status.textContent = '已保存';
         } catch (e) {
-            // 断网就留着 dirty，下次输入或离开页面再试
+            status.textContent = '保存失败';
+            retry.hidden = false;
+            dirty = true;
+            return;
         } finally {
             saving = false;
         }
+        if (dirty) await save();
     };
 
     const schedule = () => {
@@ -243,6 +260,13 @@
         timer = setTimeout(save, 1200);
     };
 
+    retry.addEventListener('click', save);
+    window.addEventListener('beforeunload', e => {
+        if (dirty || saving) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
     body.addEventListener('input', schedule);
     body.addEventListener('blur', save);
     window.addEventListener('pagehide', save);

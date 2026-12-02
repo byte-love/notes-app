@@ -55,10 +55,20 @@ public interface ContentItemRepository
     @Query(CARD_COLUMNS + "where i.ownerId = :ownerId order by i.kind asc, i.sortOrder asc")
     List<ContentCard> findCardsByOwner(@Param("ownerId") Long ownerId);
 
-    /** 管理页列表：整表按目录顺序取一遍（几百条），筛选条件在控制器里过——省得为「可选条件」写一堆动态 SQL。 */
-    @Query(CARD_COLUMNS + "order by i.sortOrder asc, i.title asc, i.id asc")
-    List<ContentCard> findAllCards();
+    @Query(CARD_COLUMNS + "where i.recommended = true and i.supplementOfId is null order by i.sortOrder, i.id")
+    List<ContentCard> findExploreCards();
 
+    interface ExploreSlot {
+        Long getId();
+        Long getParentId();
+        String getSlug();
+        ContentKind getKind();
+        cn.bytelove.notes.domain.Visibility getVisibility();
+    }
+
+    @Query("select i.id as id, i.parentId as parentId, i.slug as slug, i.kind as kind, i.visibility as visibility"
+            + " from ContentItem i where i.recommended=true and i.supplementOfId is null")
+    List<ExploreSlot> findExploreSlots();
     /**
      * 卡片附件上显示的体积：正文的 UTF-8 字节数。走原生查询是因为 JPQL 的 length() 数字符，
      * 中文按字符算会小三分之二，卡片上的「9.1 KB」就变成「3.1 KB」了。

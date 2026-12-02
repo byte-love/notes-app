@@ -89,20 +89,9 @@ public class QuestController {
         ContentItem item = owned(viewer, slug);
         QuestDeckService.Deck deck = decks.build(item.getBody());
 
-        String chapterSlug = null;
-        String chapterTitle = null;
-        for (QuestService.Chapter c : quests.chapters(viewer.userId())) {
-            for (QuestService.Item i : c.items()) {
-                if (i.id() == item.getId()) {
-                    chapterSlug = c.slug();
-                    chapterTitle = c.title();
-                    break;
-                }
-            }
-            if (chapterTitle != null) {
-                break;
-            }
-        }
+        QuestService.ChapterLink chapter = deck.playable() ? quests.chapterOf(viewer.userId(), item.getId()) : null;
+        String chapterSlug = chapter == null ? null : chapter.slug();
+        String chapterTitle = chapter == null ? null : chapter.title();
 
         model.addAttribute("item", item);
         model.addAttribute("deck", deck);

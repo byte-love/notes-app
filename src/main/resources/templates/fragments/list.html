@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <body>
+<th:block th:fragment="titles"><a hidden th:each="i : ${items}" th:href="${lockedIds.contains(i.id)} ? @{/login} : ${basePath + '/' + i.slug}" th:text="${i.title}"></a></th:block>
 
 <!-- 一张卡片；分类小节和二级小节共用 -->
 <th:block th:fragment="card(i, basePath)">

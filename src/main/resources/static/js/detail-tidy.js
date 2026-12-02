@@ -19,7 +19,7 @@
         if (!saveHost) return;
         btn.disabled = true;
         try {
-            await App.post(saveHost.dataset.save, { body: next, back: location.pathname });
+            await App.saveBody(saveHost.dataset.save, next);
             location.reload();
         } catch (e) {
             btn.disabled = false;

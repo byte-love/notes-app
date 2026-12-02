@@ -41,7 +41,7 @@
         act.disabled = true;
         act.textContent = '保存中…';
         try {
-            await App.post(box.dataset.save, { body: source.value, back: location.pathname });
+            await App.saveBody(box.dataset.save, source.value);
             location.reload();
         } catch (err) {
             act.disabled = false;

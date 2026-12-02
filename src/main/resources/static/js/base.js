@@ -58,10 +58,15 @@ window.App = (() => {
         return res;
     };
 
+    const saveBody = async (url, body) => {
+        const res = await post(url, { body }, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        if (res.status !== 204) throw new Error('正文保存失败');
+    };
+
     const esc = (value) => String(value == null ? '' : value)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
 
-    return { csrf, post, refreshCsrf, esc };
+    return { csrf, post, saveBody, refreshCsrf, esc };
 })();

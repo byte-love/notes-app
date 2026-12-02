@@ -53,16 +53,14 @@ public class RecommendController {
         ContentKind only = parseKind(kind);
 
         // 先把四类都算出来：顶上的分类标签要一直摆着，不能因为选了某一类就把其余几个藏掉
-        Map<ContentKind, List<Card>> cardsOf = new LinkedHashMap<>();
+        Map<ContentKind, List<Card>> cardsOf = recommend.sections(only);
         List<ContentKind> shown = new ArrayList<>();
         boolean any = false;
         // 固定顺序：闪念 -> 八股 -> 算法 -> 项目 -> 面试
         // 面试分区常驻：还没有内容时也要摆出入口，不然没人知道有这块地方
         for (ContentKind k : new ContentKind[]{ContentKind.NOTE, ContentKind.BAGU,
                 ContentKind.ALGO, ContentKind.PROJECT, ContentKind.INTERVIEW}) {
-            List<Card> cards = recommend.cards(k);
-            cardsOf.put(k, cards);
-            if (!cards.isEmpty() || k == ContentKind.INTERVIEW) {
+            if (cardsOf.containsKey(k)) {
                 shown.add(k);
             }
         }

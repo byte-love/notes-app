@@ -50,7 +50,7 @@
     </script>
     <link rel="stylesheet" th:href="@{/css/app.css(v=223)}">
     <!-- 通用小工具（CSRF / POST / 转义）：页面自己的脚本都要用它，所以放 head 里先加载 -->
-    <script th:src="@{/js/base.js(v=2)}"></script>
+    <script th:src="@{/js/base.js(v=3)}"></script>
 </head>
 <body>
 
@@ -289,7 +289,7 @@
     // 树的分组折叠状态记在 localStorage，下次进来自动恢复
     (() => {
         const buttons = document.querySelectorAll('.tree-group[data-key]');
-        if (!buttons.length) return;
+
 
         // 折叠状态记在 localStorage；data-lazy 的节点子列表还没渲染，第一次展开时去取
         const bind = (btn) => {
@@ -329,6 +329,27 @@
         };
 
         buttons.forEach(bind);
+        const placeholder = document.querySelector('[data-load-directory]');
+        const dropdown = placeholder?.closest('details');
+        let loading = false;
+        dropdown?.addEventListener('toggle', async () => {
+            if (!dropdown.open || loading || !placeholder.isConnected) return;
+            loading = true;
+            try {
+                const url = new URL(location.href);
+                url.searchParams.set('part', 'directory');
+                const res = await fetch(url);
+                if (!res.ok) return;
+                const tpl = document.createElement('template');
+                tpl.innerHTML = await res.text();
+                const tree = tpl.content.querySelector('ul.tree');
+                if (!tree) return;
+                placeholder.replaceWith(tree);
+                tree.querySelectorAll('.tree-group[data-key]').forEach(bind);
+                const active = tree.querySelector('a.on');
+                if (active && dropdown.open) active.scrollIntoView({block:'nearest'});
+            } finally { loading = false; }
+        });
     })();
 </script>
 
