@@ -279,10 +279,10 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
 - 列表页（笔记/八股/算法/项目）**分批加载**：服务端按分类整组切约 40 条，滚到底再用
   `?from=N&fragment=true` 取下一批；左侧树超过 60 个节点时只渲染顶层 + 当前路径，展开时调
   `/api/tree/{kind}?parent=<slug>`（分类页再加 `&category=<分类 slug>`）补子节点
-- 静态资源带 `?v=` 版本号；**css/js 走 `Cache-Control: no-cache`**（每次回源校验，正常回 304），
-  图片等其它静态资源仍是 `max-age=31536000`。nginx 开了 `gzip_types`（css/js），
-  nginx 到应用是长连接（`upstream ... keepalive` + `Connection ""`）。
-  为什么 css/js 不长久缓存：见下面「改了 css/js 必须同时升 `?v=`」那条——有缓存层忽略 query string
+- 开发版用 `UiAssetConfig` 给模板引用的 CSS、JS 生成带内容指纹的路径，例如
+  `/app/ui/css/app-<指纹>.css`。浏览器可复用一年；文件变化后地址自动更新。
+  仅打包进应用的 CSS、JS 使用这条规则。页面、搜索和目录仍按当前会话从服务端取。
+  旧页面的 `/app/css/`、`/app/js/` 地址继续由 nginx 做缓存校验。
 - **正式站走 HTTP/2（2026-11-05）**：`sites-available/02-domain` 里 `listen 443 ssl http2;`，
   一页 7~11 个请求在同一连接上并行，不再按 RTT 排队。改完 `nginx -t` 通过再
   `systemctl reload nginx`（配置备份在 `/root/nginx-backup/`），验证：
@@ -324,7 +324,7 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
   正文文字仍和标题左对齐）；② 右栏评论区左边一条 2px 竖线（`.cmt-pane` 的 `border-left`，
   高度固定一屏，所以线从上到下一贯到底）；③「下一篇」是固定 260×52 的小卡片，靠正文右边缘，
   标题再长也只走省略号，不跟着内容变宽
-  **改了 css/js 必须同时升 `?v=`**，否则强缓存让浏览器永远跑老代码（2026-10-30 踩过：评论改了 4 版用户一直看不到）。
+  **旧版曾要求改 css/js 同时升 `?v=`**，否则强缓存让浏览器永远跑老代码（2026-10-30 踩过：评论改了 4 版用户一直看不到）。
   **2026-11-05 找到真正的根因**：有缓存层（浏览器扩展、运营商缓存、旧 WebView）**按路径缓存、忽略 query string**，
   于是 `?v=` 升到第几版都没用——用户手里一直是第一次抓到的那份 css，只有 HTML（`no-store`）是新的。
   现在的兜底是 nginx 里给 `/app/(css|js)/` 单独一段 location，把 `Cache-Control` 换成 `no-cache`：
@@ -808,9 +808,8 @@ Java / SQL / JS / Python / Shell，其余默认 Java，猜出来写成 `language
 - **不要直接往 `main` 推**，`main` 只接 `dev` 的合并
 - 改表结构（加字段/加表）前先 `sync-db.sh` 拿一份新的测试数据，在自己环境上验证 migration 能跑通
 - 部署前确认工作区干净（`git status`），别把临时文件带上服务器
-- 改了 `css` / `js` 一定要同时升模板里的 `?v=`（`app.css?v=N`、`quest.js?v=N`），
-  同一个版本号别改内容再部署 —— 不升就等于用户一直跑老代码
-- 前台改动（CSS/模板）部署完记得**硬刷新**再看效果，浏览器会缓存
+- 改 CSS / JS 后正常刷新测试页，检查页面引用的指纹随内容变化，重复翻页可从浏览器缓存读取。
+  新模板用 Thymeleaf 的 `@{/ui/css/...}` 和 `@{/ui/js/...}` 引用打包资源。
 
 ## 踩过的坑
 

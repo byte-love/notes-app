@@ -45,7 +45,8 @@
         if (!document.hidden) refresh();
     });
     window.addEventListener('focus', refresh);
-    window.addEventListener('pageshow', refresh);
+    // 新页面刚从服务端拿到 token；仅从浏览器历史缓存恢复时才需要立即换新。
+    window.addEventListener('pageshow', e => { if (e.persisted) refresh(); });
     setInterval(() => {
         if (!document.hidden) refresh();
     }, PERIOD_MS);
@@ -55,6 +56,8 @@
     document.addEventListener('submit', (e) => {
         const form = e.target;
         if (!(form instanceof HTMLFormElement)) return;
+        // 已增强的收藏表单走 App.post，自带 token 刷新及重试；JS 未初始化时仍走普通表单。
+        if (form.dataset.favoriteReady) return;
         if (!form.querySelector('input[name="_csrf"]')) return;
         if (bypass.has(form)) {
             bypass.delete(form);

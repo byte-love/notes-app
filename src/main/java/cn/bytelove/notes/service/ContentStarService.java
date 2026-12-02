@@ -27,11 +27,15 @@ public class ContentStarService {
     }
 
     public void toggle(Long userId, Long itemId) {
-        if (isStarred(userId, itemId)) {
-            jdbc.update("delete from content_star where user_id = ? and item_id = ?", userId, itemId);
-        } else {
+        set(userId, itemId, !isStarred(userId, itemId));
+    }
+
+    public void set(Long userId, Long itemId, boolean starred) {
+        if (starred) {
             jdbc.update("insert into content_star (user_id, item_id) values (?, ?) on conflict do nothing",
                     userId, itemId);
+        } else {
+            remove(userId, itemId);
         }
     }
 

@@ -11,9 +11,10 @@
     <main class="tree-main">
         <header class="desk-heading">
             <h1>我的笔记</h1>
-            <div class="note-search"><input type="search" id="note-query" placeholder="搜索本分类笔记" aria-label="搜索本分类笔记">
-                <div id="note-results" hidden>
-                    <span hidden>没有匹配的笔记</span>
+            <div class="note-search"><input type="search" id="note-query" placeholder="搜索本分类笔记" aria-label="搜索本分类笔记" aria-controls="note-results">
+                <div id="note-results" th:attr="data-total=${#lists.size(items)}" hidden>
+                    <div class="note-matches"></div>
+                    <span class="search-status" role="status"></span>
                 </div></div>
             <a class="desk-create" sec:authorize="isAuthenticated()" th:href="@{/admin/new(kind=${kind.name()})}">＋ 新建笔记</a>
         </header>
@@ -98,10 +99,10 @@
     </main>
 </div>
 
-<script th:src="@{/js/list.js(v=10)}" defer></script>
-<script th:src="@{/js/rate.js(v=3)}" defer></script>
-<script th:src="@{/js/tree-admin.js(v=6)}" defer></script>
-<script sec:authorize="isAuthenticated()" th:src="@{/js/category-tabs.js(v=2)}" defer></script>
+<script th:src="@{/ui/js/list.js}" defer></script>
+<script sec:authorize="isAuthenticated()" th:src="@{/ui/js/rate.js}" defer></script>
+<script sec:authorize="isAuthenticated()" th:src="@{/ui/js/tree-admin.js}" defer></script>
+<script sec:authorize="isAuthenticated()" th:src="@{/ui/js/category-tabs.js}" defer></script>
 <footer th:replace="~{fragments/layout :: foot}"></footer>
 </body>
 </html>

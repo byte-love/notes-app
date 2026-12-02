@@ -1620,17 +1620,11 @@ body.cmt-off .cmt-pane {
     transform: scale(1.15);
 }
 
-/* 只读（游客、或别人的条目）时只留已标的那几颗，0 星什么都不显示，别满屏灰星 */
-.rate.readonly .rate-star {
-    display: none;
-    cursor: default;
-    pointer-events: none;
-}
-
-.rate.readonly[data-v="1"] .rate-star:nth-child(1),
-.rate.readonly[data-v="2"] .rate-star:nth-child(-n+2),
-.rate.readonly[data-v="3"] .rate-star:nth-child(-n+3) {
-    display: inline;
+/* 只读星级由模板直接输出，无需渲染三个不可操作的按钮。 */
+.rate.readonly {
+    font-size:.86rem;
+    letter-spacing:.15rem;
+    color:#cf9a2e;
 }
 
 /* 详情页标题下面那颗稍大一点，和左边的日期、右边的按钮一个量级 */
@@ -7973,6 +7967,32 @@ html[data-bg="aurora"][data-theme="light"] body {background:#fff}
 .note-search input {width:min(220px,100%)}
 #note-results,.library-tools details[open]>.tree-pane,.reader-tools details[open]>.tree-pane {position:absolute;z-index:12;background:var(--bg);border:1px solid var(--line);box-shadow:0 12px 34px #17254221;border-radius:8px;padding:.8rem;max-height:55vh;overflow:auto;width:min(330px,75vw);top:100%;height:auto;display:block}
 #note-results {right:0}
+#note-results .search-status:not(:empty) {display:block;padding:.4rem;color:var(--fg-3)}
+.tree[data-load-directory][aria-busy="true"]::before {
+    content:"";
+    display:block;
+    width:70%;
+    height:2rem;
+    margin:.5rem;
+    background:repeating-linear-gradient(to bottom,var(--line) 0 5px,transparent 5px 14px);
+}
+.tree-group[aria-busy="true"] {opacity:.65;cursor:progress}
+.action-error {color:var(--danger);font-size:.78rem}
+[data-favorite] button[aria-busy="true"], .rate[aria-busy="true"] {cursor:progress}
+a.nav-pending {outline:2px solid var(--accent);outline-offset:2px}
+html.nav-opening::after {
+    content:"";
+    position:fixed;
+    z-index:9999;
+    inset:0 auto auto 0;
+    height:3px;
+    width:35%;
+    background:var(--accent);
+    pointer-events:none;
+    animation:nav-travel 1s ease-in-out infinite;
+}
+@keyframes nav-travel {from {transform:translateX(0)} to {transform:translateX(190%)}}
+@media(prefers-reduced-motion:reduce) {html.nav-opening::after {animation:none}}
 #note-results a,.desk-outline a {display:block;padding:.4rem;color:var(--fg)}
 .notes-index .page-head {margin:1rem 0;border-bottom:1px solid var(--line)}
 .notes-index .mine-tab {font:600 .95rem/1.5 system-ui,sans-serif;padding:.55rem .75rem}

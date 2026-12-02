@@ -142,36 +142,56 @@
     const input = document.getElementById('note-query');
     const panel = document.getElementById('note-results');
     if (!input || !panel) return;
-    let links = null;
+    const matches = panel.querySelector('.note-matches');
+    const status = panel.querySelector('.search-status');
+    const index = anchors => Array.from(anchors, a => {
+        const title = a.textContent.trim();
+        return { title, lower: title.toLocaleLowerCase(), href: a.getAttribute('href') };
+    });
+    let fullIndex;
     let pending;
-    async function load() {
-        if (links) return;
+    function render(entries, message = '') {
+        const term = input.value.trim().toLocaleLowerCase();
+        const nodes = document.createDocumentFragment();
+        for (const item of entries) {
+            if (!item.lower.includes(term)) continue;
+            const link = document.createElement('a');
+            link.href = item.href;
+            link.textContent = item.title;
+            nodes.appendChild(link);
+        }
+        status.textContent = message || (nodes.childElementCount ? '' : '没有匹配的笔记');
+        matches.replaceChildren(nodes);
+    }
+    async function loadRemaining() {
         const url = new URL(location.href);
         url.searchParams.set('part', 'titles');
-        pending ??= fetch(url).then(async res => {
-            if (!res.ok || res.redirected) throw new Error();
-            panel.insertAdjacentHTML('afterbegin', await res.text());
-            links = [...panel.querySelectorAll('a')];
-        });
-        try { await pending; } finally { pending = null; }
+        const res = await fetch(url);
+        if (!res.ok || res.redirected) throw new Error();
+        const tpl = document.createElement('template');
+        tpl.innerHTML = await res.text();
+        fullIndex = index(tpl.content.querySelectorAll('a'));
+        if (!panel.hidden && document.activeElement === input) render(fullIndex);
     }
-    async function update() {
-        try { await load(); } catch { panel.hidden = true; return; }
-        if (!input.parentElement.contains(document.activeElement)) return;
-        const term = input.value.trim().toLocaleLowerCase();
-        panel.hidden = !term;
-        let matches = 0;
-        for (const link of links) {
-            link.hidden = !term || !link.textContent.toLocaleLowerCase().includes(term);
-            if (!link.hidden) matches++;
+    function update() {
+        let entries = fullIndex;
+        if (!entries) {
+            entries = index(document.querySelectorAll('.group-grid a.item-title'));
+            if (entries.length === Number(panel.dataset.total)) fullIndex = entries;
         }
-        panel.querySelector('span').hidden = matches > 0;
+        panel.hidden = !input.value.trim();
+        if (!panel.hidden) render(entries, fullIndex ? '' : '正在查找其余笔记…');
+        if (!fullIndex && !pending) {
+            pending = loadRemaining().catch(() => {
+                if (!panel.hidden) status.textContent = '其余笔记暂未载入，重新输入可重试';
+            }).finally(() => { pending = null; });
+        }
     }
     input.addEventListener('input', update);
     input.addEventListener('focus', update);
     input.addEventListener('keydown', e => {
         if (e.key === 'Escape') panel.hidden = true;
-        if (e.key === 'Enter') panel.querySelector('a:not([hidden])')?.click();
+        if (e.key === 'Enter' && !e.isComposing && !panel.hidden) matches.querySelector('a')?.click();
     });
     document.addEventListener('click', e => {
         if (!input.parentElement.contains(e.target)) panel.hidden = true;

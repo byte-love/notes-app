@@ -1260,7 +1260,7 @@
     applyModel(readRaw(MODEL_KEY) || 'deepseek-flash');
     renderCtx();
     applySide();
-    hydrate(chat).then(renderAll);
+    // 打开面板时 open() 会载入本机会话和图片，阅读笔记时无需提前渲染聊天记录。
     narrow.addEventListener('change', () => {
         sideOpen = !narrow.matches;
         applySide();

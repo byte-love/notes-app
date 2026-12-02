@@ -6,14 +6,14 @@
      增 / 改 / 删都在这三个按钮上，不另开编辑页。
      不可编辑时（没登录、或这条不是自己的）只剩只读样子：只显示已标的那几颗。 -->
 <th:block th:fragment="stars(slug, rating, editable)">
-    <span class="rate" th:classappend="${editable} ? '' : 'readonly'"
-          th:with="url=@{/rate/{s}(s=${slug})}"
-          th:attr="data-v=${rating},data-url=${url}">
-        <button type="button" class="rate-star" data-v="1" th:disabled="${!editable}"
+    <span th:if="${!editable and rating > 0}" class="rate readonly" role="img"
+          th:attr="aria-label=|${rating} 星|" th:text="${rating == 1 ? '★' : (rating == 2 ? '★★' : '★★★')}"></span>
+    <span th:if="${editable}" class="rate" th:attr="data-v=${rating},data-url=@{/rate/{s}(s=${slug})}">
+        <button type="button" class="rate-star" data-v="1"
                 aria-label="1 星">★</button>
-        <button type="button" class="rate-star" data-v="2" th:disabled="${!editable}"
+        <button type="button" class="rate-star" data-v="2"
                 aria-label="2 星">★</button>
-        <button type="button" class="rate-star" data-v="3" th:disabled="${!editable}"
+        <button type="button" class="rate-star" data-v="3"
                 aria-label="3 星">★</button>
     </span>
 </th:block>

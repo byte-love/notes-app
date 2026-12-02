@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -834,7 +835,15 @@ public class PublicController {
     }
 
     /** 收藏夹：加入 / 移出。标记落在用户自己名下。 */
-    @PostMapping("/star/{slug}")
+    @PostMapping(value = "/star/{slug}", params = "starred")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setStar(@PathVariable String slug, @RequestParam boolean starred, Authentication auth) {
+        Viewer viewer = viewers.current(auth);
+        ContentItem item = resolveAnyKind(slug, viewer);
+        stars.set(viewer.userId(), item.getId(), starred);
+    }
+
+    @PostMapping(value = "/star/{slug}", params = "!starred")
     public String toggleStar(@PathVariable String slug, Authentication auth) {
         Viewer viewer = viewers.current(auth);
         ContentItem item = resolveAnyKind(slug, viewer);

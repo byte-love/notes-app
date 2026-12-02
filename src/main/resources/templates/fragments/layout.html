@@ -4,6 +4,7 @@
 <head th:fragment="head(pageTitle)">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="app-root" th:content="@{/}">
     <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
     <meta name="csrf-endpoint" th:if="${_csrf != null}" th:content="@{/csrf}">
     <meta name="user-name" th:if="${navUser != null}" th:content="${navUser.name()}">
@@ -48,9 +49,9 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" th:href="@{/css/app.css(v=224)}">
+    <link rel="stylesheet" th:href="@{/ui/css/app.css}">
     <!-- 通用小工具（CSRF / POST / 转义）：页面自己的脚本都要用它，所以放 head 里先加载 -->
-    <script th:src="@{/js/base.js(v=3)}"></script>
+    <script th:src="@{/ui/js/base.js}" defer></script>
 </head>
 <body>
 
@@ -129,12 +130,12 @@
 </div>
 
 <th:block th:fragment="foot">
-<script sec:authorize="isAuthenticated()" th:src="@{/js/float.js(v=2)}" defer></script>
-<script sec:authorize="isAuthenticated()" th:src="@{/js/study-timer.js(v=8)}" defer></script>
-<script sec:authorize="isAuthenticated()" th:src="@{/js/assistant.js(v=16)}" defer></script>
-<script th:src="@{/js/csrf.js(v=1)}"></script>
-<script th:src="@{/js/confirm.js(v=1)}"></script>
-    <script th:src="@{/js/act-menu.js(v=1)}"></script>
+<script sec:authorize="isAuthenticated()" th:src="@{/ui/js/float.js}" defer></script>
+<script sec:authorize="isAuthenticated()" th:src="@{/ui/js/study-timer.js}" defer></script>
+<script sec:authorize="isAuthenticated()" th:src="@{/ui/js/assistant.js}" defer></script>
+<script th:src="@{/ui/js/csrf.js}" defer></script>
+<script th:src="@{/ui/js/confirm.js}" defer></script>
+    <script th:src="@{/ui/js/act-menu.js}" defer></script>
 
 <script>
     // 自制下拉：原生 select 的弹层是系统画的，改不动样式，所以自己实现一个
@@ -305,7 +306,15 @@
     // 树的分组折叠状态记在 localStorage，下次进来自动恢复
     (() => {
         const buttons = document.querySelectorAll('.tree-group[data-key]');
-
+        const fetchTree = async url => {
+            const res = await fetch(url, { credentials: 'same-origin' });
+            if (!res.ok || res.redirected) throw new Error();
+            const tpl = document.createElement('template');
+            tpl.innerHTML = await res.text();
+            const tree = tpl.content.querySelector('ul.tree');
+            if (!tree) throw new Error();
+            return tree;
+        };
 
         // 折叠状态记在 localStorage；data-lazy 的节点子列表还没渲染，第一次展开时去取
         const bind = (btn) => {
@@ -321,20 +330,22 @@
             btn.addEventListener('click', async () => {
                 const lazy = btn.dataset.lazy;
                 if (lazy && !li.querySelector(':scope > ul')) {
-                    btn.dataset.loading = '1';
+                    if (btn.getAttribute('aria-busy') === 'true') return;
+                    btn.setAttribute('aria-busy', 'true');
                     try {
-                        const res = await fetch(lazy, { credentials: 'same-origin' });
-                        if (res.ok) {
-                            li.insertAdjacentHTML('beforeend', await res.text());
-                            li.querySelectorAll('.tree-group[data-key]').forEach(bind);
-                        }
-                    } catch (e) {
-                        /* 取不到就只是展开不了，不影响别的 */
+                        const tree = await fetchTree(lazy);
+                        li.appendChild(tree);
+                        tree.querySelectorAll('.tree-group[data-key]').forEach(bind);
+                        tree.dispatchEvent(new Event('tree-loaded', { bubbles: true }));
+                        delete btn.dataset.lazy;
+                        btn.removeAttribute('title');
+                        li.classList.remove('folded');
+                        try { localStorage.setItem(key, '0'); } catch (e) {}
+                    } catch {
+                        btn.title = '加载失败，点击重试';
+                    } finally {
+                        btn.removeAttribute('aria-busy');
                     }
-                    delete btn.dataset.lazy;
-                    delete btn.dataset.loading;
-                    li.classList.remove('folded');
-                    try { localStorage.setItem(key, '0'); } catch (e) {}
                     return;
                 }
                 li.classList.toggle('folded');
@@ -347,24 +358,57 @@
         buttons.forEach(bind);
         const placeholder = document.querySelector('[data-load-directory]');
         const dropdown = placeholder?.closest('details');
+        if (!dropdown) return;
+        const summary = dropdown.querySelector('summary');
         let loading = false;
-        dropdown?.addEventListener('toggle', async () => {
-            if (!dropdown.open || loading || !placeholder.isConnected) return;
+        let activeLink;
+        function revealActive() {
+            if (dropdown.open && activeLink) {
+                activeLink.scrollIntoView({ block: 'nearest' });
+                activeLink = null;
+            }
+        }
+        async function load() {
+            if (loading || !placeholder.isConnected) return;
             loading = true;
+            placeholder.replaceChildren();
+            placeholder.setAttribute('aria-busy', 'true');
             try {
                 const url = new URL(location.href);
                 url.searchParams.set('part', 'directory');
-                const res = await fetch(url);
-                if (!res.ok) return;
-                const tpl = document.createElement('template');
-                tpl.innerHTML = await res.text();
-                const tree = tpl.content.querySelector('ul.tree');
-                if (!tree) return;
+                const tree = await fetchTree(url);
                 placeholder.replaceWith(tree);
                 tree.querySelectorAll('.tree-group[data-key]').forEach(bind);
-                const active = tree.querySelector('a.on');
-                if (active && dropdown.open) active.scrollIntoView({block:'nearest'});
-            } finally { loading = false; }
+                tree.dispatchEvent(new Event('tree-loaded', { bubbles: true }));
+                activeLink = tree.querySelector('a.on');
+                revealActive();
+            } catch {
+                const retry = document.createElement('button');
+                retry.type = 'button';
+                retry.textContent = '重新加载目录';
+                retry.addEventListener('click', load);
+                const row = document.createElement('li');
+                row.appendChild(retry);
+                placeholder.appendChild(row);
+            } finally {
+                loading = false;
+                placeholder.removeAttribute('aria-busy');
+            }
+        }
+        // 仅预取当前页面的只读目录，避开随手划过的指针；触屏无需等待悬停。
+        if (!navigator.connection?.saveData) {
+            let hoverTimer;
+            summary.addEventListener('pointerenter', e => {
+                if (e.pointerType === 'mouse') hoverTimer = setTimeout(load, 90);
+            });
+            summary.addEventListener('pointerleave', () => clearTimeout(hoverTimer));
+            summary.addEventListener('focus', load);
+        }
+        dropdown.addEventListener('toggle', () => {
+            if (dropdown.open) {
+                revealActive();
+                load();
+            }
         });
     })();
 </script>

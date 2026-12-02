@@ -53,8 +53,8 @@
 
         <div class="doc-meta">
             <form sec:authorize="isAuthenticated()" th:action="@{/star/{s}(s=${item.slug})}"
-                  method="post" class="inline">
-                <button type="submit" class="star-btn" th:classappend="${starred} ? 'on'"
+                  method="post" class="inline" data-favorite="★ 已收藏">
+                <button type="submit" class="star-btn" th:attr="aria-pressed=${starred}" th:classappend="${starred} ? 'on'"
                         th:text="${starred} ? '★ 已收藏' : '☆ 收藏'">☆ 收藏</button>
             </form>
             <form sec:authorize="isAuthenticated()" th:action="@{/bookmark/{s}(s=${item.slug})}"
@@ -137,8 +137,9 @@
 </main>
 
 <footer th:replace="~{fragments/layout :: foot}"></footer>
-<script th:src="@{/js/doc-edit.js(v=16)}"></script>
-<script th:src="@{/js/project.js(v=3)}" defer></script>
-<script th:src="@{/js/gl-tip.js(v=1)}" defer></script>
+<script th:src="@{/ui/js/doc-edit.js}" defer></script>
+<script th:src="@{/ui/js/project.js}" defer></script>
+<script sec:authorize="isAuthenticated()" th:src="@{/ui/js/rate.js}" defer></script>
+<script th:src="@{/ui/js/gl-tip.js}" defer></script>
 </body>
 </html>

@@ -4,10 +4,7 @@
     const tabs = document.querySelector('.mine-tabs');
     if (!tabs) return;
 
-    // 应用挂在 /app 下：从样式表地址里取上下文路径（/app/css/app.css -> /app）
-    const sheet = document.querySelector('link[rel="stylesheet"]');
-    const href = sheet ? sheet.getAttribute('href') : '';
-    const ctx = href.includes('/css/') ? href.slice(0, href.indexOf('/css/')) : '';
+    const ctx = App.root;
 
     // 设置页那条「新建」是普通表单，不用这里管
     if (!document.querySelector('.mine-tab-add')) return;
