@@ -52,6 +52,15 @@ public class QuestService {
     private record Row(long id, String slug, String title, int rating, Long parentId, boolean folder) {
     }
 
+    // xmin 随数据库行的写入变化，包括导入脚本和 AI 写入。仅缓存题型，不缓存用户进度。
+    private record ModeKey(long id, String version) {}
+    private final Map<ModeKey, String> modeCache = java.util.Collections.synchronizedMap(
+            new LinkedHashMap<>(256, .75f, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<ModeKey, String> e) {
+                    return size() > 8192;
+                }
+            });
+
     /** 一条能考的关卡（附判定方式）。 */
     private record Playable(Row row, String mode) {
     }
@@ -69,7 +78,8 @@ public class QuestService {
         Map<Long, Progress> progress = progress(userId);
         List<Row> all = new ArrayList<>();
         Map<Long, String> modes = new HashMap<>();
-        jdbc.query("select id, slug, title, rating, parent_id, is_folder, body from content_item"
+        List<Long> missing = new ArrayList<>();
+        jdbc.query("select id, slug, title, rating, parent_id, is_folder, xmin::text as revision from content_item"
                         + " where owner_id = ? and kind = 'BAGU' and deleted_at is null"
                         + " order by sort_order, id",
                 rs -> {
@@ -78,8 +88,22 @@ public class QuestService {
                     Long parent = rs.wasNull() ? null : parentRaw;
                     all.add(new Row(id, rs.getString("slug"), rs.getString("title"),
                             rs.getInt("rating"), parent, rs.getBoolean("is_folder")));
-                    modes.put(id, decks.build(rs.getString("body")).mode());
+                    String cached = modeCache.get(new ModeKey(id, rs.getString("revision")));
+                    if (cached != null) modes.put(id, cached);
+                    else if (!rs.getBoolean("is_folder")) missing.add(id);
                 }, userId);
+
+        if (!missing.isEmpty()) {
+            new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc).query(
+                    "select id, xmin::text as revision, body from content_item where owner_id=:owner"
+                    + " and kind='BAGU' and deleted_at is null and id in (:ids)",
+                    Map.of("owner", userId, "ids", missing), rs -> {
+                        long id = rs.getLong("id");
+                        String mode = decks.build(rs.getString("body")).mode();
+                        modeCache.put(new ModeKey(id, rs.getString("revision")), mode);
+                        modes.put(id, mode);
+                    });
+        }
 
         // 有子条目的节点是目录，不做关卡
         java.util.Set<Long> withChildren = new java.util.HashSet<>();
@@ -101,7 +125,7 @@ public class QuestService {
                 continue;
             }
             String mode = modes.get(r.id);
-            if (QuestDeckService.MODE_NONE.equals(mode)) {
+            if (mode == null || QuestDeckService.MODE_NONE.equals(mode)) {
                 continue;
             }
             Row top = topOf(byId, r);
@@ -121,6 +145,24 @@ public class QuestService {
             out.add(chapter("", "未分类", orphans, progress));
         }
         return out;
+    }
+
+    public record ChapterLink(String slug, String title) {}
+
+    public ChapterLink chapterOf(long userId, long itemId) {
+        var links = jdbc.query("""
+                with recursive path as (
+                    select id, parent_id, slug, title, 0 depth from content_item i
+                    where id=? and owner_id=? and kind='BAGU' and deleted_at is null and not is_folder
+                      and not exists (select 1 from content_item c where c.parent_id=i.id and c.owner_id=i.owner_id
+                                      and c.kind='BAGU' and c.deleted_at is null)
+                    union all
+                    select p.id,p.parent_id,p.slug,p.title,path.depth+1 from path
+                    join content_item p on p.id=path.parent_id and p.id<>path.id
+                    where p.owner_id=? and p.kind='BAGU' and p.deleted_at is null and path.depth<32
+                ) select slug,title from path order by depth desc limit 1
+                """, (rs, n) -> new ChapterLink(rs.getString(1), rs.getString(2)), itemId, userId, userId);
+        return links.isEmpty() ? null : links.get(0);
     }
 
     private Chapter chapter(String slug, String title, List<Playable> items, Map<Long, Progress> progress) {

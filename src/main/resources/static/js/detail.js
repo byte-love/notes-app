@@ -1,7 +1,7 @@
 // 详情页的交互脚本：本页目录高亮、树折叠、书签、三栏拖拽
 // 从 detail.html 的内联脚本抽出来，好让浏览器缓存（内联的话每次翻页都要重传）
     (() => {
-        const links = [...document.querySelectorAll('.toc a')];
+        const links = [...document.querySelectorAll('.desk-outline a[href^="#"]')];
         if (!links.length) return;
         const byId = new Map(links.map((a) => [a.getAttribute('href').slice(1), a]));
         const targets = [...byId.keys()].map((id) => document.getElementById(id)).filter(Boolean);
@@ -259,7 +259,7 @@
         const tree = wrap.querySelector('.tree-pane');
         const docWrap = wrap.querySelector('.doc-wrap');
         const toc = docWrap ? docWrap.querySelector('.toc') : null;
-        if (!tree || !docWrap) return;
+        if (!tree || !docWrap || tree.closest('details')) return;
 
         const MIN_TREE = 140, MAX_TREE = 520;
         const MIN_TOC = 240, MAX_TOC = 460;
@@ -463,7 +463,7 @@
     const pane = document.getElementById('comments');
     if (!btn || !pane) return;
 
-    const KEY = 'cmt:folded';
+    const KEY = 'desk:comments-folded';
     const apply = (off) => {
         document.body.classList.toggle('cmt-off', off);
         btn.setAttribute('aria-expanded', off ? 'false' : 'true');
@@ -473,6 +473,8 @@
 
     let folded = false;
     try { folded = localStorage.getItem(KEY) === '1'; } catch (e) {}
+    if (location.hash && pane.contains(document.getElementById(location.hash.slice(1)))) folded = false;
+    pane.addEventListener('show-comments', () => apply(false));
     apply(folded);
     btn.addEventListener('click', () => apply(!document.body.classList.contains('cmt-off')));
 })();
@@ -592,7 +594,7 @@
 
     // 从目录、或者带 #锚点 进来时，目标那节如果是收着的，先展开再跳
     const reveal = (id) => { if (secs.has(id) && secs.get(id).head.classList.contains('is-collapsed')) setCollapsed(id, false); };
-    document.querySelectorAll('.toc a[href^="#"]').forEach((a) => {
+    document.querySelectorAll('.desk-outline a[href^="#"]').forEach((a) => {
         a.addEventListener('click', () => reveal(decodeURIComponent(a.getAttribute('href').slice(1))));
     });
     if (location.hash) reveal(decodeURIComponent(location.hash.slice(1)));

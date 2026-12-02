@@ -1,5 +1,4 @@
-// 右下角浮动按钮的通用行为：拖动换位置、右键隐藏；手机上第一次点击先问「打开 / 隐藏」，
-// 勾了「不再显示此提示」以后直接打开；长按也能叫出这个菜单。
+// 浮动按钮可以拖动，触屏长按打开操作菜单。带设置的浮球也可以右键或用键盘打开菜单。
 (() => {
     const coarse = window.matchMedia('(pointer: coarse)').matches;
     const hiddenKey = (id) => 'float:' + id;
@@ -20,6 +19,8 @@
     };
 
     const isHidden = (id) => read(hiddenKey(id)) === 'off';
+    const notifyVisibility = (id, hidden) =>
+        document.dispatchEvent(new CustomEvent('float-change', { detail: { id, hidden } }));
     const setHidden = (id, hide) => {
         if (hide) {
             write(hiddenKey(id), 'off');
@@ -28,7 +29,7 @@
                 localStorage.removeItem(hiddenKey(id));
             } catch (e) {}
         }
-        document.dispatchEvent(new CustomEvent('float-change', { detail: { id, hidden: hide } }));
+        notifyVisibility(id, hide);
     };
 
     const clamp = (el) => {
@@ -54,96 +55,147 @@
     };
 
     let menu = null;
+    let anchor = null;
 
     const closeMenu = () => {
         if (menu) {
             menu.remove();
             menu = null;
+            anchor = null;
         }
     };
 
-    const place = (el, box) => {
-        const r = el.getBoundingClientRect();
-        box.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
-        box.style.bottom = (window.innerHeight - r.top + 8) + 'px';
+    const placeMenu = () => {
+        if (!menu) return;
+        const r = anchor.getBoundingClientRect();
+        const { width, height } = menu.getBoundingClientRect();
+        const edge = 8;
+        const above = r.top - edge - height;
+        const left = Math.min(r.right - width, window.innerWidth - edge - width);
+        const top = above >= edge ? above : Math.min(r.bottom + edge, window.innerHeight - edge - height);
+        menu.style.left = Math.max(edge, left) + 'px';
+        menu.style.top = Math.max(edge, top) + 'px';
     };
 
-    const showMenu = (el, id, onOpen) => {
+    document.addEventListener('pointerdown', e => {
+        if (menu && !menu.contains(e.target)) closeMenu();
+    }, true);
+    document.addEventListener('focusin', e => {
+        if (menu && e.target !== anchor && !menu.contains(e.target)) closeMenu();
+    });
+    document.addEventListener('keydown', e => {
+        if (!menu || e.key !== 'Escape') return;
+        const opener = anchor;
+        e.preventDefault();
         closeMenu();
+        opener.focus({ preventScroll: true });
+    });
+    const showMenu = (el, id, onOpen, addSettings) => {
+        closeMenu();
+        anchor = el;
         menu = document.createElement('div');
         menu.className = 'float-menu';
-        const open = document.createElement('button');
-        open.type = 'button';
-        open.textContent = '打开';
+        const actions = document.createElement('div');
+        actions.className = 'float-menu-actions';
         const hide = document.createElement('button');
         hide.type = 'button';
-        hide.textContent = '隐藏';
-        const tip = document.createElement('label');
-        tip.className = 'float-menu-tip';
-        const cb = document.createElement('input');
-        cb.type = 'checkbox';
-        tip.append(cb, document.createTextNode('不再显示此提示'));
-        menu.append(open, hide, tip);
+        hide.textContent = addSettings ? '隐藏助手' : '隐藏';
+        hide.title = '可在「设置 → 浮动按钮」重新显示';
+        if (addSettings) addSettings(menu);
+        actions.append(hide);
+        menu.append(actions);
+        let skipTip;
+        if (!addSettings) {
+            // 计时器保留触屏首次打开提示，助手的轻点直接进入对话。
+            const open = document.createElement('button');
+            open.type = 'button';
+            open.textContent = '打开';
+            actions.prepend(open);
+            const tip = document.createElement('label');
+            tip.className = 'float-menu-tip';
+            skipTip = document.createElement('input');
+            skipTip.type = 'checkbox';
+            tip.append(skipTip, document.createTextNode('不再显示此提示'));
+            menu.append(tip);
+            open.addEventListener('click', () => {
+                if (skipTip.checked) write(tipKey(id), '1');
+                closeMenu();
+                onOpen();
+            });
+        }
         document.body.appendChild(menu);
-        place(el, menu);
-
-        open.addEventListener('click', () => {
-            if (cb.checked) write(tipKey(id), '1');
-            closeMenu();
-            onOpen();
-        });
+        placeMenu();
+        menu.querySelector('input[type="radio"]:checked, button').focus({ preventScroll: true });
         hide.addEventListener('click', () => {
-            if (cb.checked) write(tipKey(id), '1');
+            if (skipTip?.checked) write(tipKey(id), '1');
             closeMenu();
             setHidden(id, true);
         });
-        setTimeout(() => {
-            document.addEventListener('click', (e) => {
-                if (menu && !menu.contains(e.target)) closeMenu();
-            }, { once: true });
-        }, 0);
     };
 
-    const attach = (el, id, onOpen) => {
+    const attach = (el, id, onOpen, addSettings) => {
         if (isHidden(id)) el.hidden = true;
         restorePos(el, id);
-        window.addEventListener('resize', () => clamp(el));
+        window.addEventListener('resize', () => {
+            clamp(el);
+            if (anchor === el) placeMenu();
+        });
 
         document.addEventListener('float-change', (e) => {
             if (e.detail.id === id) {
                 el.hidden = e.detail.hidden;
+                if (el.hidden && anchor === el) closeMenu();
                 if (!e.detail.hidden) restorePos(el, id);
             }
         });
-
-        el.addEventListener('contextmenu', (e) => {
-            e.preventDefault();
-            setHidden(id, true);
+        window.addEventListener('storage', e => {
+            if (e.key === hiddenKey(id) || e.key === null) notifyVisibility(id, isHidden(id));
+        });
+        window.addEventListener('pageshow', e => {
+            if (e.persisted) notifyVisibility(id, isHidden(id));
         });
 
         let press = 0;
         let longFired = false;
         let drag = null;
         let suppress = false;
+        const showActions = () => {
+            if (anchor !== el) showMenu(el, id, onOpen, addSettings);
+        };
+        const held = () => {
+            clearTimeout(press);
+            longFired = true;
+            showActions();
+        };
+        el.addEventListener('contextmenu', e => {
+            e.preventDefault();
+            if (drag?.moved) return;
+            if (drag?.touch || e.pointerType === 'touch') held();
+            else if (addSettings) showActions();
+            else setHidden(id, true);
+        });
+        if (addSettings) {
+            el.addEventListener('keydown', e => {
+                if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
+                e.preventDefault();
+                showActions();
+            });
+        }
 
         el.addEventListener('pointerdown', (e) => {
             if (e.button !== 0) return;
             longFired = false;
             const r = el.getBoundingClientRect();
-            drag = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false };
+            const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
+            drag = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false, touch };
             try {
                 el.setPointerCapture(e.pointerId);
             } catch (err) {}
-            if (coarse) {
-                press = setTimeout(() => {
-                    longFired = true;
-                    showMenu(el, id, onOpen);
-                }, 600);
-            }
+            if (touch) press = setTimeout(held, 600);
         });
 
         el.addEventListener('pointermove', (e) => {
-            if (!drag) return;
+            if (!drag || longFired) return;
             if (!drag.moved && Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 6) {
                 drag.moved = true;
                 clearTimeout(press);
@@ -188,10 +240,10 @@
                 e.stopImmediatePropagation();
                 return;
             }
-            if (!coarse || read(tipKey(id))) return;
+            if (addSettings || !coarse || read(tipKey(id))) return;
             e.preventDefault();
             e.stopImmediatePropagation();
-            showMenu(el, id, onOpen);
+            showActions();
         }, true);
     };
 

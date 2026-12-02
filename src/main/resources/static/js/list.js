@@ -86,43 +86,45 @@
             const rate = more.dataset.rate;
             const tag = more.dataset.tag;
             const query = `from=${encodeURIComponent(from)}&fragment=true`
+                + (more.dataset.unit === 'card' ? '&unit=card' : '')
                 + (rate ? `&rate=${encodeURIComponent(rate)}` : '')
                 + (tag ? `&tag=${encodeURIComponent(tag)}` : '');
             const res = await fetch(`${base}?${query}`, {
                 credentials: 'same-origin',
                 headers: { 'X-Requested-With': 'fetch' },
             });
-            if (!res.ok) {
-                more.dataset.busy = '';
-                return;
-            }
-            const html = await res.text();
-            const holder = document.createElement('div');
-            holder.innerHTML = html;
-            // 返回的那段自带新的锚点（或没有锚点=到底了），整段插到旧锚点前面
-            while (holder.firstElementChild) {
-                more.parentNode.insertBefore(holder.firstElementChild, more);
-            }
-            more.remove();
-            // 新插进来的分类也要套用记住的折叠状态
-            applyFolds();
+            if (!res.ok || res.redirected) throw new Error();
+            const tpl = document.createElement('template');
+            tpl.innerHTML = await res.text();
+            applyFolds(tpl.content);
+            more.replaceWith(tpl.content);
+            watch();
         } catch (e) {
             more.dataset.busy = '';
+            manualLoad(more, '重新加载');
         }
     };
 
+    const manualLoad = (more, label) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn-quiet';
+        button.textContent = label;
+        button.addEventListener('click', load);
+        more.replaceChildren(button);
+    };
     const watch = () => {
         const more = document.getElementById('list-more');
         if (!more) return;
         if (!('IntersectionObserver' in window)) {
-            load();
+            manualLoad(more, '加载更多');
             return;
         }
         // 离底 300px 开始取：顺手就绪，又不会一进页面就把下一批拉下来
         const io = new IntersectionObserver((entries) => {
             if (entries.some((e) => e.isIntersecting)) {
                 io.disconnect();
-                load().then(watch);
+                load();
             }
         }, { rootMargin: '300px 0px' });
         io.observe(more);
@@ -135,4 +137,66 @@
         else window.addEventListener('load', watch, { once: true });
     };
     start();
+})();
+
+// 按本分类完整标题索引查找，包含尚未滚动加载的笔记。
+(() => {
+    const input = document.getElementById('note-query');
+    const panel = document.getElementById('note-results');
+    if (!input || !panel) return;
+    const matches = panel.querySelector('.note-matches') || panel.insertBefore(document.createElement('div'), panel.firstChild);
+    const status = panel.querySelector('span');
+    status.hidden = false;
+    const index = anchors => Array.from(anchors, a => {
+        const title = a.textContent.trim();
+        return { title, lower: title.toLocaleLowerCase(), href: a.getAttribute('href') };
+    });
+    let fullIndex;
+    let pending;
+    function render(entries, message = '') {
+        const term = input.value.trim().toLocaleLowerCase();
+        const nodes = document.createDocumentFragment();
+        for (const item of entries) {
+            if (!item.lower.includes(term)) continue;
+            const link = document.createElement('a');
+            link.href = item.href;
+            link.textContent = item.title;
+            nodes.appendChild(link);
+        }
+        status.textContent = message || (nodes.childElementCount ? '' : '没有匹配的笔记');
+        matches.replaceChildren(nodes);
+    }
+    async function loadRemaining() {
+        const url = new URL(location.href);
+        url.searchParams.set('part', 'titles');
+        const res = await fetch(url);
+        if (!res.ok || res.redirected) throw new Error();
+        const tpl = document.createElement('template');
+        tpl.innerHTML = await res.text();
+        fullIndex = index(tpl.content.querySelectorAll('a'));
+        if (!panel.hidden && document.activeElement === input) render(fullIndex);
+    }
+    function update() {
+        let entries = fullIndex;
+        if (!entries) {
+            entries = index(document.querySelectorAll('.group-grid a.item-title'));
+            if (entries.length === Number(panel.dataset.total)) fullIndex = entries;
+        }
+        panel.hidden = !input.value.trim();
+        if (!panel.hidden) render(entries, fullIndex ? '' : '正在查找其余笔记…');
+        if (!fullIndex && !pending) {
+            pending = loadRemaining().catch(() => {
+                if (!panel.hidden) status.textContent = '其余笔记暂未载入，重新输入可重试';
+            }).finally(() => { pending = null; });
+        }
+    }
+    input.addEventListener('input', update);
+    input.addEventListener('focus', update);
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Escape') panel.hidden = true;
+        if (e.key === 'Enter' && !e.isComposing && !panel.hidden) matches.querySelector('a')?.click();
+    });
+    document.addEventListener('click', e => {
+        if (!input.parentElement.contains(e.target)) panel.hidden = true;
+    });
 })();

@@ -1,4 +1,4 @@
-// 站内助手：机器人球 + 可拖动/缩放的悬浮窗。会话、key、模型选择都存在本机（按账号分开）。
+// 站内助手：鲸鱼娘入口与可拖动、缩放的对话窗。会话、key、模型选择按账号保存在本机。
 (() => {
     const meta = (name) => (document.querySelector('meta[name="' + name + '"]') || {}).content || '';
     const user = meta('user-name');
@@ -9,6 +9,7 @@
     const ACTIVE = 'agent-active:' + user;
     const GEO = 'agent-geo:' + user;
     const MODEL_KEY = 'agent-model:' + user;
+    const LOOK_KEY = 'agent-appearance:' + user;
 
     const MODELS = {
         'deepseek-flash': {
@@ -185,23 +186,34 @@
         return blocks;
     };
 
-    /* ---------- 机器人球 ---------- */
+    /* ---------- 鲸鱼娘入口 ---------- */
+    const whaleArt = App.root + '/img/assistant-looks/';
+    // /img 使用长期缓存，更新导出的素材时一起递增版本。
+    const artVersion = '?v=1';
+    const lookImage = (look, suffix = '') => whaleArt + look.id + suffix + '.webp' + artVersion;
+    const looks = [
+        {id: 'A', name: '圆脸围裙', author: 'YunYueSama'},
+        {id: 'B', name: '圆眼小肥鱼', author: '狐宫静'},
+        {id: 'C', name: '少女款', author: 'Mao绒绒家园'},
+        {id: 'D', name: '浅蓝长裙', author: '玹乐喵'},
+    ];
+    const findLook = id => looks.find(look => look.id === id) || looks[0];
+    let currentLook = findLook(readRaw(LOOK_KEY));
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const portrait = document.createElement('img');
+    portrait.alt = '';
+    portrait.draggable = false;
+    portrait.decoding = 'async';
+    portrait.fetchPriority = 'low';
     const fab = document.createElement('button');
     fab.type = 'button';
     fab.className = 'ai-fab';
+    fab.title = '右键或长按可切换外观或隐藏助手';
     fab.setAttribute('aria-label', 'AI 助手');
-    fab.innerHTML = `
-        <svg viewBox="0 0 64 64" aria-hidden="true">
-            <circle cx="32" cy="7" r="3.2" class="ai-antenna"></circle>
-            <path d="M32 10.5v4.5" class="ai-line"></path>
-            <rect x="10" y="15" width="44" height="34" rx="12" class="ai-head"></rect>
-            <rect x="17" y="23" width="30" height="18" rx="8" class="ai-face"></rect>
-            <circle cx="25" cy="31" r="2.7" class="ai-eye"></circle>
-            <circle cx="39" cy="31" r="2.7" class="ai-eye"></circle>
-            <path d="M28 39.5h8" class="ai-mouth"></path>
-            <rect x="5.5" y="26" width="3.5" height="11" rx="1.75" class="ai-ear"></rect>
-            <rect x="55" y="26" width="3.5" height="11" rx="1.75" class="ai-ear"></rect>
-        </svg>`;
+    fab.setAttribute('aria-keyshortcuts', 'Shift+F10');
+    fab.setAttribute('aria-controls', 'ai-assistant-panel');
+    fab.setAttribute('aria-expanded', 'false');
+    fab.append(portrait);
     document.body.appendChild(fab);
 
     const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -215,6 +227,7 @@
 
     const panel = document.createElement('section');
     panel.className = 'ai-panel';
+    panel.id = 'ai-assistant-panel';
     panel.hidden = true;
     panel.innerHTML = `
         <div class="ai-handle" data-dir="nw"></div>
@@ -272,6 +285,94 @@
             </div>
         </div>`;
     document.body.appendChild(panel);
+    const credit = document.createElement('a');
+    credit.className = 'ai-whale-credit';
+    credit.target = '_blank';
+    credit.rel = 'noopener';
+    const panelPortrait = portrait.cloneNode();
+    credit.append(panelPortrait);
+    panel.querySelector('.ai-title').before(credit);
+
+    const picker = document.getElementById('assistant-looks');
+    const pickerCredit = picker?.querySelector('a');
+    const createLookOptions = (groupName) => {
+        const options = document.createElement('div');
+        options.className = 'assistant-look-options';
+        for (const look of looks) {
+            const label = document.createElement('label');
+            const radio = document.createElement('input');
+            radio.type = 'radio';
+            radio.name = groupName;
+            radio.value = look.id;
+            radio.checked = look.id === currentLook.id;
+            const tile = document.createElement('span');
+            tile.className = 'assistant-look-tile';
+            const thumb = document.createElement('img');
+            thumb.alt = '';
+            thumb.width = thumb.height = 80;
+            thumb.loading = 'lazy';
+            thumb.src = lookImage(look);
+            tile.append(thumb, look.id + ' ' + look.name);
+            label.append(radio, tile);
+            options.append(label);
+        }
+        options.addEventListener('change', e => {
+            if (e.target.name !== groupName) return;
+            currentLook = findLook(e.target.value);
+            writeRaw(LOOK_KEY, currentLook.id);
+            renderLook();
+        });
+        return options;
+    };
+    if (picker) {
+        pickerCredit.before(createLookOptions('assistant-look'));
+        picker.hidden = false;
+    }
+    const addLookSettings = box => {
+        box.classList.add('float-menu-assistant');
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-label', '助手设置');
+        const field = document.createElement('fieldset');
+        const legend = document.createElement('legend');
+        legend.textContent = '助手外观';
+        field.append(legend, createLookOptions('assistant-menu-look'));
+        box.append(field);
+    };
+
+    function renderLook() {
+        if (fab.hidden) {
+            portrait.removeAttribute('src');
+        } else {
+            const still = reducedMotion.matches || navigator.connection?.saveData;
+            const src = lookImage(currentLook, still ? '-still' : '-idle');
+            if (portrait.getAttribute('src') !== src) portrait.src = src;
+        }
+        if (!panel.hidden && panelPortrait.getAttribute('src') !== lookImage(currentLook)) {
+            panelPortrait.src = lookImage(currentLook);
+        }
+        credit.href = whaleArt + 'credits.html' + artVersion + '#' + currentLook.id;
+        credit.title = currentLook.name + ' · ' + currentLook.author + ' · 素材署名';
+        credit.setAttribute('aria-label', credit.title);
+        document.querySelectorAll('.assistant-look-options input[value="' + currentLook.id + '"]')
+            .forEach(radio => { radio.checked = true; });
+        if (picker) {
+            pickerCredit.href = credit.href;
+            pickerCredit.textContent = currentLook.author + ' · 素材署名';
+        }
+    }
+
+    reducedMotion.addEventListener('change', renderLook);
+    navigator.connection?.addEventListener?.('change', renderLook);
+    window.addEventListener('storage', e => {
+        if (e.key !== LOOK_KEY && e.key !== null) return;
+        currentLook = findLook(readRaw(LOOK_KEY));
+        renderLook();
+    });
+    window.addEventListener('pageshow', e => {
+        if (!e.persisted) return;
+        currentLook = findLook(readRaw(LOOK_KEY));
+        renderLook();
+    });
 
     const lightbox = document.createElement('div');
     lightbox.className = 'ai-lightbox';
@@ -414,7 +515,7 @@
     };
 
     const startDrag = (e) => {
-        if (narrow.matches || e.button !== 0 || e.target.closest('button, select, input')) return;
+        if (narrow.matches || e.button !== 0 || e.target.closest('a, button, select, input')) return;
         e.preventDefault();
         const r = detach();
         const start = { x: e.clientX, y: e.clientY, left: r.left, top: r.top };
@@ -1183,6 +1284,8 @@
 
     const open = async () => {
         panel.hidden = false;
+        fab.setAttribute('aria-expanded', 'true');
+        renderLook();
         applyGeo();
         applySide();
         renderKey();
@@ -1202,6 +1305,7 @@
 
     const close = () => {
         panel.hidden = true;
+        fab.setAttribute('aria-expanded', 'false');
     };
 
     keyBox.querySelector('.ai-keysave').addEventListener('click', () => {
@@ -1260,7 +1364,7 @@
     applyModel(readRaw(MODEL_KEY) || 'deepseek-flash');
     renderCtx();
     applySide();
-    hydrate(chat).then(renderAll);
+    // 打开面板时 open() 会载入本机会话和图片，阅读笔记时无需提前渲染聊天记录。
     narrow.addEventListener('change', () => {
         sideOpen = !narrow.matches;
         applySide();
@@ -1277,8 +1381,14 @@
     });
 
     if (window.Float) {
-        window.Float.attach(fab, 'assistant', open);
+        window.Float.attach(fab, 'assistant', open, addLookSettings);
     }
+    document.addEventListener('float-change', e => {
+        if (e.detail.id !== 'assistant') return;
+        if (e.detail.hidden && !panel.hidden) close();
+        renderLook();
+    });
+    renderLook();
     fab.addEventListener('click', () => {
         if (panel.hidden) open();
         else close();

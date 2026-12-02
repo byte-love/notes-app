@@ -5,10 +5,7 @@
     const pane = document.querySelector('.tree-pane');
     if (!meta || !pane) return;
 
-    // 应用挂在 /app 下：从样式表地址里取上下文路径（/app/css/app.css -> /app）
-    const sheet = document.querySelector('link[rel="stylesheet"]');
-    const href = sheet ? sheet.getAttribute('href') : '';
-    const ctx = href.includes('/css/') ? href.slice(0, href.indexOf('/css/')) : '';
+    const ctx = App.root;
     const back = location.pathname + location.search;
 
     // token 每次现取（App.csrf），别在加载时抓一份存着——会话换新后那份就作废了

@@ -17,7 +17,7 @@ import cn.bytelove.notes.service.ProjectMetaService;
 import cn.bytelove.notes.service.ReadingPositionService;
 import cn.bytelove.notes.service.RatingService;
 import cn.bytelove.notes.service.NoteTreeService;
-import cn.bytelove.notes.service.SubGroupService;
+
 import cn.bytelove.notes.service.TagService;
 import cn.bytelove.notes.service.ViewerService;
 import cn.bytelove.notes.service.VisibilityService;
@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -77,7 +78,7 @@ public class PublicController {
     private final BookmarkService bookmarks;
     private final MarkdownRenderer markdown;
     private final NoteTreeService tree;
-    private final SubGroupService subGroups;
+    private final jakarta.servlet.http.HttpServletRequest request;
     private final CommentService comments;
     private final CommentFilter commentFilter;
     private final CommentRateLimiter commentLimiter;
@@ -86,7 +87,7 @@ public class PublicController {
 
     public PublicController(ContentItemRepository items, VisibilityService visibility, ViewerService viewers,
                             ContentStarService stars, RatingService ratings, TagService tags, ProjectMetaService meta, ReadingPositionService positions, BookmarkService bookmarks,
-                            MarkdownRenderer markdown, NoteTreeService tree, SubGroupService subGroups,
+                            MarkdownRenderer markdown, NoteTreeService tree, jakarta.servlet.http.HttpServletRequest request,
                             CommentService comments, CommentFilter commentFilter,
                             CommentRateLimiter commentLimiter, HighlightService highlights,
                             CategoryService categories) {
@@ -101,7 +102,7 @@ public class PublicController {
         this.bookmarks = bookmarks;
         this.markdown = markdown;
         this.tree = tree;
-        this.subGroups = subGroups;
+        this.request = request;
         this.comments = comments;
         this.commentFilter = commentFilter;
         this.commentLimiter = commentLimiter;
@@ -241,6 +242,18 @@ public class PublicController {
         Viewer viewer = viewers.current(auth);
         Set<Long> lockedIds = new LinkedHashSet<>();
         List<ContentCard> all = filtered(poolForListing(kind, category, uncategorized, viewer), viewer, lockedIds);
+        String categorySlug = uncategorized ? CategoryService.UNCATEGORIZED
+                : (category == null ? null : category.getSlug());
+        model.addAttribute("categorySlug", categorySlug);
+        model.addAttribute("basePath", contextPath() + (categorySlug == null ? basePath(kind) : "/c/" + categorySlug));
+        model.addAttribute("treeBase", contextPath() + "/api/tree/" + kind.name().toLowerCase(java.util.Locale.ROOT)
+                + (categorySlug == null ? "" : "?category=" + categorySlug));
+        String part = request.getParameter("part");
+        if ("directory".equals(part)) {
+            model.addAttribute("kind", kind);
+            return directory(model, all, lockedIds, null, viewer);
+        }
+        boolean titles = "titles".equals(part);
         Set<Long> starIds = stars.starredIds(viewer.userId());
 
         // 目录节点只出现在左侧树里，不混进右侧正文列表；标成「当目录用」的也一样
@@ -258,15 +271,14 @@ public class PublicController {
         }
 
         // 星级 / 收藏筛选只挑卡片，左侧目录照旧整棵给：筛完还得能顺着目录跳
-        Map<String, Integer> counts = rateCounts(leaves, starIds);
+        Map<String, Integer> counts = fragment || titles ? Map.of() : rateCounts(leaves, starIds);
         String rateFilter = pickRate(rate);
         leaves = byRate(leaves, rateFilter, starIds);
 
         // 标签筛选：同样只挑卡片；标签上的条数按「当前星级筛选后」的数，
         // 这样「只看三星」时还能看出三星里哪些主题多
         // 卡片上的标签和筛选条的条数一次查完（同一个 in 查询，别扫两遍 content_tag）
-        TagService.TagsAndCounts tagData = tags.load(idsOf(leaves));
-        Map<String, Integer> tagCounts = tagData.counts();
+        TagService.TagsAndCounts tagData = fragment || titles ? null : tags.load(idsOf(leaves));
         String tagFilter = (tag == null || tag.isBlank()) ? null : tag.trim();
         if (tagFilter != null) {
             Set<Long> withTag = tags.itemIdsWithTag(tagFilter);
@@ -291,6 +303,38 @@ public class PublicController {
             }
         }
         leaves = plainLeaves;
+        model.addAttribute("lockedIds", lockedIds);
+        if (titles) {
+            model.addAttribute("items", leaves);
+            return "fragments/list :: titles";
+        }
+        // 双列书架按卡片分页，即使第一组很大也只渲染几屏。旧页面用组编号继续翻页。
+        List<ItemGroup> grouped = groups(all, leaves);
+        List<ContentCard> pageCards;
+        if (from == null || "card".equals(request.getParameter("unit"))) {
+            List<ContentCard> ordered = grouped.stream().flatMap(g -> g.items().stream()).toList();
+            int start = from == null ? 0 : Math.clamp(from, 0, ordered.size());
+            int limit = start == 0 ? FIRST_PAGE_ITEMS : BATCH_ITEMS;
+            int end = start + Math.min(limit, ordered.size() - start);
+            pageCards = ordered.subList(start, end);
+            model.addAttribute("nextFrom", end < ordered.size() ? end : -1);
+            model.addAttribute("cursorUnit", "card");
+        } else {
+            int start = Math.clamp(from, 0, grouped.size());
+            int end = start;
+            int count = 0;
+            while (end < grouped.size()) {
+                int size = grouped.get(end).items().size();
+                if (end > start && (count >= BATCH_ITEMS || count + size > BATCH_ITEMS * 2)) break;
+                count += size;
+                end++;
+            }
+            pageCards = grouped.subList(start, end).stream().flatMap(g -> g.items().stream()).toList();
+            model.addAttribute("nextFrom", end < grouped.size() ? end : -1);
+        }
+        model.addAttribute("pageCards", pageCards);
+        List<Long> pageIds = idsOf(pageCards);
+        supplementsOf.keySet().retainAll(new java.util.HashSet<>(pageIds));
         // 附件卡上写的体积要读正文长度：一次查一批，别每张卡片读一遍
         Map<Long, String> sizes = sizesOf(allIds(supplementsOf));
         Map<Long, List<AttachedNote>> cardAttachments = new LinkedHashMap<>();
@@ -305,22 +349,11 @@ public class PublicController {
         });
         model.addAttribute("cardAttachments", cardAttachments);
 
-        // 分片：先给够 BATCH 条（按整组切，分类标题不会被劈开），剩下的滚到底再取
-        List<ItemGroup> grouped = groups(all, leaves);
-        int start = (from == null || from < 0) ? 0 : Math.min(from, grouped.size());
-        int end = start;
-        int count = 0;
-        while (end < grouped.size()) {
-            int size = grouped.get(end).items().size();
-            // 一组比一批还大时也只能整组给，但别再多塞下一组进来
-            if (end > start && (count >= BATCH_ITEMS || count + size > BATCH_ITEMS * 2)) {
-                break;
-            }
-            count += size;
-            end++;
-        }
-        model.addAttribute("groups", grouped.subList(start, end));
-        model.addAttribute("nextFrom", end < grouped.size() ? end : -1);
+        model.addAttribute("itemTags", fragment ? tags.of(pageIds) : tagData.byItem());
+        model.addAttribute("rateFilter", rateFilter);
+        model.addAttribute("tagFilter", tagFilter);
+        model.addAttribute("canRate", viewer.userId() != null);
+        if (fragment) return "fragments/list :: groupSections";
 
         Long lastReadId = positions.find(viewer.userId(), kind);
         ContentCard lastRead = null;
@@ -332,36 +365,25 @@ public class PublicController {
         }
 
         model.addAttribute("items", leaves);
-        model.addAttribute("tree", visibleTree(all, lockedIds, null));
-        model.addAttribute("starIds", starIds);
-        model.addAttribute("rateFilter", rateFilter);
+        model.addAttribute("hasDirectory", !all.isEmpty());
         model.addAttribute("rateCounts", counts);
-        model.addAttribute("tagFilter", tagFilter);
-        model.addAttribute("tagCounts", tagCounts);
-        // 上面 load 的时候是多给了一张卡片的状态，按 id 查不会错；这里不再单独查一遍
-        model.addAttribute("itemTags", tagData.byItem());
-        model.addAttribute("canRate", viewer.userId() != null);
-        model.addAttribute("bookmarkIds", bookmarks.ids(viewer.userId()));
+        model.addAttribute("tagCounts", tagData.counts());
         model.addAttribute("lastReadId", lastReadId);
         model.addAttribute("lastRead", lastRead);
+        model.addAttribute("featured", lastRead != null && !lockedIds.contains(lastRead.getId()) ? lastRead :
+                leaves.stream().filter(i -> !lockedIds.contains(i.getId())).findFirst().orElse(null));
         model.addAttribute("lockedIds", lockedIds);
         model.addAttribute("lockedCount", lockedIds.size());
         model.addAttribute("kind", kind);
         model.addAttribute("activeId", null);
         model.addAttribute("blank", true);
         model.addAttribute("pageTitle", pageTitle);
-        String categorySlug = uncategorized ? CategoryService.UNCATEGORIZED
-                : (category == null ? null : category.getSlug());
-        model.addAttribute("categorySlug", categorySlug);
-        model.addAttribute("basePath", contextPath() + (categorySlug == null ? basePath(kind) : "/c/" + categorySlug));
-        model.addAttribute("treeBase", contextPath() + "/api/tree/" + kind.name().toLowerCase(java.util.Locale.ROOT)
-                + (categorySlug == null ? "" : "?category=" + categorySlug));
         model.addAttribute("tabActive", categorySlug == null ? kind.name().toLowerCase(java.util.Locale.ROOT)
                 : "c:" + categorySlug);
         model.addAttribute("mineTabs", categories.tabs(viewer.userId(), categorySlug));
         model.addAttribute("mineTabsOwned", viewer.userId() != null);
         // 分片请求只回内容那一段，不套整页
-        return fragment ? "fragments/list :: groupSections" : "list";
+        return "list";
     }
 
     private String detail(ContentKind kind, String slug, Model model, Authentication auth) {
@@ -376,6 +398,19 @@ public class PublicController {
         Viewer viewer = viewers.current(auth);
         ContentItem item = resolve(kind, slug, viewer);
 
+        Set<Long> lockedIds = new LinkedHashSet<>();
+        // 侧栏树跟着这条内容的作者走：看别人的推荐内容时，列的是他自己的目录
+        // 这些只是「目录 + 上一条/下一条」用的，正文不用，所以查不含正文的卡片
+        List<ContentCard> siblings = kind == ContentKind.PROJECT ? List.of() : filtered(item.getCategoryId() != null
+                ? items.findCardsByOwnerAndCategory(item.getOwnerId(), item.getCategoryId())
+                : items.findCardsByOwnerAndKind(item.getOwnerId(), kind), viewer, lockedIds);
+
+        if ("directory".equals(request.getParameter("part"))) {
+            model.addAttribute("basePath", contextPath() + base);
+            model.addAttribute("treeBase", contextPath() + "/api/tree/" + kind.name().toLowerCase(java.util.Locale.ROOT)
+                    + (base.startsWith("/c/") ? "?category=" + base.substring(3) : ""));
+            return directory(model, siblings, lockedIds, item.getId(), viewer);
+        }
         // 只记自己内容的阅读位置：别人的推荐内容记下来也没法在自己列表里标出来
         if (viewer.isSelf(item)) {
             positions.remember(viewer.userId(), kind, item.getId());
@@ -426,19 +461,10 @@ public class PublicController {
             return "project";
         }
 
-        Set<Long> lockedIds = new LinkedHashSet<>();
-        // 侧栏树跟着这条内容的作者走：看别人的推荐内容时，列的是他自己的目录
-        // 这些只是「目录 + 上一条/下一条」用的，正文不用，所以查不含正文的卡片
-        List<ContentCard> siblings = filtered(item.getCategoryId() != null
-                ? items.findCardsByOwnerAndCategory(item.getOwnerId(), item.getCategoryId())
-                : items.findCardsByOwnerAndKind(item.getOwnerId(), kind), viewer, lockedIds);
-
         if (kind != ContentKind.PROJECT) {
             model.addAttribute("crumbs", tree.breadcrumb(siblings, ContentCard.of(item)));
             model.addAttribute("activeId", item.getId());
         }
-        model.addAttribute("tree", visibleTree(siblings, lockedIds, item.getId()));
-        model.addAttribute("starIds", stars.starredIds(viewer.userId()));
         model.addAttribute("lockedIds", lockedIds);
         model.addAttribute("lockedCount", lockedIds.size());
         model.addAttribute("basePath", contextPath() + base);
@@ -461,8 +487,7 @@ public class PublicController {
         model.addAttribute("attachedNotes", attachedNotesOf(siblings, item, lockedIds));
         // 反过来，本文如果是补充笔记，标题下面给一条回「本体」的链接
         model.addAttribute("parentNote", parentNoteOf(siblings, item, lockedIds));
-        // 九成八股正文里没有 ## 标题，右栏会空着；没有目录时改用「同分类的其他条目」填上
-        model.addAttribute("rail", railOf(siblings, item, lockedIds));
+
         // 同一分类（同一个父级）里的下一篇：正文末尾给一个直达按钮，到尾了给个明确的终点
         model.addAttribute("nextNote", nextNoteOf(siblings, item, lockedIds));
         // 上一篇只给键盘左键用，页面上不显示（正文末尾只有「下一篇」）
@@ -614,24 +639,6 @@ public class PublicController {
             }
         });
         return ids;
-    }
-
-    /** 右栏的替代目录：同一父节点下的其他条目，至少 2 条才有意义。 */    private List<ContentCard> railOf(List<ContentCard> siblings, ContentItem current, Set<Long> lockedIds) {
-        List<ContentCard> same = new ArrayList<>();
-        for (ContentCard s : siblings) {
-            if (s.getId().equals(current.getId()) || lockedIds.contains(s.getId())) {
-                continue;
-            }
-            if (Objects.equals(s.getParentId(), current.getParentId())) {
-                same.add(s);
-            }
-        }
-        if (same.size() < 2) {
-            return List.of();
-        }
-        same.sort(Comparator.comparingInt(ContentCard::getSortOrder)
-                .thenComparing(ContentCard::getTitle, Comparator.nullsLast(String::compareTo)));
-        return same;
     }
 
     /** 滚动进度：离开页面时前端发一次，下次打开同一条按它滚回去。 */
@@ -835,7 +842,15 @@ public class PublicController {
     }
 
     /** 收藏夹：加入 / 移出。标记落在用户自己名下。 */
-    @PostMapping("/star/{slug}")
+    @PostMapping(value = "/star/{slug}", params = "starred")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setStar(@PathVariable String slug, @RequestParam boolean starred, Authentication auth) {
+        Viewer viewer = viewers.current(auth);
+        ContentItem item = resolveAnyKind(slug, viewer);
+        stars.set(viewer.userId(), item.getId(), starred);
+    }
+
+    @PostMapping(value = "/star/{slug}", params = "!starred")
     public String toggleStar(@PathVariable String slug, Authentication auth) {
         Viewer viewer = viewers.current(auth);
         ContentItem item = resolveAnyKind(slug, viewer);
@@ -976,17 +991,8 @@ public class PublicController {
         return kind -> ctx + basePath(kind);
     }
 
-    /**
-     * 一个分类下的卡片；整页没有分类时就是一组，标题为空、不显示小标题。
-     * subGroups 非空时页面多一层小标题（条目太多的小节才拆），subGroups 为空就平铺。
-     * preview 是这一组前两条的标题，收起时用它在卡片里撑住右边的空当。
-     */
-    public record ItemGroup(String title, String slug, List<ContentCard> items,
-                            List<SubGroupService.SubGroup> subGroups, String preview) {
-        public boolean hasSub() {
-            return subGroups != null && !subGroups.isEmpty();
-        }
-    }
+    /** 分组顺序兼容已有的分页游标。 */
+    public record ItemGroup(List<ContentCard> items) {}
 
     /** 正文末尾那张附件卡：标题、slug、体积（KB）。 */
     public record AttachedNote(String title, String slug, String size) {
@@ -995,7 +1001,8 @@ public class PublicController {
     /** 树超过这么多节点就改成「顶层 + 当前路径」，其余展开时再取。 */
     private static final int TREE_LAZY_OVER = 60;
 
-    /** 列表页一次先给多少条，剩下的滚到底再取。 */
+    /** 双列书架先给八行，接近列表底部时再取较大的批次。 */
+    private static final int FIRST_PAGE_ITEMS = 16;
     private static final int BATCH_ITEMS = 40;
 
     /** 小分区照旧整棵渲染；几百条内容的分区只给顶层和当前这条的路径。 */
@@ -1010,6 +1017,15 @@ public class PublicController {
             n += 1 + countNodes(node.children());
         }
         return n;
+    }
+
+    private String directory(Model model, List<ContentCard> cards, Set<Long> locked, Long active, Viewer viewer) {
+        model.addAttribute("nodes", visibleTree(cards, locked, active));
+        model.addAttribute("activeId", active);
+        model.addAttribute("starIds", stars.starredIds(viewer.userId()));
+        model.addAttribute("bookmarkIds", bookmarks.ids(viewer.userId()));
+        model.addAttribute("lastReadId", model.getAttribute("kind") instanceof ContentKind k ? positions.find(viewer.userId(), k) : null);
+        return "fragments/tree :: nodes";
     }
 
     /** 展开某个分类时补它下面的条目（列表页的树只给了顶层）。走 /api 前缀，避免和 /{kind}/{slug} 抢路由。 */
@@ -1098,31 +1114,13 @@ public class PublicController {
                 .sorted(Comparator.comparingInt((Long id) -> byId.get(id).getSortOrder())
                         .thenComparing(id -> byId.get(id).getTitle(), Comparator.nullsLast(String::compareTo)))
                 .forEach(id -> {
-                    ContentCard parent = byId.get(id);
                     List<ContentCard> list = buckets.get(id);
-                    result.add(new ItemGroup(parent.getTitle(), parent.getSlug(), list,
-                            subGroups.split(parent.getSlug(), list), previewOf(list)));
+                    result.add(new ItemGroup(list));
                 });
         if (buckets.containsKey(0L)) {
-            result.add(new ItemGroup(null, null, buckets.get(0L), List.of(), ""));
+            result.add(new ItemGroup(buckets.get(0L)));
         }
         return result;
-    }
-
-    /** 组内前两条标题，拼成一行给收起时的卡片用；标题太长由 CSS 截断。 */
-    private static String previewOf(List<ContentCard> list) {
-        StringBuilder sb = new StringBuilder();
-        int n = 0;
-        for (ContentCard item : list) {
-            if (n++ > 0) {
-                sb.append(" · ");
-            }
-            sb.append(item.getTitle());
-            if (n == 2) {
-                break;
-            }
-        }
-        return sb.toString();
     }
 
     /**

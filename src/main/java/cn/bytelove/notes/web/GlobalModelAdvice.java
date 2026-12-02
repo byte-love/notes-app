@@ -7,6 +7,7 @@ import cn.bytelove.notes.service.ViewerService;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.thymeleaf.context.LazyContextVariable;
 
 @ControllerAdvice
 public class GlobalModelAdvice {
@@ -51,12 +52,14 @@ public class GlobalModelAdvice {
      * 一个分类都没有（新账号或全删了）才退回老列表页。
      */
     @ModelAttribute("mineHome")
-    public String mineHome(Authentication auth) {
-        Long userId = viewers.current(auth).userId();
-        if (userId == null) {
-            return "/notes";
-        }
-        return categories.homePath(userId);
+    public LazyContextVariable<String> mineHome(Authentication auth) {
+        // 只有渲染主菜单才查当前账号的首个分类，分片、收藏和自动保存都用不到。
+        return new LazyContextVariable<>() {
+            @Override
+            protected String loadValue() {
+                return categories.homePath(viewers.current(auth).userId());
+            }
+        };
     }
 
     /** 术语解释可以在页面上的浮窗里直接改，只有管理员看得到入口。 */

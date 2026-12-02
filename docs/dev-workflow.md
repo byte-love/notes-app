@@ -269,27 +269,28 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
   **技术广场（`/explore`）只收 `PUBLIC + recommended`**：卡片（`RecommendService.cards`）和分组页
   （`RecommendService.group`）都按这个卡，`MEMBER` / `PRIVATE` 的分组进来是 404——那两种只走「作者把链接发出来」
 - 顶栏四项（我的笔记 / 技术广场 / 用户指南 / 更新日志）只改文案不动路由：闪念 = `NOTE`、地址仍是 `/notes`；
-  五类内容共用 `list.html`，页面上那排「闪念 / 项目 / 八股 / 算法 / 面试」是 `fragments/layout :: mineTabs`
+  五类内容共用 `list.html`；页面那排「我的笔记」页签是用户自己的分类（`fragments/layout :: mineTabs`，
+  游客才显示固定的闪念 / 项目 / 八股 / 算法 / 面试五个），分类本身见下面「笔记分类」一节
 - 收藏夹是 `content_star(user_id, item_id)`，不是内容上的一个布尔值——标记属于「谁标的」
 - 书签是 `content_bookmark(user_id, item_id, anchor)`：`anchor` 为空是整篇，非空是正文里某个标题
   （标题 id 由标题文字生成，见 `MarkdownRenderer.slugOf`；以前用 h1/h2 序位号，插标题会错位）
 - 「上次看到」是 `reading_position(user_id, kind, item_id, progress)`：每个分区只记一条，打开详情页自动写；
   `progress` 是 0~1 的滚动比例，离开页面时由 `sendBeacon` 上报，下次打开按比例滚回去（短于一屏时为 0，不跳）
-- 列表页（笔记/八股/算法/项目）**分批加载**：服务端按分类整组切约 40 条，滚到底再用
-  `?from=N&fragment=true` 取下一批；左侧树超过 60 个节点时只渲染顶层 + 当前路径，展开时调
-  `/api/tree/{kind}?parent=<slug>` 补子节点
-- 静态资源带 `?v=` 版本号；**css/js 走 `Cache-Control: no-cache`**（每次回源校验，正常回 304），
-  图片等其它静态资源仍是 `max-age=31536000`。nginx 开了 `gzip_types`（css/js），
-  nginx 到应用是长连接（`upstream ... keepalive` + `Connection ""`）。
-  为什么 css/js 不长久缓存：见下面「改了 css/js 必须同时升 `?v=`」那条——有缓存层忽略 query string
+- 列表页（笔记/八股/算法/项目）**分批加载**：书架首批 16 张，接近底部以 `?unit=card&from=N&fragment=true`
+  每批补最多 40 张；旧页的 `from` 仍按组编号解释。左侧树超过 60 个节点时只渲染顶层 + 当前路径，展开时调
+  `/api/tree/{kind}?parent=<slug>`（分类页再加 `&category=<分类 slug>`）补子节点
+- 开发版用 `UiAssetConfig` 给模板引用的 CSS、JS 生成带内容指纹的路径，例如
+  `/app/ui/css/app-<指纹>.css`。浏览器可复用一年；文件变化后地址自动更新。
+  仅打包进应用的 CSS、JS 使用这条规则。页面、搜索和目录仍按当前会话从服务端取。
+  旧页面的 `/app/css/`、`/app/js/` 地址继续由 nginx 做缓存校验。
 - **正式站走 HTTP/2（2026-11-05）**：`sites-available/02-domain` 里 `listen 443 ssl http2;`，
   一页 7~11 个请求在同一连接上并行，不再按 RTT 排队。改完 `nginx -t` 通过再
   `systemctl reload nginx`（配置备份在 `/root/nginx-backup/`），验证：
   `curl -sk --http2 -o /dev/null -w '%{http_version}' https://byte-love.cn/app/bagu` 应该打 `2`。
   测试站 8180 是明文端口，浏览器不会对 h2c 协商，所以没开
-- **分区配色**（2026-11-04）：现有五个分区，闪念 170 松绿 / 项目 214 靛 / 八股 34 琥珀 / 算法 272 紫；
+- **分区配色**（2026-11-04）：按内容 kind 分色（和分类页签无关），闪念 170 松绿 / 项目 214 靛 / 八股 34 琥珀 / 算法 272 紫；
   面试（2026-11 新增）还没有自己的色相，沿用根上的默认 170（和闪念同色，待补）。
-  容器上写 `data-area="note|project|bagu|algo"`（`list.html`/`detail.html` 的 `.with-tree`、`explore.html` 的每个
+  容器上写 `data-area="note|project|bagu|algo|interview"`（`list.html`/`detail.html` 的 `.with-tree`、`explore.html` 的每个
   `<section>`、`explore-group.html`/`project.html` 的 `<main>`），里面用
   `hsl(var(--kh) var(--k-sat) var(--k-l-fg))` 现算；`--k-sat` / `--k-l-*` 是跟主题走的旋钮，在 `:root`、
   `@media dark`、`html[data-theme=light|dark|sepia]` 各写一份。
@@ -323,7 +324,7 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
   正文文字仍和标题左对齐）；② 右栏评论区左边一条 2px 竖线（`.cmt-pane` 的 `border-left`，
   高度固定一屏，所以线从上到下一贯到底）；③「下一篇」是固定 260×52 的小卡片，靠正文右边缘，
   标题再长也只走省略号，不跟着内容变宽
-  **改了 css/js 必须同时升 `?v=`**，否则强缓存让浏览器永远跑老代码（2026-10-30 踩过：评论改了 4 版用户一直看不到）。
+  **旧版曾要求改 css/js 同时升 `?v=`**，否则强缓存让浏览器永远跑老代码（2026-10-30 踩过：评论改了 4 版用户一直看不到）。
   **2026-11-05 找到真正的根因**：有缓存层（浏览器扩展、运营商缓存、旧 WebView）**按路径缓存、忽略 query string**，
   于是 `?v=` 升到第几版都没用——用户手里一直是第一次抓到的那份 css，只有 HTML（`no-store`）是新的。
   现在的兜底是 nginx 里给 `/app/(css|js)/` 单独一段 location，把 `Cache-Control` 换成 `no-cache`：
@@ -458,7 +459,7 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
      短标题行升成 `## n. 标题`、`总结/小结` 转 `## 总结` + 列表。**不改文字**，且按钮旁有「还原」能退回
   3. 测试方式：`node --check` 查语法；tidy 用 node 直接跑（把绑定段落切掉再 eval）；粘贴转换用无头 Chrome 打
      `print-to-pdf` 再用 `pymupdf` 提取文本核对（`--dump-dom` 在这个环境里出不了内容）
-- **设置页（2026-11-16）**：`/settings`（`SettingsController` + `settings.html`）只管「页面怎么显示」：外观 / 背景 / 正文。账号页 `/me` 只剩账号信息、AI 接入、退出登录。顶栏右侧的「设置」入口在 `layout.html` 的 `header-tools` 里；所有偏好还是存 localStorage（`theme` / `bg` / `bg-strength` / `terms` / `indent` / `read-size`），`layout.html` 的 head 脚本负责首屏前贴上属性
+- **设置页**：`/settings`（`SettingsController` + `settings.html`）分为「外观与背景」「阅读与目录」「浮动按钮」「番茄钟」「笔记分类」。页面单独加载 `css/settings.css` 和 `js/settings.js`。导航入口在 `layout.html` 的 `header-tools` 中，head 脚本在首屏前恢复主题、纹理和阅读偏好。笔记分类保存在数据库，显示偏好沿用原有 localStorage 键。
 - **长段落轨道（2026-11-16）**：`MarkdownRenderer` 的 AttributeProvider 给**顶层** `Paragraph` 打 `md-long`（`textOf(node).length() >= 180`），CSS 用 `border-left: 2px` + 负外边距把轨道放进留白、正文位置不变。只认顶层段落：引用块、列表项、表格本来就有框，不重复加；180 字以下不受影响（`LONG_PARAGRAPH_CHARS`）
 
 - **正文对齐与缩进（2026-11-16）**：`.markdown p` 用 `text-align: justify` + `text-justify: inter-ideograph`（中文按字对齐，右边缘不参差）；`.markdown > p` 首行缩进 2em，只给顶层段落，列表/表格/引用里不加。开关是 `html[data-indent='off']`，对应阅读设置里的「首行缩进」（localStorage `indent`，默认开）
@@ -627,7 +628,7 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
     分组标题右侧 `#lists.size(n.children)`（lazy 的那种节点子列表还没渲染，不显示）。
     叶子行的 padding-left 是 2rem、text-indent -1.4rem，正好让号在 0.6rem 起、标题和折行对齐到 2rem。
     **行号是个人偏好，不是单条菜单里的事项**（2026-11-16：原来放在只对某条生效的「⋯」菜单里，被否）：
-    开关在设置页 `设置 → 目录 → 序号`（`localStorage['tree-num']`，默认开），关掉时 `html[data-tree-num="off"]`
+    开关在设置页 `设置 → 阅读与目录 → 目录序号`（`localStorage['tree-num']`，默认开），关掉时 `html[data-tree-num="off"]`
     隐藏 `.tree-num`，同时把 `padding-left` 收回 0.6rem、`text-indent` 归零，标题不会留个空槽。
     分组条数只在 hover / 当前分类时显示（纯 CSS，见 `.tree-count` 的 opacity）。
     **分组标题不带折叠箭头**（2026-11-16 用户明确「不需要箭头」）：`::before` 那条箭头已删除，收/开照样点标题；
@@ -693,8 +694,8 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
 - **管理入口**：设置页「笔记分类」（改名 / 上下移 / 删除），列表页签末尾的「+」就地新建。
   删任何分类都会把里面的条目落到「未分类」页签（`category_id` 置空），内容不跟着删。
 - **新建条目**：`AdminController`、`AiController`、`AgentController`、`RecommendService` 建完都调
-  `categories.attachDefault(item)`，没指定分类就落到该 kind 的默认分类，没有默认分类就留空（进「未分类」）；
-  左树「+」会把当前页签的 `data-category` 一起提交（`tree-admin.js`）。
+  `categories.attachDefault(item)`，没指定分类就落到该 kind 的默认分类；默认分类被删了就落到**同类第一个页签**，
+  同类一个都没有才留空（进「未分类」）；左树「+」会把当前页签的 `data-category` 一起提交（`tree-admin.js`）。
 - **AI 工具**：MCP 有 `notes_categories / category_create / category_rename / category_delete / note_move /
   notes_explore`（远端 `McpController` 与本地 `mcp/notes-mcp.mjs` 两处要一起改）；站内助手有同名工具，
   分类操作直接生效、删除要 `confirm`。`notes_explore` 只读，搜的是公开且进了推荐栏的内容。
@@ -762,12 +763,13 @@ Java / SQL / JS / Python / Shell，其余默认 Java，猜出来写成 `language
 
 ## 站内助手（右下角浮球）
 
-- `static/js/float.js`：两个浮球共用行为——可以拖动换位置（`float-pos:<id>`）；桌面右键隐藏；
-  手机第一次点先出「打开 / 隐藏」菜单，勾过「不再显示此提示」后直接打开，长按可以再叫出菜单；
-  隐藏状态存 `float:assistant` / `float:timer`；
-- `static/js/assistant.js`：机器人球 + 悬浮窗。正文页从模板的 `data-note-slug / data-note-kind / data-note-title`
+- `static/js/float.js` 管理浮球拖动和操作菜单，位置存在 `float-pos:<id>`。桌面右键鲸鱼娘或聚焦后按 Shift+F10 可打开助手设置，右键计时器会隐藏计时器。
+  手机轻点鲸鱼娘直接进入对话，长按进入只有四款外观和「隐藏助手」的设置菜单。学习计时器保留首次轻点的「打开 / 隐藏」提示。
+  隐藏状态存在 `float:assistant` 和 `float:timer`，同一浏览器的其他标签页和设置页开关会同步。
+- `static/js/assistant.js` 创建鲸鱼娘入口和对话窗。浮球菜单与设置页共用四款外观选择器，默认 A「圆脸围裙」，选择存于当前浏览器的 `agent-appearance:<账号>`。浮动入口只取所选角色的眨眼 WebP，省流量或减弱动画时取静帧，关闭入口后跳过图片请求。外观选择器显示静态缩略图，对话栏打开时才取头像。素材版本和各自许可见[素材署名](../src/main/resources/static/img/assistant-looks/credits.html)。
+  正文页从模板的 `data-note-slug / data-note-kind / data-note-title`
   读当前笔记并默认锁定（chip 可点 × 取消），项目页这类没写 data 属性的按 URL 兜底；列表页不锁；
-  球可以拖动（`float-pos:assistant`）；窗口可以拖标题栏移动、拖八条边/四角缩放，位置和尺寸存
+  角色可以拖动（`float-pos:assistant`）；窗口可以拖标题栏移动、拖八条边/四角缩放，位置和尺寸存
   `agent-geo:<账号>`，默认 720×560；打开面板时如果正文有选中文字，会自动以 `> ` 引用进输入框；
 - 会话在左侧栏：`agent-chats:<账号>` 存一组 `{id,title,messages,pending,usage,pinned,at}`，当前会话 id 存
   `agent-active:<账号>`；标题取第一条用户消息前 24 字，可以搜索、双击重命名、置顶、删除、新建；
@@ -799,7 +801,7 @@ Java / SQL / JS / Python / Shell，其余默认 Java，猜出来写成 `language
 - 写入不直接发生：`create_note` / `update_note` 只返回 proposal（内存 30 分钟），点「写入」才落库；
   update 前把旧版本写进 `content_revision(source='AGENT')`；
 - 新建默认 `visibility=PRIVATE`，slug 形如 `ai-YYYYMMDD-8位hex`；
-- 隐藏后可在「设置 → 浮动按钮」重新打开；旧的整页 `/app/agent` 已删除，入口只在浮球上；
+- 隐藏时会收起助手浮球和对话窗。在「设置 → 浮动按钮」点「显示助手」即可恢复浮球，外观与会话继续保留。
 - 上游地址可覆盖：`notes.agent.upstream`（环境变量 `NOTES_AGENT_UPSTREAM`），自测时可指向本地假服务。
 
 ## 约定
@@ -807,9 +809,8 @@ Java / SQL / JS / Python / Shell，其余默认 Java，猜出来写成 `language
 - **不要直接往 `main` 推**，`main` 只接 `dev` 的合并
 - 改表结构（加字段/加表）前先 `sync-db.sh` 拿一份新的测试数据，在自己环境上验证 migration 能跑通
 - 部署前确认工作区干净（`git status`），别把临时文件带上服务器
-- 改了 `css` / `js` 一定要同时升模板里的 `?v=`（`app.css?v=N`、`quest.js?v=N`），
-  同一个版本号别改内容再部署 —— 不升就等于用户一直跑老代码
-- 前台改动（CSS/模板）部署完记得**硬刷新**再看效果，浏览器会缓存
+- 改 CSS / JS 后正常刷新测试页，检查页面引用的指纹随内容变化，重复翻页可从浏览器缓存读取。
+  新模板用 `${@uiAssets.url('css/app.css')}` 或 `${@uiAssets.url('js/list.js')}` 引用打包资源。
 
 ## 踩过的坑
 
@@ -1013,3 +1014,14 @@ Maven 编译会产出损坏的 jar，服务起不来（`Error: Invalid or corrup
 直接溢出到浮窗外面。给 `.gl-tip` / `.ann-tip-text` / `.cmt-text` / `.ann-form textarea` 都加了
 `overflow-wrap: anywhere; word-break: break-word`。验证办法：塞 120 个 `3` 进去，
 量 `scrollWidth === clientWidth` 才算过。
+
+**别在读取路径里补种默认数据（2026-11-20 踩过）**：分类最初写成「`CategoryService.ensure()` 每次取分类时，
+一个都没有就补五个默认的」，结果用户把分类删光，下一次打开页面又长回五个——用户要的是「自己决定要几个页签」，
+这个设计直接让「全删」不可能成立。现在默认数据只在迁移（`V32`）里补一次，读取路径纯读；
+`attachDefault()` 找不到默认分类就落到同类第一个页签，再没有就留空进「未分类」。
+以后凡是「默认要有几条」的数据，先想清楚**用户能不能删到零**，能删就别在请求路径里补。
+
+**Windows 上拼 `psql -c "select count(*)"` 走 ssh 会被 PowerShell 解析炸（2026-11-20 连炸三次）**：
+`(*)`、`%L`、中文引号都会让 PowerShell 在本地先报语法错，或者把参数拆坏（`bash: unexpected EOF`）。
+可靠做法是**把 SQL / 命令写成本地文件 → `scp` 到 `/root/` → 服务器上 `bash xxx.sh` 或
+`docker exec -i notes-pg psql … < xxx.sql`**；实在要一行，就用 `bash -s` 从 stdin 传，别在 `-c` 里套引号。

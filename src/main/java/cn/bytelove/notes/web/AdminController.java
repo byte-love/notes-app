@@ -85,10 +85,12 @@ public class AdminController {
     private final TagService tags;
     private final MarkdownRenderer markdown;
     private final CategoryService categories;
+    private final cn.bytelove.notes.repo.AdminPages adminPages;
 
     public AdminController(ContentItemRepository items, NoteTreeService tree, ViewerService viewers,
                            ProjectMetaService meta, TrashService trash, TagService tags,
-                           MarkdownRenderer markdown, CategoryService categories) {
+                           MarkdownRenderer markdown, CategoryService categories, cn.bytelove.notes.repo.AdminPages adminPages) {
+        this.adminPages = adminPages;
         this.items = items;
         this.tree = tree;
         this.viewers = viewers;
@@ -129,27 +131,8 @@ public class AdminController {
         String needle = (q == null || q.isBlank()) ? null : q.trim().toLowerCase(Locale.ROOT);
 
         Long ownerId = viewer.admin() ? null : viewer.userId();
-        // 只查卡片（不含正文）：每行只用得到标题、地址、可见性、更新时间。
-        // 筛选放在内存里过：条件都是可选的，写成动态 SQL 反而要给每个条件准备一条查询
-        List<ContentCard> found = new ArrayList<>();
-        for (ContentCard i : items.findAllCards()) {
-            if (ownerId != null && !ownerId.equals(i.getOwnerId())) {
-                continue;
-            }
-            if (filterKind != null && i.getKind() != filterKind) {
-                continue;
-            }
-            if (since != null && i.getUpdatedAt().isBefore(since)) {
-                continue;
-            }
-            if (needle != null
-                    && !i.getTitle().toLowerCase(Locale.ROOT).contains(needle)
-                    && !i.getSlug().toLowerCase(Locale.ROOT).contains(needle)) {
-                continue;
-            }
-            found.add(i);
-        }
-
+        int start = Math.max(0, from == null ? 0 : from);
+        var found = adminPages.rows(ownerId, filterKind, since, needle, start, ADMIN_BATCH + 1);
         // 每行要用到的值在这里一次性算好：模板里 #temporals.format 每行都会新建一次
         // formatter，300 多行加起来是几十毫秒；枚举的 label、URL 也一样
         List<AdminRow> rows = new ArrayList<>(found.size());
@@ -157,18 +140,12 @@ public class AdminController {
             rows.add(new AdminRow(i.getId(), i.getKind().getLabel(), i.getSlug(), i.getTitle(),
                     i.getVisibility().getLabel(), UPDATED_AT.format(i.getUpdatedAt()), i.isRecommended()));
         }
-        model.addAttribute("items", found);
-        // 「推荐 / 下架」只有管理员能用：别人的内容也能摘
         model.addAttribute("canRecommend", viewer.admin());
-        // 一次只渲染 60 行，滚到底再取下一批（和列表页同一套做法）。
-        // 313 行一次渲染光 Thymeleaf 输出就要 60ms 左右，首屏没必要等
-        int start = Math.max(0, from == null ? 0 : from);
-        if (start > rows.size()) {
-            start = rows.size();
-        }
-        int end = Math.min(rows.size(), start + ADMIN_BATCH);
-        model.addAttribute("rows", rows.subList(start, end));
-        model.addAttribute("nextFrom", end < rows.size() ? end : null);
+        boolean more = rows.size() > ADMIN_BATCH;
+        if (more) rows.remove(ADMIN_BATCH);
+        model.addAttribute("rows", rows);
+        model.addAttribute("nextFrom", more ? (long) start + ADMIN_BATCH : null);
+        if (!fragment) model.addAttribute("total", adminPages.count(ownerId, filterKind, since, needle));
         model.addAttribute("baseUrl", request.getContextPath() + "/admin" + querySuffix(filterKind, range, q));
         // 行内链接自己拼 URL（模板里 @{} 每行两个，313 行要多花几十毫秒）；
         // #request 在 Thymeleaf 3.1 里默认不给了，所以从控制器传 contextPath
@@ -489,10 +466,24 @@ public class AdminController {
 
     /** 就地改正文：正文页上直接改，保存后留在这一页。标题 / 可见性 / 目录那些还走完整编辑页。 */
     @PostMapping("/{id}/body")
+    @org.springframework.transaction.annotation.Transactional
     public String saveBody(@PathVariable Long id,
                            @RequestParam(name = "body", required = false) String body,
                            @RequestParam(name = "back", required = false) String back,
                            Authentication auth) {
+        ContentItem item = storeBody(id, body, auth);
+        return "redirect:" + safeBack(back, basePathOf(item) + "/" + item.getSlug());
+    }
+
+    @PostMapping(value = "/{id}/body", headers = "X-Requested-With=XMLHttpRequest")
+    @ResponseBody
+    @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.NO_CONTENT)
+    @org.springframework.transaction.annotation.Transactional
+    public void saveBodyInline(@PathVariable Long id, @RequestParam String body, Authentication auth) {
+        storeBody(id, body, auth);
+    }
+
+    private ContentItem storeBody(Long id, String body, Authentication auth) {
         ContentItem item = owned(id, viewers.current(auth));
         if (body != null) {
             item.setBody(body);
@@ -507,7 +498,7 @@ public class AdminController {
             ContentItem saved = items.save(item);
             tags.retag(saved.getId(), saved.getTitle(), saved.getBody());
         }
-        return "redirect:" + safeBack(back, basePathOf(item) + "/" + item.getSlug());
+        return item;
     }
 
     /** 从正文里摘一句当摘要：跳过空行、图片、代码围栏和标题记号，最多留 80 字。 */

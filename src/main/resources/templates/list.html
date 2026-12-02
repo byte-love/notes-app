@@ -1,22 +1,23 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{fragments/layout :: head(${pageTitle + ' · byte-love'})}"></head>
-<body>
+<body class="notes-index">
 <header th:replace="~{fragments/layout :: nav}"></header>
 
-<div class="with-tree" th:classappend="${#lists.isEmpty(tree) and categorySlug == null} ? 'no-tree' : ''"
+<div class="with-tree" th:classappend="${!hasDirectory and categorySlug == null} ? 'no-tree' : ''"
      th:attr="data-area=${#strings.toLowerCase(kind.name())}">
-    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(kind.name())},data-category=${categorySlug}"
-           th:if="${!#lists.isEmpty(tree) or categorySlug != null}">
-        <div class="tree-head">
-            <span class="tree-head-text">我的目录</span>
-            <button sec:authorize="isAuthenticated()" type="button" class="tree-act tree-add"
-                    data-parent="" aria-label="在最外层新建">+</button>
-        </div>
-        <ul th:replace="~{fragments/tree :: nodes(${tree})}"></ul>
-    </aside>
+
 
     <main class="tree-main">
+        <header class="desk-heading">
+            <h1>我的笔记</h1>
+            <div class="note-search"><input type="search" id="note-query" placeholder="搜索本分类笔记" aria-label="搜索本分类笔记" aria-controls="note-results">
+                <div id="note-results" th:attr="data-total=${#lists.size(items)}" hidden>
+                    <div class="note-matches"></div>
+                    <span class="search-status" role="status"></span>
+                </div></div>
+            <a class="desk-create" sec:authorize="isAuthenticated()" th:href="@{/admin/new(kind=${kind.name()})}">＋ 新建笔记</a>
+        </header>
         <div class="page-head">
             <nav th:replace="~{fragments/layout :: mineTabs}"></nav>
             <span class="count" th:text="${#lists.size(items)} + ' 篇'">0 篇</span>
@@ -26,15 +27,26 @@
             还没有分类：点上面的 + 新建一个，或者直接让右下角的智能助手帮你建——它没配 API Key 时会告诉你怎么申请。
         </p>
 
-        <p class="last-read" th:if="${lastRead != null}">
-            上次看到 · <a th:href="${basePath + '/' + lastRead.slug}" th:text="${lastRead.title}">标题</a>
-        </p>
+        <section class="read-banner" th:if="${featured != null}">
+            <span class="paper-icon" aria-hidden="true">▤</span>
+            <div><small th:text="${featured == lastRead ? '继续阅读' : '开始阅读'}"></small><h2><a th:href="${basePath + '/' + featured.slug}" th:text="${featured.title}"></a></h2><p th:text="${featured.summary}"></p></div>
+            <a class="primary-action" th:href="${basePath + '/' + featured.slug}" th:text="${featured == lastRead ? '继续阅读 ›' : '阅读笔记 ›'}"></a>
+        </section>
+        <div class="library-tools"><details><summary>目录</summary>    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(kind.name())},data-category=${categorySlug}"
+           th:if="${hasDirectory or categorySlug != null}">
+        <div class="tree-head">
+            <span class="tree-head-text">我的目录</span>
+            <button sec:authorize="isAuthenticated()" type="button" class="tree-act tree-add"
+                    data-parent="" aria-label="在最外层新建">+</button>
+        </div>
+        <ul class="tree" data-load-directory></ul>
+    </aside></details><details><summary>筛选</summary>
 
         <p class="tree-hint" th:if="${lockedCount > 0}">
             登录后可查看其余 <span th:text="${lockedCount}">0</span> 篇
         </p>
 
-        <p class="empty" th:if="${#lists.isEmpty(tree)}">暂无内容</p>
+        <p class="empty" th:if="${!hasDirectory}">暂无内容</p>
 
         <!-- 星级 / 收藏筛选：只换屏幕上的卡片，左边目录照旧整棵；条数为 0 的那档置灰点不动。
              带着标签筛的时候，切星级要保留标签，反过来也一样 -->
@@ -63,7 +75,9 @@
         </nav>
 
         <!-- 标签筛选：按现在这批内容的自动标签排，条数跟当前星级筛选取交集 -->
-        <nav class="rate-filter tag-filter" th:if="${tagCounts != null and !tagCounts.isEmpty()}">
+        <details class="desk-filter" th:if="${tagCounts != null and !tagCounts.isEmpty()}">
+            <summary th:text="${tagFilter == null ? '全部标签' : tagFilter}">全部标签</summary>
+            <nav class="rate-filter tag-filter">
             <a class="rate-chip"
                th:classappend="${tagFilter == null} ? 'on'"
                th:href="${basePath + (rateFilter != null ? '?rate=' + rateFilter : '')}">全部标签</a>
@@ -74,19 +88,21 @@
                     th:text="${e.value}">0</span>
             </a>
         </nav>
+        </details>
         </th:block>
 
         <!-- 分组外层：收起的分组在这里并排成卡片网格，展开的那组占满整行 -->
+        </details></div>
         <div class="group-grid">
-            <th:block th:replace="~{fragments/list :: groupSections(${groups}, ${basePath}, ${nextFrom})}"/>
+            <th:block th:replace="~{fragments/list :: groupSections}"/>
         </div>
     </main>
 </div>
 
-<script th:src="@{/js/list.js(v=8)}" defer></script>
-<script th:src="@{/js/rate.js(v=3)}" defer></script>
-<script th:src="@{/js/tree-admin.js(v=6)}" defer></script>
-<script sec:authorize="isAuthenticated()" th:src="@{/js/category-tabs.js(v=2)}" defer></script>
+<script th:src="${@uiAssets.url('js/list.js')}" defer></script>
+<script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/rate.js')}" defer></script>
+<script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/tree-admin.js')}" defer></script>
+<script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/category-tabs.js')}" defer></script>
 <footer th:replace="~{fragments/layout :: foot}"></footer>
 </body>
 </html>

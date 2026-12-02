@@ -57,9 +57,37 @@ public class RecommendService {
      * 条数按完整子树算——卡片上写 70 条，点「加入我的空间」就真的进来 70 条。
      * 只收公开的：广场上摆的是谁都能看的东西，会员可见的靠链接分享，不在这里挂着。
      */
-    public List<Card> cards(ContentKind kind) {
-        // 只查需要的列：body 是表里最大的列，算数量和看标题用不到它
-        List<ContentCard> pool = cardsOf(kind);
+    public Map<ContentKind, List<Card>> sections(ContentKind only) {
+        Map<ContentKind, List<Card>> result = new java.util.EnumMap<>(ContentKind.class);
+        if (only == null) {
+            Map<ContentKind, List<ContentCard>> pools = items.findExploreCards().stream()
+                    .collect(java.util.stream.Collectors.groupingBy(ContentCard::getKind));
+            pools.forEach((kind, pool) -> {
+                List<Card> cards = cards(pool);
+                if (!cards.isEmpty()) result.put(kind, cards);
+            });
+        } else {
+            Map<ContentKind, List<Slot>> pools = new java.util.EnumMap<>(ContentKind.class);
+            for (var row : items.findExploreSlots()) {
+                pools.computeIfAbsent(row.getKind(), k -> new ArrayList<>())
+                        .add(new Slot(row.getId(), row.getParentId(), row.getSlug(), row.getVisibility()));
+            }
+            pools.forEach((kind, pool) -> {
+                if (kind == only) {
+                    List<Card> cards = cards(cardsOf(kind));
+                    if (!cards.isEmpty()) result.put(kind, cards);
+                } else {
+                    Map<Long, Long> parents = effectiveParents(pool);
+                    if (pool.stream().anyMatch(s -> s.visibility() == Visibility.PUBLIC && !parents.containsKey(s.id())))
+                        result.put(kind, List.of());
+                }
+            });
+        }
+        result.putIfAbsent(ContentKind.INTERVIEW, List.of());
+        return result;
+    }
+
+    private List<Card> cards(List<ContentCard> pool) {
         List<Slot> slots = new ArrayList<>(pool.size());
         for (ContentCard i : pool) {
             slots.add(new Slot(i.getId(), i.getParentId(), i.getSlug(), i.getVisibility()));
@@ -155,7 +183,7 @@ public class RecommendService {
         }
         Map<Long, String> missingSlug = new HashMap<>();
         if (!missing.isEmpty()) {
-            for (ContentItem p : items.findAllById(missing)) {
+            for (ContentCard p : items.findCardsByIds(missing)) {
                 missingSlug.put(p.getId(), p.getSlug());
             }
         }

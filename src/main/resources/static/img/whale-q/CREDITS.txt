@@ -1,0 +1,19 @@
+DS 鲸鱼娘 · 素材署名
+
+角色原作「溟月」　上善无形　https://space.bilibili.com/4456176
+DeepSeek 女仆造型　ZipZipPipe　https://space.bilibili.com/4168597
+Live2D 模型　氵六青　https://space.bilibili.com/11272072
+
+模型、贴图和本站导出的预览图按 CC BY-NC-SA 4.0（署名－非商业性使用－相同方式共享）提供。
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+模型为作者无偿分享，禁止盗用与出售。
+
+来源为 Andersen216/dsh-whale-girl-live2d 的 assets/model，版本 f977bef508690e75ba6535cd8f4ce18e7f6ba9b0。
+原始素材、使用须知和完整署名见
+https://github.com/Andersen216/dsh-whale-girl-live2d/blob/f977bef508690e75ba6535cd8f4ce18e7f6ba9b0/PROVENANCE.md
+
+本站保留原始模型与物理参数，缩小并转码了两张贴图，从模型导出透明预览。网页只展示角色和记事板，隐藏桌面道具。
+
+网页绘制使用 PixiJS 6.5.10 和 pixi-live2d-display 0.4.0。对应的 MIT 许可随所用脚本提供。
+Cubism Core 由 Live2D 官方提供并保留所有权利，按其单独许可使用。
+https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html

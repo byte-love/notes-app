@@ -1,7 +1,10 @@
 // 页面通用小工具。以前这几段在 7 个 js 里各写一遍（读 CSRF、拼 urlencoded POST、转义 &<>），
 // 改一处容易漏，所以收到这里，其它文件用 App.csrf() / App.post() / App.esc()。
-// 挂在 window 上，由 layout.html 的 foot 片段第一个加载。
+// 由 layout.html 在其它延迟执行的脚本之前加载。
 window.App = (() => {
+    const root = (document.querySelector('meta[name="app-root"]')?.content
+        ?? document.querySelector('meta[name="csrf-endpoint"]')?.content.replace(/csrf$/, '')
+        ?? '/').replace(/\/$/, '');
     // 页面里的 token 会随会话换新（csrf.js 会改写 <meta>），所以每次提交时现读，别在加载时缓存
     const csrf = () => {
         const meta = document.querySelector('meta[name="_csrf"]');
@@ -58,10 +61,44 @@ window.App = (() => {
         return res;
     };
 
+    const saveBody = async (url, body) => {
+        const res = await post(url, { body }, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        if (res.status !== 204) throw new Error('正文保存失败');
+    };
+
     const esc = (value) => String(value == null ? '' : value)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
 
-    return { csrf, post, refreshCsrf, esc };
+    return { root, csrf, post, saveBody, refreshCsrf, esc };
+})();
+
+// 仍由浏览器负责跳转、历史与打开新标签，只提示当前窗口已经收到点击。
+(() => {
+    let pending;
+    let timer;
+    const clear = () => {
+        clearTimeout(timer);
+        pending?.classList.remove('nav-pending');
+        pending = null;
+        document.documentElement.classList.remove('nav-opening');
+    };
+    window.addEventListener('click', e => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const link = e.target.closest?.('a[href]');
+        if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+        if (link.origin !== location.origin || !/^https?:$/.test(link.protocol)) return;
+        if (link.pathname === location.pathname && link.search === location.search && link.href.includes('#')) return;
+        clear();
+        pending = link;
+        link.classList.add('nav-pending');
+        document.documentElement.classList.add('nav-opening');
+        timer = setTimeout(clear, 8000);
+    });
+    // 后退缓存、取消跳转、未保存编辑的离开确认框。
+    window.addEventListener('pagehide', clear);
+    window.addEventListener('pageshow', clear);
+    window.addEventListener('focus', clear);
+    window.addEventListener('keydown', e => { if (e.key === 'Escape') clear(); });
 })();
