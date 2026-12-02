@@ -132,8 +132,7 @@
 <th:block th:fragment="foot">
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/float.js')}" defer></script>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/study-timer.js')}" defer></script>
-<script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/assistant.js')}"
-        th:attr="data-whale-module=${@uiAssets.url('js/assistant-whale.js')}" defer></script>
+<script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/assistant.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/csrf.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/confirm.js')}" defer></script>
     <script th:src="${@uiAssets.url('js/act-menu.js')}" defer></script>

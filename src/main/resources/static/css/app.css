@@ -3317,6 +3317,72 @@ html[data-tree-num="off"] .tree .locked {
     font-size: 0.88rem;
 }
 
+.assistant-looks {
+    min-width: 0;
+    margin: 0.85rem 0 0;
+    padding: 0 0 0.8rem;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.assistant-looks legend {
+    padding: 0;
+    color: var(--fg-2);
+    font-size: 0.88rem;
+}
+
+.assistant-look-options {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.55rem;
+    margin: 0.55rem 0 0.4rem;
+}
+
+.assistant-look-options label {
+    position: relative;
+    cursor: pointer;
+}
+
+.assistant-look-options input {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+.assistant-look-tile {
+    display: grid;
+    justify-items: center;
+    gap: 0.3rem;
+    padding: 0.5rem 0.25rem;
+    background: var(--doc-bg);
+    border: 1px solid var(--line);
+    border-radius: 0.65rem;
+    font-size: 0.84rem;
+}
+
+.assistant-look-options input:checked + .assistant-look-tile {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.assistant-look-options input:focus-visible + .assistant-look-tile {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.assistant-looks > a {
+    font-size: 0.78rem;
+    color: var(--fg-2);
+}
+
+@media (max-width: 600px) {
+    .assistant-look-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* AI 接入：Token 和 MCP 地址要能一眼复制，等宽字体、可换行 */
 .me-note {
     display: flex;
@@ -6927,23 +6993,13 @@ html[data-theme='dark'] .cl-latest {
     display: none;
 }
 
-.ai-fab > img,
-.ai-fab > canvas {
+.ai-fab > img {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     object-fit: contain;
     pointer-events: none;
-}
-
-.ai-fab > canvas,
-.ai-fab.ai-whale-live > img {
-    visibility: hidden;
-}
-
-.ai-fab.ai-whale-live > canvas {
-    visibility: visible;
 }
 
 .ai-whale-credit,
