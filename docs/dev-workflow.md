@@ -459,7 +459,7 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
      短标题行升成 `## n. 标题`、`总结/小结` 转 `## 总结` + 列表。**不改文字**，且按钮旁有「还原」能退回
   3. 测试方式：`node --check` 查语法；tidy 用 node 直接跑（把绑定段落切掉再 eval）；粘贴转换用无头 Chrome 打
      `print-to-pdf` 再用 `pymupdf` 提取文本核对（`--dump-dom` 在这个环境里出不了内容）
-- **设置页（2026-11-16）**：`/settings`（`SettingsController` + `settings.html`）只管「页面怎么显示」：外观 / 背景 / 正文。账号页 `/me` 只剩账号信息、AI 接入、退出登录。顶栏右侧的「设置」入口在 `layout.html` 的 `header-tools` 里；所有偏好还是存 localStorage（`theme` / `bg` / `bg-strength` / `terms` / `indent` / `read-size`），`layout.html` 的 head 脚本负责首屏前贴上属性
+- **设置页**：`/settings`（`SettingsController` + `settings.html`）分为「外观与背景」「阅读与目录」「浮动按钮」「番茄钟」「笔记分类」。页面单独加载 `css/settings.css` 和 `js/settings.js`。导航入口在 `layout.html` 的 `header-tools` 中，head 脚本在首屏前恢复主题、纹理和阅读偏好。笔记分类保存在数据库，显示偏好沿用原有 localStorage 键。
 - **长段落轨道（2026-11-16）**：`MarkdownRenderer` 的 AttributeProvider 给**顶层** `Paragraph` 打 `md-long`（`textOf(node).length() >= 180`），CSS 用 `border-left: 2px` + 负外边距把轨道放进留白、正文位置不变。只认顶层段落：引用块、列表项、表格本来就有框，不重复加；180 字以下不受影响（`LONG_PARAGRAPH_CHARS`）
 
 - **正文对齐与缩进（2026-11-16）**：`.markdown p` 用 `text-align: justify` + `text-justify: inter-ideograph`（中文按字对齐，右边缘不参差）；`.markdown > p` 首行缩进 2em，只给顶层段落，列表/表格/引用里不加。开关是 `html[data-indent='off']`，对应阅读设置里的「首行缩进」（localStorage `indent`，默认开）
@@ -628,7 +628,7 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
     分组标题右侧 `#lists.size(n.children)`（lazy 的那种节点子列表还没渲染，不显示）。
     叶子行的 padding-left 是 2rem、text-indent -1.4rem，正好让号在 0.6rem 起、标题和折行对齐到 2rem。
     **行号是个人偏好，不是单条菜单里的事项**（2026-11-16：原来放在只对某条生效的「⋯」菜单里，被否）：
-    开关在设置页 `设置 → 目录 → 序号`（`localStorage['tree-num']`，默认开），关掉时 `html[data-tree-num="off"]`
+    开关在设置页 `设置 → 阅读与目录 → 目录序号`（`localStorage['tree-num']`，默认开），关掉时 `html[data-tree-num="off"]`
     隐藏 `.tree-num`，同时把 `padding-left` 收回 0.6rem、`text-indent` 归零，标题不会留个空槽。
     分组条数只在 hover / 当前分类时显示（纯 CSS，见 `.tree-count` 的 opacity）。
     **分组标题不带折叠箭头**（2026-11-16 用户明确「不需要箭头」）：`::before` 那条箭头已删除，收/开照样点标题；
@@ -764,7 +764,7 @@ Java / SQL / JS / Python / Shell，其余默认 Java，猜出来写成 `language
 ## 站内助手（右下角浮球）
 
 - `static/js/float.js` 管理浮球拖动和操作菜单，位置存在 `float-pos:<id>`。桌面右键鲸鱼娘或聚焦后按 Shift+F10 可打开助手设置，右键计时器会隐藏计时器。
-  手机首次点浮球时显示操作菜单，勾选「不再显示此提示」后点「打开」，以后轻点即可打开，长按仍可调出菜单。
+  手机轻点鲸鱼娘直接进入对话，长按进入只有四款外观和「隐藏助手」的设置菜单。学习计时器保留首次轻点的「打开 / 隐藏」提示。
   隐藏状态存在 `float:assistant` 和 `float:timer`，同一浏览器的其他标签页和设置页开关会同步。
 - `static/js/assistant.js` 创建鲸鱼娘入口和对话窗。浮球菜单与设置页共用四款外观选择器，默认 A「圆脸围裙」，选择存于当前浏览器的 `agent-appearance:<账号>`。浮动入口只取所选角色的眨眼 WebP，省流量或减弱动画时取静帧，关闭入口后跳过图片请求。外观选择器显示静态缩略图，对话栏打开时才取头像。素材版本和各自许可见[素材署名](../src/main/resources/static/img/assistant-looks/credits.html)。
   正文页从模板的 `data-note-slug / data-note-kind / data-note-title`
@@ -801,7 +801,7 @@ Java / SQL / JS / Python / Shell，其余默认 Java，猜出来写成 `language
 - 写入不直接发生：`create_note` / `update_note` 只返回 proposal（内存 30 分钟），点「写入」才落库；
   update 前把旧版本写进 `content_revision(source='AGENT')`；
 - 新建默认 `visibility=PRIVATE`，slug 形如 `ai-YYYYMMDD-8位hex`；
-- 隐藏后可在「设置 → 浮动按钮」重新打开；旧的整页 `/app/agent` 已删除，入口只在浮球上；
+- 隐藏时会收起助手浮球和对话窗。在「设置 → 浮动按钮」点「显示助手」即可恢复浮球，外观与会话继续保留。
 - 上游地址可覆盖：`notes.agent.upstream`（环境变量 `NOTES_AGENT_UPSTREAM`），自测时可指向本地假服务。
 
 ## 约定

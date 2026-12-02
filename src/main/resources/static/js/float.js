@@ -90,41 +90,42 @@
         closeMenu();
         opener.focus({ preventScroll: true });
     });
-    const showMenu = (el, id, onOpen, addSettings, withTip) => {
+    const showMenu = (el, id, onOpen, addSettings) => {
         closeMenu();
         anchor = el;
         menu = document.createElement('div');
         menu.className = 'float-menu';
-        if (addSettings) addSettings(menu);
         const actions = document.createElement('div');
         actions.className = 'float-menu-actions';
-        const open = document.createElement('button');
-        open.type = 'button';
-        open.textContent = '打开';
         const hide = document.createElement('button');
         hide.type = 'button';
-        hide.textContent = '隐藏';
-        hide.title = '可在「设置 → 浮动按钮」重新开启';
-        actions.append(open, hide);
+        hide.textContent = addSettings ? '隐藏助手' : '隐藏';
+        hide.title = '可在「设置 → 浮动按钮」重新显示';
+        if (addSettings) addSettings(menu);
+        actions.append(hide);
         menu.append(actions);
         let skipTip;
-        if (withTip) {
+        if (!addSettings) {
+            // 计时器保留触屏首次打开提示，助手的轻点直接进入对话。
+            const open = document.createElement('button');
+            open.type = 'button';
+            open.textContent = '打开';
+            actions.prepend(open);
             const tip = document.createElement('label');
             tip.className = 'float-menu-tip';
             skipTip = document.createElement('input');
             skipTip.type = 'checkbox';
             tip.append(skipTip, document.createTextNode('不再显示此提示'));
             menu.append(tip);
+            open.addEventListener('click', () => {
+                if (skipTip.checked) write(tipKey(id), '1');
+                closeMenu();
+                onOpen();
+            });
         }
         document.body.appendChild(menu);
         placeMenu();
-        (menu.querySelector('input[type="radio"]:checked') || open).focus({ preventScroll: true });
-
-        open.addEventListener('click', () => {
-            if (skipTip?.checked) write(tipKey(id), '1');
-            closeMenu();
-            onOpen();
-        });
+        menu.querySelector('input[type="radio"]:checked, button').focus({ preventScroll: true });
         hide.addEventListener('click', () => {
             if (skipTip?.checked) write(tipKey(id), '1');
             closeMenu();
@@ -158,8 +159,8 @@
         let longFired = false;
         let drag = null;
         let suppress = false;
-        const showActions = (withTip = false) => {
-            if (anchor !== el) showMenu(el, id, onOpen, addSettings, withTip || !addSettings);
+        const showActions = () => {
+            if (anchor !== el) showMenu(el, id, onOpen, addSettings);
         };
         const held = () => {
             clearTimeout(press);
@@ -239,10 +240,10 @@
                 e.stopImmediatePropagation();
                 return;
             }
-            if (!coarse || read(tipKey(id))) return;
+            if (addSettings || !coarse || read(tipKey(id))) return;
             e.preventDefault();
             e.stopImmediatePropagation();
-            showActions(true);
+            showActions();
         }, true);
     };
 

@@ -149,11 +149,12 @@
     const current = () => document.documentElement.dataset.theme || (mq.matches ? 'dark' : 'light');
     const sync = () => { btn.textContent = current() === 'dark' ? '☀' : '☾'; };
     sync();
+    new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    mq.addEventListener('change', sync);
     btn.addEventListener('click', () => {
         const next = current() === 'dark' ? 'light' : 'dark';
         document.documentElement.dataset.theme = next;
         try { localStorage.setItem('theme', next); } catch (e) {}
-        sync();
     });
 })();
 

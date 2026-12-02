@@ -3291,13 +3291,6 @@ html[data-tree-num="off"] .tree .locked {
     margin: 0.4rem 0 1.6rem;
 }
 
-/* 设置页的区块标题别跟账号页一样淡：这里三块是并列的一级信息 */
-.settings-page .me-section h2 {
-    font-size: 1.02rem;
-    color: var(--fg);
-    margin: 0 0 0.5rem;
-}
-
 .me-row {
     display: flex;
     align-items: center;
@@ -3441,26 +3434,6 @@ html[data-tree-num="off"] .tree .locked {
     color: var(--fg);
     background: var(--bg-2);
     border-color: var(--fg-3);
-}
-
-/* 背景浓度滑杆（和 seg 并排，保持同样的行高） */
-.me-range {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-}
-
-.me-range input[type='range'] {
-    width: 150px;
-    accent-color: var(--accent);
-    cursor: pointer;
-}
-
-.me-range b {
-    font-size: 0.82rem;
-    font-variant-numeric: tabular-nums;
-    color: var(--fg-2);
-    min-width: 2.2ch;
 }
 
 /* ---- 正文字号 ---- */
@@ -7853,7 +7826,6 @@ html[data-theme='dark'] .cl-latest {
 }
 
 .float-menu-assistant .float-menu-actions {
-    grid-template-columns: 1fr 1fr;
     border-top: 1px solid var(--line);
     padding-top: 0.35rem;
 }
@@ -7861,6 +7833,7 @@ html[data-theme='dark'] .cl-latest {
 .float-menu-assistant .float-menu-actions button {
     min-height: 36px;
     text-align: center;
+    color: var(--fg-2);
 }
 
 .float-menu button {
@@ -7989,7 +7962,7 @@ html[data-theme="light"] {
     --bg:#fff; --doc-bg:#fff; --bg-2:#f4f7fc; --fg:#182033; --fg-2:#495467;
     --fg-3:#66738a; --line:#dce3ee; --accent:#2156ec; --accent-soft:#e6edff;
 }
-html[data-bg="aurora"][data-theme="light"] body {background:#fff}
+html[data-bg="aurora"][data-theme="light"] body:not(.settings-body) {background:#fff}
 .site-header .nav-icon {display:none}
 @media(min-width:821px){
     body:has(> .site-header){padding-left:202px}

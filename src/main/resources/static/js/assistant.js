@@ -1384,7 +1384,9 @@
         window.Float.attach(fab, 'assistant', open, addLookSettings);
     }
     document.addEventListener('float-change', e => {
-        if (e.detail.id === 'assistant') renderLook();
+        if (e.detail.id !== 'assistant') return;
+        if (e.detail.hidden && !panel.hidden) close();
+        renderLook();
     });
     renderLook();
     fab.addEventListener('click', () => {
