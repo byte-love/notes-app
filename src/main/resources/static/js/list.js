@@ -86,43 +86,45 @@
             const rate = more.dataset.rate;
             const tag = more.dataset.tag;
             const query = `from=${encodeURIComponent(from)}&fragment=true`
+                + (more.dataset.unit === 'card' ? '&unit=card' : '')
                 + (rate ? `&rate=${encodeURIComponent(rate)}` : '')
                 + (tag ? `&tag=${encodeURIComponent(tag)}` : '');
             const res = await fetch(`${base}?${query}`, {
                 credentials: 'same-origin',
                 headers: { 'X-Requested-With': 'fetch' },
             });
-            if (!res.ok) {
-                more.dataset.busy = '';
-                return;
-            }
-            const html = await res.text();
-            const holder = document.createElement('div');
-            holder.innerHTML = html;
-            // 返回的那段自带新的锚点（或没有锚点=到底了），整段插到旧锚点前面
-            while (holder.firstElementChild) {
-                more.parentNode.insertBefore(holder.firstElementChild, more);
-            }
-            more.remove();
-            // 新插进来的分类也要套用记住的折叠状态
-            applyFolds();
+            if (!res.ok || res.redirected) throw new Error();
+            const tpl = document.createElement('template');
+            tpl.innerHTML = await res.text();
+            applyFolds(tpl.content);
+            more.replaceWith(tpl.content);
+            watch();
         } catch (e) {
             more.dataset.busy = '';
+            manualLoad(more, '重新加载');
         }
     };
 
+    const manualLoad = (more, label) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn-quiet';
+        button.textContent = label;
+        button.addEventListener('click', load);
+        more.replaceChildren(button);
+    };
     const watch = () => {
         const more = document.getElementById('list-more');
         if (!more) return;
         if (!('IntersectionObserver' in window)) {
-            load();
+            manualLoad(more, '加载更多');
             return;
         }
         // 离底 300px 开始取：顺手就绪，又不会一进页面就把下一批拉下来
         const io = new IntersectionObserver((entries) => {
             if (entries.some((e) => e.isIntersecting)) {
                 io.disconnect();
-                load().then(watch);
+                load();
             }
         }, { rootMargin: '300px 0px' });
         io.observe(more);
@@ -142,8 +144,9 @@
     const input = document.getElementById('note-query');
     const panel = document.getElementById('note-results');
     if (!input || !panel) return;
-    const matches = panel.querySelector('.note-matches');
-    const status = panel.querySelector('.search-status');
+    const matches = panel.querySelector('.note-matches') || panel.insertBefore(document.createElement('div'), panel.firstChild);
+    const status = panel.querySelector('span');
+    status.hidden = false;
     const index = anchors => Array.from(anchors, a => {
         const title = a.textContent.trim();
         return { title, lower: title.toLocaleLowerCase(), href: a.getAttribute('href') };

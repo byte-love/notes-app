@@ -185,8 +185,8 @@
 </main>
 
 <footer th:replace="~{fragments/layout :: foot}"></footer>
-<script th:src="@{/ui/js/admin-editor.js}" defer></script>
-<script th:src="@{/ui/js/md-tidy.js}" defer></script>
-<script th:src="@{/ui/js/editor-paste.js}" defer></script>
+<script th:src="${@uiAssets.url('js/admin-editor.js')}" defer></script>
+<script th:src="${@uiAssets.url('js/md-tidy.js')}" defer></script>
+<script th:src="${@uiAssets.url('js/editor-paste.js')}" defer></script>
 </body>
 </html>

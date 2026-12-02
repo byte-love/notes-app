@@ -84,6 +84,6 @@
 </main>
 
 <footer th:replace="~{fragments/layout :: foot}"></footer>
-<script th:src="@{/ui/js/admin.js}" defer></script>
+<script th:src="${@uiAssets.url('js/admin.js')}" defer></script>
 </body>
 </html>

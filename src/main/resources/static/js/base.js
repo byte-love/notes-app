@@ -2,7 +2,9 @@
 // 改一处容易漏，所以收到这里，其它文件用 App.csrf() / App.post() / App.esc()。
 // 由 layout.html 在其它延迟执行的脚本之前加载。
 window.App = (() => {
-    const root = document.querySelector('meta[name="app-root"]').content.replace(/\/$/, '');
+    const root = (document.querySelector('meta[name="app-root"]')?.content
+        ?? document.querySelector('meta[name="csrf-endpoint"]')?.content.replace(/csrf$/, '')
+        ?? '/').replace(/\/$/, '');
     // 页面里的 token 会随会话换新（csrf.js 会改写 <meta>），所以每次提交时现读，别在加载时缓存
     const csrf = () => {
         const meta = document.querySelector('meta[name="_csrf"]');

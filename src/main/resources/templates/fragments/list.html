@@ -50,17 +50,16 @@
     </li>
 </th:block>
 
-<!-- 一个分类小节 + 卡片；列表页和「加载更多」的分片请求共用这一段。
-     条目多的小节（subGroups 非空）在组内再分一层，二级小节默认收起。 -->
-<th:block th:fragment="groupSections(groups, basePath, nextFrom)">
-    <ul class="item-list" th:if="${!#lists.isEmpty(groups)}">
-        <th:block th:each="g : ${groups}"><th:block th:each="i : ${g.items()}">
+<!-- 书架首屏和后续分片使用同一张卡片模板。 -->
+<th:block th:fragment="groupSections">
+    <ul class="item-list" th:if="${!#lists.isEmpty(pageCards)}">
+        <th:block th:each="i : ${pageCards}">
             <th:block th:replace="~{fragments/list :: card(${i}, ${basePath})}"/>
-        </th:block></th:block>
+        </th:block>
     </ul>
     <!-- 滚到这里就去取下一批；取完没有下一批了就不再渲染这个点 -->
     <div class="list-more" id="list-more" th:if="${nextFrom != null and nextFrom > 0}"
-         th:attr="data-base=${basePath},data-from=${nextFrom},data-rate=${rateFilter},data-tag=${tagFilter}"></div>
+         th:attr="data-base=${basePath},data-from=${nextFrom},data-unit=${cursorUnit},data-rate=${rateFilter},data-tag=${tagFilter}"></div>
 </th:block>
 
 </body>

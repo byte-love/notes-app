@@ -28,20 +28,20 @@ public interface ContentItemRepository
             + "i.createdAt, i.updatedAt) from ContentItem i ";
 
     /** 自己某个分区的全部条目（列表页的内容池）。 */
-    @Query(CARD_COLUMNS + "where i.ownerId = :ownerId and i.kind = :kind order by i.updatedAt desc")
+    @Query(CARD_COLUMNS + "where i.ownerId = :ownerId and i.kind = :kind order by i.updatedAt desc, i.id")
     List<ContentCard> findCardsByOwnerAndKind(@Param("ownerId") Long ownerId, @Param("kind") ContentKind kind);
 
     /** 自己某个分类下的全部条目（分类页签的内容池）。 */
-    @Query(CARD_COLUMNS + "where i.ownerId = :ownerId and i.categoryId = :categoryId order by i.updatedAt desc")
+    @Query(CARD_COLUMNS + "where i.ownerId = :ownerId and i.categoryId = :categoryId order by i.updatedAt desc, i.id")
     List<ContentCard> findCardsByOwnerAndCategory(@Param("ownerId") Long ownerId,
                                                   @Param("categoryId") Long categoryId);
 
     /** 没有归到任何分类的条目（删掉分类以后剩下的那些）。 */
-    @Query(CARD_COLUMNS + "where i.ownerId = :ownerId and i.categoryId is null order by i.updatedAt desc")
+    @Query(CARD_COLUMNS + "where i.ownerId = :ownerId and i.categoryId is null order by i.updatedAt desc, i.id")
     List<ContentCard> findCardsByOwnerUncategorized(@Param("ownerId") Long ownerId);
 
     /** 推荐栏（游客看的内容池）。 */
-    @Query(CARD_COLUMNS + "where i.kind = :kind and i.recommended = true order by i.updatedAt desc")
+    @Query(CARD_COLUMNS + "where i.kind = :kind and i.recommended = true order by i.updatedAt desc, i.id")
     List<ContentCard> findRecommendedCards(@Param("kind") ContentKind kind);
 
     /** 广场：推荐内容的完整集合，按目录顺序（分组页和卡片条数都按这个算）。 */

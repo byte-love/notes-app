@@ -308,25 +308,32 @@ public class PublicController {
             model.addAttribute("items", leaves);
             return "fragments/list :: titles";
         }
-        // 分片：先给够 BATCH 条（按整组切，分类标题不会被劈开），剩下的滚到底再取
+        // 双列书架按卡片分页，即使第一组很大也只渲染几屏。旧页面用组编号继续翻页。
         List<ItemGroup> grouped = groups(all, leaves);
-        int start = (from == null || from < 0) ? 0 : Math.min(from, grouped.size());
-        int end = start;
-        int count = 0;
-        while (end < grouped.size()) {
-            int size = grouped.get(end).items().size();
-            // 一组比一批还大时也只能整组给，但别再多塞下一组进来
-            if (end > start && (count >= BATCH_ITEMS || count + size > BATCH_ITEMS * 2)) {
-                break;
+        List<ContentCard> pageCards;
+        if (from == null || "card".equals(request.getParameter("unit"))) {
+            List<ContentCard> ordered = grouped.stream().flatMap(g -> g.items().stream()).toList();
+            int start = from == null ? 0 : Math.clamp(from, 0, ordered.size());
+            int limit = start == 0 ? FIRST_PAGE_ITEMS : BATCH_ITEMS;
+            int end = start + Math.min(limit, ordered.size() - start);
+            pageCards = ordered.subList(start, end);
+            model.addAttribute("nextFrom", end < ordered.size() ? end : -1);
+            model.addAttribute("cursorUnit", "card");
+        } else {
+            int start = Math.clamp(from, 0, grouped.size());
+            int end = start;
+            int count = 0;
+            while (end < grouped.size()) {
+                int size = grouped.get(end).items().size();
+                if (end > start && (count >= BATCH_ITEMS || count + size > BATCH_ITEMS * 2)) break;
+                count += size;
+                end++;
             }
-            count += size;
-            end++;
+            pageCards = grouped.subList(start, end).stream().flatMap(g -> g.items().stream()).toList();
+            model.addAttribute("nextFrom", end < grouped.size() ? end : -1);
         }
-        model.addAttribute("groups", grouped.subList(start, end));
-        model.addAttribute("nextFrom", end < grouped.size() ? end : -1);
-
-        List<Long> pageIds = grouped.subList(start, end).stream()
-                .flatMap(g -> g.items().stream()).map(ContentCard::getId).toList();
+        model.addAttribute("pageCards", pageCards);
+        List<Long> pageIds = idsOf(pageCards);
         supplementsOf.keySet().retainAll(new java.util.HashSet<>(pageIds));
         // 附件卡上写的体积要读正文长度：一次查一批，别每张卡片读一遍
         Map<Long, String> sizes = sizesOf(allIds(supplementsOf));
@@ -994,7 +1001,8 @@ public class PublicController {
     /** 树超过这么多节点就改成「顶层 + 当前路径」，其余展开时再取。 */
     private static final int TREE_LAZY_OVER = 60;
 
-    /** 列表页一次先给多少条，剩下的滚到底再取。 */
+    /** 双列书架先给八行，接近列表底部时再取较大的批次。 */
+    private static final int FIRST_PAGE_ITEMS = 16;
     private static final int BATCH_ITEMS = 40;
 
     /** 小分区照旧整棵渲染；几百条内容的分区只给顶层和当前这条的路径。 */

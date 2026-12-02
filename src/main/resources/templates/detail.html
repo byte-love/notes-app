@@ -159,17 +159,17 @@
 <!-- 重点高亮的数据（不占版面），正文里的彩色底纹由 comments.js 画出来 -->
 <div th:replace="~{fragments/highlights :: data(${commentSlug}, ${highlights})}"></div>
 
-    <script th:src="@{/ui/js/comments.js}" defer></script>
-    <script th:src="@{/ui/js/code.js}" defer></script>
-    <script th:src="@{/ui/js/detail.js}" defer></script>
-    <script sec:authorize="isAuthenticated()" th:src="@{/ui/js/rate.js}" defer></script>
-<script sec:authorize="isAuthenticated()" th:src="@{/ui/js/tree-admin.js}" defer></script>
-<script th:if="${canRate == true}" th:src="@{/ui/js/body-edit.js}" defer></script>
-<script th:if="${canRate == true}" th:src="@{/ui/js/doc-edit.js}" defer></script>
+    <script th:src="${@uiAssets.url('js/comments.js')}" defer></script>
+    <script th:src="${@uiAssets.url('js/code.js')}" defer></script>
+    <script th:src="${@uiAssets.url('js/detail.js')}" defer></script>
+    <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/rate.js')}" defer></script>
+<script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/tree-admin.js')}" defer></script>
+<script th:if="${canRate == true}" th:src="${@uiAssets.url('js/body-edit.js')}" defer></script>
+<script th:if="${canRate == true}" th:src="${@uiAssets.url('js/doc-edit.js')}" defer></script>
 <!-- 作者自己的正文原文（只有作者渲染）：正文页的「整理排版」拿它来重建层级 -->
 <template th:if="${canRate == true}" id="raw-body" th:text="${item.body}"></template>
-<script th:if="${canRate == true}" th:src="@{/ui/js/md-tidy.js}" defer></script>
-<script th:if="${canRate == true}" th:src="@{/ui/js/detail-tidy.js}" defer></script>
+<script th:if="${canRate == true}" th:src="${@uiAssets.url('js/md-tidy.js')}" defer></script>
+<script th:if="${canRate == true}" th:src="${@uiAssets.url('js/detail-tidy.js')}" defer></script>
 
 <footer th:replace="~{fragments/layout :: foot}"></footer>
 

@@ -5553,6 +5553,7 @@ html[data-theme='dark'] .cl-latest {
 .list-more {
     height: 8px;
 }
+.list-more:has(button) {height:auto;text-align:center}
 
 /* 管理列表的「还有下一批」锚点行：占 1px，别让表格多出一条空行 */
 .admin-more td {

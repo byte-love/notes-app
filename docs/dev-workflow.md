@@ -276,8 +276,8 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
   （标题 id 由标题文字生成，见 `MarkdownRenderer.slugOf`；以前用 h1/h2 序位号，插标题会错位）
 - 「上次看到」是 `reading_position(user_id, kind, item_id, progress)`：每个分区只记一条，打开详情页自动写；
   `progress` 是 0~1 的滚动比例，离开页面时由 `sendBeacon` 上报，下次打开按比例滚回去（短于一屏时为 0，不跳）
-- 列表页（笔记/八股/算法/项目）**分批加载**：服务端按分类整组切约 40 条，滚到底再用
-  `?from=N&fragment=true` 取下一批；左侧树超过 60 个节点时只渲染顶层 + 当前路径，展开时调
+- 列表页（笔记/八股/算法/项目）**分批加载**：书架首批 16 张，接近底部以 `?unit=card&from=N&fragment=true`
+  每批补最多 40 张；旧页的 `from` 仍按组编号解释。左侧树超过 60 个节点时只渲染顶层 + 当前路径，展开时调
   `/api/tree/{kind}?parent=<slug>`（分类页再加 `&category=<分类 slug>`）补子节点
 - 开发版用 `UiAssetConfig` 给模板引用的 CSS、JS 生成带内容指纹的路径，例如
   `/app/ui/css/app-<指纹>.css`。浏览器可复用一年；文件变化后地址自动更新。
@@ -809,7 +809,7 @@ Java / SQL / JS / Python / Shell，其余默认 Java，猜出来写成 `language
 - 改表结构（加字段/加表）前先 `sync-db.sh` 拿一份新的测试数据，在自己环境上验证 migration 能跑通
 - 部署前确认工作区干净（`git status`），别把临时文件带上服务器
 - 改 CSS / JS 后正常刷新测试页，检查页面引用的指纹随内容变化，重复翻页可从浏览器缓存读取。
-  新模板用 Thymeleaf 的 `@{/ui/css/...}` 和 `@{/ui/js/...}` 引用打包资源。
+  新模板用 `${@uiAssets.url('css/app.css')}` 或 `${@uiAssets.url('js/list.js')}` 引用打包资源。
 
 ## 踩过的坑
 
