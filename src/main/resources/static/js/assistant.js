@@ -302,7 +302,7 @@
             tile.className = 'assistant-look-tile';
             const thumb = document.createElement('img');
             thumb.alt = '';
-            thumb.width = thumb.height = 64;
+            thumb.width = thumb.height = 80;
             thumb.loading = 'lazy';
             thumb.src = whaleArt + look.id + '.webp';
             tile.append(thumb, look.id + ' ' + look.name);

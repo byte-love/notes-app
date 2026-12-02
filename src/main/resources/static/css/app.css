@@ -3333,7 +3333,7 @@ html[data-tree-num="off"] .tree .locked {
 
 .assistant-look-options {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.55rem;
     margin: 0.55rem 0 0.4rem;
 }
@@ -3355,6 +3355,7 @@ html[data-tree-num="off"] .tree .locked {
 .assistant-look-tile {
     display: grid;
     justify-items: center;
+    height: 100%;
     gap: 0.3rem;
     padding: 0.5rem 0.25rem;
     background: var(--doc-bg);
@@ -3377,10 +3378,6 @@ html[data-tree-num="off"] .tree .locked {
 .assistant-looks > a {
     font-size: 0.78rem;
     color: var(--fg-2);
-}
-
-@media (max-width: 600px) {
-    .assistant-look-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* AI 接入：Token 和 MCP 地址要能一眼复制，等宽字体、可换行 */
