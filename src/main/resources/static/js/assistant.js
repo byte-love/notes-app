@@ -208,7 +208,9 @@
     const fab = document.createElement('button');
     fab.type = 'button';
     fab.className = 'ai-fab';
+    fab.title = '右键或长按可切换外观或隐藏助手';
     fab.setAttribute('aria-label', 'AI 助手');
+    fab.setAttribute('aria-keyshortcuts', 'Shift+F10');
     fab.setAttribute('aria-controls', 'ai-assistant-panel');
     fab.setAttribute('aria-expanded', 'false');
     fab.append(portrait);
@@ -293,14 +295,16 @@
 
     const picker = document.getElementById('assistant-looks');
     const pickerCredit = picker?.querySelector('a');
-    if (picker) {
-        const options = picker.querySelector('.assistant-look-options');
+    const createLookOptions = (groupName) => {
+        const options = document.createElement('div');
+        options.className = 'assistant-look-options';
         for (const look of looks) {
             const label = document.createElement('label');
             const radio = document.createElement('input');
             radio.type = 'radio';
-            radio.name = 'assistant-look';
+            radio.name = groupName;
             radio.value = look.id;
+            radio.checked = look.id === currentLook.id;
             const tile = document.createElement('span');
             tile.className = 'assistant-look-tile';
             const thumb = document.createElement('img');
@@ -312,14 +316,28 @@
             label.append(radio, tile);
             options.append(label);
         }
-        picker.addEventListener('change', e => {
-            if (e.target.name !== 'assistant-look') return;
+        options.addEventListener('change', e => {
+            if (e.target.name !== groupName) return;
             currentLook = findLook(e.target.value);
             writeRaw(LOOK_KEY, currentLook.id);
             renderLook();
         });
+        return options;
+    };
+    if (picker) {
+        pickerCredit.before(createLookOptions('assistant-look'));
         picker.hidden = false;
     }
+    const addLookSettings = box => {
+        box.classList.add('float-menu-assistant');
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-label', '助手设置');
+        const field = document.createElement('fieldset');
+        const legend = document.createElement('legend');
+        legend.textContent = '助手外观';
+        field.append(legend, createLookOptions('assistant-menu-look'));
+        box.append(field);
+    };
 
     function renderLook() {
         if (fab.hidden) {
@@ -335,8 +353,9 @@
         credit.href = whaleArt + 'credits.html' + artVersion + '#' + currentLook.id;
         credit.title = currentLook.name + ' · ' + currentLook.author + ' · 素材署名';
         credit.setAttribute('aria-label', credit.title);
+        document.querySelectorAll('.assistant-look-options input[value="' + currentLook.id + '"]')
+            .forEach(radio => { radio.checked = true; });
         if (picker) {
-            picker.querySelector('input[value="' + currentLook.id + '"]').checked = true;
             pickerCredit.href = credit.href;
             pickerCredit.textContent = currentLook.author + ' · 素材署名';
         }
@@ -1362,7 +1381,7 @@
     });
 
     if (window.Float) {
-        window.Float.attach(fab, 'assistant', open);
+        window.Float.attach(fab, 'assistant', open, addLookSettings);
     }
     document.addEventListener('float-change', e => {
         if (e.detail.id === 'assistant') renderLook();

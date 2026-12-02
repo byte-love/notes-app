@@ -763,10 +763,10 @@ Java / SQL / JS / Python / Shell，其余默认 Java，猜出来写成 `language
 
 ## 站内助手（右下角浮球）
 
-- `static/js/float.js`：两个浮球共用行为——可以拖动换位置（`float-pos:<id>`）；桌面右键隐藏；
-  手机第一次点先出「打开 / 隐藏」菜单，勾过「不再显示此提示」后直接打开，长按可以再叫出菜单；
-  隐藏状态存 `float:assistant` / `float:timer`；
-- `static/js/assistant.js` 创建鲸鱼娘入口、对话窗和设置页的四款外观选择器。默认 A「圆脸围裙」，选择存于当前浏览器的 `agent-appearance:<账号>`。浮动入口只取所选角色的眨眼 WebP，省流量或减弱动画时取静帧，关闭入口后跳过图片请求。设置页展示静态缩略图，对话栏打开时才取头像。素材版本和各自许可见[素材署名](../src/main/resources/static/img/assistant-looks/credits.html)。
+- `static/js/float.js` 管理浮球拖动和操作菜单，位置存在 `float-pos:<id>`。桌面右键鲸鱼娘或聚焦后按 Shift+F10 可打开助手设置，右键计时器会隐藏计时器。
+  手机首次点浮球时显示操作菜单，勾选「不再显示此提示」后点「打开」，以后轻点即可打开，长按仍可调出菜单。
+  隐藏状态存在 `float:assistant` 和 `float:timer`，同一浏览器的其他标签页和设置页开关会同步。
+- `static/js/assistant.js` 创建鲸鱼娘入口和对话窗。浮球菜单与设置页共用四款外观选择器，默认 A「圆脸围裙」，选择存于当前浏览器的 `agent-appearance:<账号>`。浮动入口只取所选角色的眨眼 WebP，省流量或减弱动画时取静帧，关闭入口后跳过图片请求。外观选择器显示静态缩略图，对话栏打开时才取头像。素材版本和各自许可见[素材署名](../src/main/resources/static/img/assistant-looks/credits.html)。
   正文页从模板的 `data-note-slug / data-note-kind / data-note-title`
   读当前笔记并默认锁定（chip 可点 × 取消），项目页这类没写 data 属性的按 URL 兜底；列表页不锁；
   角色可以拖动（`float-pos:assistant`）；窗口可以拖标题栏移动、拖八条边/四角缩放，位置和尺寸存

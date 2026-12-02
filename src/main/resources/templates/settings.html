@@ -99,7 +99,6 @@
 
         <fieldset class="assistant-looks" id="assistant-looks" hidden>
             <legend>助手外观</legend>
-            <div class="assistant-look-options"></div>
             <a target="_blank" rel="noopener"></a>
         </fieldset>
 
@@ -254,13 +253,18 @@
             });
         });
 
-        // 浮球的键是 Float 在管（float:assistant / float:timer），defer 脚本在 inline 之后才跑，
-        // 所以等 load 再按真实状态回填一次
-        window.addEventListener('load', () => {
+        // 浮球可从自身菜单或另一个标签页隐藏，开关需要跟随实际状态。
+        const syncFloatSwitches = () => {
+            if (!window.Float) return;
             document.querySelectorAll('.seg[data-setting^="float-"]').forEach((group) => {
                 const id = group.dataset.setting === 'float-assistant' ? 'assistant' : 'timer';
-                if (window.Float) mark(group, window.Float.isHidden(id) ? 'off' : 'on');
+                mark(group, window.Float.isHidden(id) ? 'off' : 'on');
             });
+        };
+        window.addEventListener('pageshow', syncFloatSwitches);
+        document.addEventListener('float-change', e => {
+            const group = document.querySelector('.seg[data-setting="float-' + e.detail.id + '"]');
+            if (group) mark(group, e.detail.hidden ? 'off' : 'on');
         });
 
         // 背景浓度：直接改 html 上的 --tex，CSS 里各种纹理都按它算透明度

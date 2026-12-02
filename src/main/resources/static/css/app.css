@@ -7803,11 +7803,64 @@ html[data-theme='dark'] .cl-latest {
     flex-direction: column;
     gap: 0.15rem;
     min-width: 132px;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 0.35rem;
     background: var(--bg);
     border: 1px solid var(--line);
     border-radius: 10px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+}
+
+.float-menu-actions {
+    display: grid;
+}
+
+.float-menu-assistant {
+    width: 16rem;
+    padding: 0.65rem;
+    background: var(--doc-bg);
+}
+
+.float-menu-assistant fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.float-menu-assistant legend {
+    padding: 0;
+    color: var(--fg);
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.float-menu-assistant .assistant-look-options {
+    gap: 0.4rem;
+}
+
+.float-menu-assistant .assistant-look-tile {
+    padding: 0.4rem 0.2rem;
+    font-size: 0.8rem;
+}
+
+.float-menu-assistant .assistant-look-tile img {
+    width: 44px;
+    height: 44px;
+}
+
+.float-menu-assistant .float-menu-actions {
+    grid-template-columns: 1fr 1fr;
+    border-top: 1px solid var(--line);
+    padding-top: 0.35rem;
+}
+
+.float-menu-assistant .float-menu-actions button {
+    min-height: 36px;
+    text-align: center;
 }
 
 .float-menu button {
