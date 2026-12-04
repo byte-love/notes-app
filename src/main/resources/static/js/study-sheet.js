@@ -169,7 +169,11 @@
             button.className = 'question-edit';
             button.textContent = '修改这道题';
             button.addEventListener('click', () => openEditor(i));
-            article.querySelector('h2').after(button);
+            const meta = article.querySelector('.exam-stem .kicker');
+            const toolbar = document.createElement('div');
+            toolbar.className = 'question-toolbar';
+            meta.before(toolbar);
+            toolbar.append(meta, button);
         });
         cancel.onclick = () => dialog.close();
         dialog.addEventListener('cancel', event => { if (save.disabled) event.preventDefault(); });
