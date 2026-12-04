@@ -311,3 +311,9 @@ label.setting-row { cursor: pointer; }
     .settings-floating { grid-column: 2; grid-row: 2 / span 2; }
     .settings-timer { grid-column: 1; }
 }
+
+.email-unbind { margin-top: 1rem; border-top: 1px solid var(--line); }
+.email-unbind summary { cursor: pointer; padding: .8rem 0; font-weight: 600; }
+.email-unbind form { max-width: 26rem; }
+.email-unbind form p { margin: 0; color: var(--fg-2); }
+.email-unbind button { justify-self: start; }

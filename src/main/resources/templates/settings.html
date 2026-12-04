@@ -130,9 +130,21 @@
                 <button type="submit" class="cat-btn">新建</button>
             </form>
         </section>
-        <section sec:authorize="isAuthenticated()" class="settings-card">
+        <section sec:authorize="isAuthenticated()" class="settings-card" id="account-recovery">
             <h2>账号找回</h2>
+            <p th:if="${emailNotice}" role="status" class="contact-status" th:text="${emailNotice}"></p>
+            <p th:if="${emailProblem}" role="alert" class="error" th:text="${emailProblem}"></p>
+            <p th:if="${boundEmail}">已绑定邮箱 <strong th:text="${boundEmail}"></strong></p>
             <a class="action-link" th:href="@{/account/contacts}">绑定邮箱或手机号</a>
+            <details th:if="${boundEmail}" class="email-unbind" th:attr="open=${emailProblem != null ? 'open' : null}">
+                <summary>解绑邮箱</summary>
+                <form class="stack" method="post" th:action="@{/account/contacts/email/unbind}">
+                    <p>解绑后，此邮箱将无法找回当前账号，可用于绑定其他账号。</p>
+                    <input type="hidden" name="revision" th:value="${emailRevision}">
+                    <label>当前密码<input name="password" type="password" autocomplete="current-password" required></label>
+                    <button type="submit">确认解绑</button>
+                </form>
+            </details>
         </section>
     </div>
 </main>

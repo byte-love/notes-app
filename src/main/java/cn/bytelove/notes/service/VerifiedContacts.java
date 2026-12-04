@@ -23,11 +23,25 @@ public class VerifiedContacts {
 
     public AppUser authenticatedOwner(String username, String password) {
         var user = users.findByUsername(username).orElseThrow();
+        verifyCurrentPassword(user, password);
+        return user;
+    }
+
+    private void verifyCurrentPassword(AppUser user, String password) {
+        String username = user.getUsername();
         if (!user.isEnabled() || attempts.isBlocked(username) || !encoder.matches(password, user.getPasswordHash())) {
             attempts.loginFailed(username);
             throw new IllegalArgumentException("当前密码错误或账号暂时锁定。");
         }
-        return user;
+    }
+
+    @Transactional
+    public void unbindEmail(String username, long revision, String password) {
+        var user = users.findByUsernameForUpdate(username).orElseThrow();
+        verifyCurrentPassword(user, password);
+        if (user.getEmailRevision() != revision || user.getVerifiedEmail() == null)
+            throw new IllegalArgumentException("邮箱绑定已变更，请查看当前状态。");
+        user.setVerifiedEmail(null);
     }
 
     @Transactional
@@ -35,6 +49,8 @@ public class VerifiedContacts {
         var user = users.findByIdForUpdate(proof.userId()).orElseThrow(() -> new IllegalArgumentException("账号状态已改变。"));
         if (!user.isEnabled() || !user.getPasswordHash().equals(proof.passwordHash()))
             throw new IllegalArgumentException("账号状态已改变，请重新验证。");
+        if (proof.channel() == ContactChannel.EMAIL && proof.emailRevision() != user.getEmailRevision())
+            throw new IllegalArgumentException("联系方式已变更，请重新验证。");
         if (proof.binding()) {
             if (!user.getUsername().equals(username)) throw new IllegalArgumentException("请重新登录再绑定。");
             if (proof.channel() == ContactChannel.EMAIL) user.setVerifiedEmail(proof.address());

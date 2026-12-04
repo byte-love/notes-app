@@ -1,5 +1,7 @@
 package cn.bytelove.notes.web;
 
+import cn.bytelove.notes.repo.AppUserRepository;
+import cn.bytelove.notes.service.ContactChannel;
 import cn.bytelove.notes.service.CategoryService;
 import cn.bytelove.notes.service.ViewerService;
 import cn.bytelove.notes.service.VisibilityService.Viewer;
@@ -19,7 +21,10 @@ public class SettingsController {
     private final CategoryService categories;
     private final ViewerService viewers;
 
-    public SettingsController(CategoryService categories, ViewerService viewers) {
+    private final AppUserRepository users;
+
+    public SettingsController(CategoryService categories, ViewerService viewers, AppUserRepository users) {
+        this.users = users;
         this.categories = categories;
         this.viewers = viewers;
     }
@@ -28,6 +33,10 @@ public class SettingsController {
     public String settings(Model model, Authentication auth) {
         Viewer viewer = viewers.current(auth);
         if (viewer.userId() != null) {
+            users.findById(viewer.userId()).filter(user -> user.getVerifiedEmail() != null).ifPresent(user -> {
+                model.addAttribute("boundEmail", ContactChannel.EMAIL.masked(user.getVerifiedEmail()));
+                model.addAttribute("emailRevision", user.getEmailRevision());
+            });
             model.addAttribute("myCategories", categories.of(viewer.userId()));
             model.addAttribute("catCounts", categories.counts(viewer.userId()));
         }

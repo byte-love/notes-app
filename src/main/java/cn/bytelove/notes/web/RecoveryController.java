@@ -52,6 +52,18 @@ public class RecoveryController {
         return "recovery";
     }
 
+    @PostMapping("/account/contacts/email/unbind")
+    public String unbindEmail(@RequestParam String password, @RequestParam long revision,
+                              Authentication auth, RedirectAttributes flash) {
+        try {
+            contacts.unbindEmail(auth.getName(), revision, password);
+            flash.addFlashAttribute("emailNotice", "邮箱已解绑。");
+        } catch (IllegalArgumentException ex) {
+            flash.addFlashAttribute("emailProblem", ex.getMessage());
+        }
+        return "redirect:/settings#account-recovery";
+    }
+
     @PostMapping({"/recover/send", "/account/contacts/send"})
     public String send(@RequestParam ContactChannel channel, @RequestParam String address,
                        @RequestParam(defaultValue="") String password, Authentication auth,
@@ -90,9 +102,12 @@ public class RecoveryController {
             var proof = codes.consume(ticket.id(),code.strip(),bind);
             String name = contacts.complete(proof, bind ? auth.getName() : null,password);
             session.removeAttribute(route(bind));
-            if (!bind && !password.isEmpty()) sessions.revoke(name);
-            flash.addFlashAttribute("notice", bind ? "绑定成功。" : password.isEmpty() ?
-                    "你的用户名是 " + name + "。" : "密码已更新，请用用户名 " + name + " 和新密码登录。");
+            if (!bind && !password.isEmpty()) {
+                sessions.revoke(name);
+                flash.addFlashAttribute("resetUsername", name);
+                return "redirect:/login";
+            }
+            flash.addFlashAttribute("notice", bind ? "绑定成功。" : "你的用户名是 " + name + "。");
             return redirect(bind,ticket.channel(),false);
         } catch (DataIntegrityViolationException conflict) {
             flash.addFlashAttribute("problem", "这个联系方式已绑定其他账号。");

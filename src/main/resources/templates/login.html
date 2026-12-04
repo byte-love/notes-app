@@ -12,6 +12,7 @@
             <h1 th:text="${interviewStart ? '登录后保存笔记' : '登录'}">登录</h1>
         </div>
 
+        <p th:if="${resetUsername}" class="contact-status" role="status">密码已更新，请使用新密码登录。</p>
         <form th:action="@{/login}" method="post" class="stack">
             <input th:if="${nextModule != null}" type="hidden" name="next" th:value="${nextModule}">
             <input th:if="${param.assistant != null}" type="hidden" name="assistant" value="true">
@@ -19,7 +20,7 @@
             <input th:if="${interviewStart}" type="hidden" name="interviewStart" value="true">
             <label>
                 用户名
-                <input type="text" name="username" autocomplete="username" required autofocus>
+                <input type="text" name="username" th:value="${resetUsername}" autocomplete="username" required autofocus>
             </label>
             <label>
                 密码

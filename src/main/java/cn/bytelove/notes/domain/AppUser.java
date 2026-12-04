@@ -44,9 +44,18 @@ public class AppUser {
     @Column(name = "verified_phone", length = 16)
     private String verifiedPhone;
 
+    @Column(name = "email_revision", nullable = false)
+    private long emailRevision;
+
+    public long getEmailRevision() { return emailRevision; }
     public String getVerifiedEmail() { return verifiedEmail; }
     public String getVerifiedPhone() { return verifiedPhone; }
-    public void setVerifiedEmail(String email) { verifiedEmail = email; }
+    public void setVerifiedEmail(String email) {
+        if (!java.util.Objects.equals(verifiedEmail, email)) {
+            verifiedEmail = email;
+            emailRevision++;
+        }
+    }
     public void setVerifiedPhone(String phone) { verifiedPhone = phone; }
 
     protected AppUser() {

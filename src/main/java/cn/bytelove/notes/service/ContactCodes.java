@@ -22,7 +22,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class ContactCodes {
-    public record Proof(Long userId, String passwordHash, ContactChannel channel, String address, boolean binding) {}
+    public record Proof(Long userId, String passwordHash, ContactChannel channel, String address, boolean binding, long emailRevision) {}
     private static final Duration HOUR = Duration.ofHours(1);
     private static final Duration TTL = Duration.ofMinutes(10);
     private final byte[] verificationKey = new byte[32];
@@ -71,7 +71,7 @@ public class ContactCodes {
         recent.add(new Send(address, ip, now));
         String code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
         var id = UUID.randomUUID();
-        var proof = new Proof(owner == null ? null : owner.getId(), owner == null ? "" : owner.getPasswordHash(), channel, address, binding);
+        var proof = new Proof(owner == null ? null : owner.getId(), owner == null ? "" : owner.getPasswordHash(), channel, address, binding, owner == null ? 0 : owner.getEmailRevision());
         pending.remove(previous);
         pending.put(id, new Challenge(proof, digest(id, code), now.plus(TTL)));
         // Unbound addresses follow the same HTTP flow. Delivery errors never disclose membership.

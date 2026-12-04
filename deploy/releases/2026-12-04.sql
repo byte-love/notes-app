@@ -130,4 +130,8 @@ insert into changelog_entry(released_on,version,title,section,content,sort_order
 select '2026-12-04','1.10.0','AI 笔记复习与互动指南','笔记与复习','考核可搜索笔记标题，手机从底部选择；笔记篇数移到目录和筛选工具右侧。','15'
 where not exists (select 1 from changelog_entry where released_on='2026-12-04' and version='1.10.0' and title='AI 笔记复习与互动指南' and content='考核可搜索笔记标题，手机从底部选择；笔记篇数移到目录和筛选工具右侧。');
 
+insert into changelog_entry(released_on,version,title,section,content,sort_order)
+select '2026-12-04','1.10.0','AI 笔记复习与互动指南','账号与安全','设置里可验证当前密码解绑邮箱，密码重置后会直接进入登录页。', 32
+where not exists (select 1 from changelog_entry where released_on='2026-12-04' and content='设置里可验证当前密码解绑邮箱，密码重置后会直接进入登录页。');
+
 commit;
