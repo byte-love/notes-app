@@ -2,6 +2,12 @@ package cn.bytelove.notes.web;
 
 import cn.bytelove.notes.repo.ContentItemRepository;
 import cn.bytelove.notes.service.ExamPhoto;
+import cn.bytelove.notes.service.QuestionFigures;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.UUID;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.http.CacheControl;
 import cn.bytelove.notes.service.TagService;
 import cn.bytelove.notes.service.ViewerService;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -21,14 +27,23 @@ public class StudyCorrectionController {
     private final ObjectMapper mapper;
     private final TagService tags;
 
-    public StudyCorrectionController(ContentItemRepository items, ViewerService viewers, ObjectMapper mapper, TagService tags) {
+    private final QuestionFigures figures;
+
+    public StudyCorrectionController(ContentItemRepository items, ViewerService viewers, ObjectMapper mapper, TagService tags, QuestionFigures figures) {
         this.items = items;
         this.viewers = viewers;
         this.mapper = mapper;
         this.tags = tags;
+        this.figures = figures;
     }
 
-    public record Correction(JsonNode original, JsonNode edited) {}
+    public record Correction(JsonNode original, JsonNode edited, String figureData) {}
+
+    @GetMapping("/admin/{id}/study/questions/{index}/figure/{revision}")
+    public ResponseEntity<byte[]> figure(@PathVariable long id, @PathVariable int index, @PathVariable UUID revision, Authentication auth) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_JPEG)
+                .body(figures.read(id, index, revision, viewers.current(auth).userId()));
+    }
 
     @PostMapping("/admin/{id}/study/questions/{index}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -45,6 +60,7 @@ public class StudyCorrectionController {
         if (!rows.get(index).equals(correction.original())) throw new ResponseStatusException(HttpStatus.CONFLICT);
         if (correction.edited() == null || !correction.edited().isObject())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        JsonNode original = rows.get(index);
         rows.set(index, correction.edited());
         ExamPhoto exam;
         try {
@@ -52,8 +68,17 @@ public class StudyCorrectionController {
         } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.getMessage());
         }
+        ObjectNode stored = mapper.valueToTree(exam);
+        ArrayNode normalized = (ArrayNode) stored.get("questions");
+        for (int i = 0; i < rows.size(); i++) {
+            String revision = (i == index ? original : rows.get(i)).path("figure").asText(null);
+            if (i == index && correction.figureData() != null) {
+                revision = figures.replace(id, index, correction.figureData());
+            }
+            if (revision != null) ((ObjectNode) normalized.get(i)).put("figure", revision);
+        }
         item.setBody(exam.markdown());
-        item.attachStudySheet(mapper.writeValueAsString(exam));
+        item.attachStudySheet(mapper.writeValueAsString(stored));
         tags.retag(item.getId(), item.getTitle(), item.getBody());
     }
 }

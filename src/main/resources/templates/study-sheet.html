@@ -29,6 +29,13 @@
         th:attr="data-save=@{/admin/{id}/study/questions/(id=${item.id})},data-edit=@{/admin/{id}/edit(id=${item.id})}">
     <form>
         <h2>修改这道题</h2>
+        <fieldset class="figure-editor">
+            <legend>题目配图</legend>
+            <img class="figure-preview" alt="待保存的题图" hidden>
+            <label class="figure-picker">选择图片<input type="file" accept="image/jpeg,image/png,image/webp"></label>
+            <button type="button" class="figure-remove" hidden>移除题图</button>
+            <small>可选原卷照片或裁好的截图（JPG、PNG、WebP）。</small>
+        </fieldset>
         <div class="question-fields"></div>
         <p role="alert"></p>
         <div class="question-actions"><button type="button" data-cancel>取消</button><button type="submit">保存修改</button></div>

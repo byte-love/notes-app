@@ -49,12 +49,14 @@
         location.replace(url.href);
     }
 
-    function start(sheet) {
+    function start(sheet, exam, questionsData) {
         if (sheet.version !== 1 || !sheet.nodes.length) throw new Error('Unknown study sheet');
         root.replaceChildren(...sheet.nodes.map(node => makeNode(node)));
         const questions = [...root.querySelectorAll('.question')];
         const methods = new Map(sheet.methods.map(method => [method.id, method]));
         const byId = id => document.getElementById(id);
+        const stars = root.querySelector('.star-chart');
+        if (stars && exam) exam.mountStars(stars, questionsData, sheet.methods);
         let question = questions[0].id;
         let method = sheet.methods[0]?.id;
         function current(element, active, value = 'page') {
@@ -64,13 +66,14 @@
         function showMap(id) {
             method = id;
             const selected = methods.get(id);
+            if (stars && exam) exam.selectStars(stars, selected);
             const targets = new Set(selected.links.map(link => link.target));
             for (const edge of root.querySelectorAll('#network .edge')) {
                 const active = edge.dataset.method === id;
                 edge.classList.toggle('active', active);
                 edge.querySelector('.edge-line').setAttribute('marker-end', active ? 'url(#arrow-on)' : 'url(#arrow-normal)');
             }
-            for (const link of root.querySelectorAll('#network .method, #mobile-methods a, .atlas-topics a')) {
+            for (const link of root.querySelectorAll('#network .method, #mobile-methods a')) {
                 const active = link.getAttribute('href') === '#map-' + id;
                 link.classList.toggle('active', active);
                 current(link, active, 'true');
@@ -125,6 +128,9 @@
             byId('reading-tab').href = '#' + question;
             if (method) byId('map-tab').href = '#map-' + method;
             if (article && target !== article) {
+                for (let parent = target.parentElement; parent && parent !== article; parent = parent.parentElement) {
+                    if (parent.tagName === 'DETAILS') parent.open = true;
+                }
                 target.focus({preventScroll: true});
                 target.scrollIntoView({block: 'center'});
             } else if (navigate && !(alreadyMap && isMap)) {
@@ -150,15 +156,86 @@
             byId('table-status').textContent = sheet.filterText[filter.checked ? 'on' : 'off'];
         });
     }
+    function coverSolutions() {
+        for (const solution of root.querySelectorAll('.question .solution')) {
+            if (!solution.children.length) continue;
+            const disclosure = document.createElement('details');
+            disclosure.className = 'solution-cover';
+            const summary = document.createElement('summary');
+            summary.textContent = '查看答案与解题过程';
+            disclosure.addEventListener('toggle', () => {
+                summary.textContent = disclosure.open ? '收起答案与解题过程' : '查看答案与解题过程';
+            });
+            solution.before(disclosure);
+            disclosure.append(summary, solution);
+            if (location.hash && solution.contains(document.getElementById(location.hash.slice(1)))) disclosure.open = true;
+        }
+    }
+
+    async function encodeFigure(file) {
+        if (file.size > 12 * 1024 * 1024) throw new Error('请选用小于 12 MB 的题图。');
+        const bitmap = await createImageBitmap(file);
+        try {
+            const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+            canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+            const context = canvas.getContext('2d');
+            context.fillStyle = 'white';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            for (const quality of [.88, .72, .55, .4]) {
+                const data = canvas.toDataURL('image/jpeg', quality).split(',')[1];
+                if (data && data.length <= 900000) return data;
+            }
+            throw new Error('图片内容太多，请裁出题图后重试。');
+        } finally {
+            bitmap.close();
+        }
+    }
+
     function enableCorrection(dialog, sheet) {
         const form = dialog.querySelector('form');
         const fields = form.querySelector('.question-fields');
         const status = form.querySelector('[role="alert"]');
         const save = form.querySelector('button[type="submit"]');
         const cancel = form.querySelector('[data-cancel]');
-        let index;
+        const picker = form.querySelector('.figure-picker input');
+        const preview = form.querySelector('.figure-preview');
+        const remove = form.querySelector('.figure-remove');
+        let index, figureAction, previewUrl;
+        function figureUrl(i) {
+            return dialog.dataset.save + i + '/figure/' + encodeURIComponent(sheet.questions[i].figure);
+        }
+        function previewFigure(url) {
+            if (url) preview.src = url;
+            else preview.removeAttribute('src');
+            preview.hidden = remove.hidden = !url;
+        }
+        function releasePreview() {
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+            previewUrl = null;
+        }
+        dialog.addEventListener('close', releasePreview);
+        picker.onchange = () => {
+            const file = picker.files[0];
+            if (!file) return;
+            releasePreview();
+            figureAction = file;
+            previewUrl = URL.createObjectURL(file);
+            previewFigure(previewUrl);
+        };
+        remove.onclick = () => {
+            releasePreview();
+            picker.value = '';
+            figureAction = '';
+            previewFigure(null);
+        };
         function openEditor(i) {
             index = i;
+            picker.value = '';
+            figureAction = null;
+            previewFigure(sheet.questions[i].figure ? figureUrl(i) : null);
             status.textContent = '';
             QuestionFields.render(fields, sheet.questions[i]);
             dialog.showModal();
@@ -174,6 +251,22 @@
             toolbar.className = 'question-toolbar';
             meta.before(toolbar);
             toolbar.append(meta, button);
+            const stem = article.querySelector('.exam-stem');
+            if (sheet.questions[i].figure) {
+                const img = document.createElement('img');
+                img.className = 'question-figure';
+                img.alt = sheet.questions[i].topic + ' · 原题配图';
+                img.loading = 'lazy';
+                img.src = figureUrl(i);
+                stem.append(img);
+            } else if (/如图|下图|见图|图中|图所示/.test(sheet.questions[i].stem)) {
+                const add = document.createElement('button');
+                add.type = 'button';
+                add.className = 'missing-figure';
+                add.textContent = '补传原题配图';
+                add.onclick = () => { openEditor(i); picker.click(); };
+                stem.append(add);
+            }
         });
         cancel.onclick = () => dialog.close();
         dialog.addEventListener('cancel', event => { if (save.disabled) event.preventDefault(); });
@@ -186,9 +279,17 @@
             if (status.textContent) return;
             save.disabled = cancel.disabled = true;
             try {
+                let figureData = figureAction;
+                if (figureAction instanceof File) {
+                    try { figureData = await encodeFigure(figureAction); }
+                    catch (error) {
+                        status.textContent = error.name === 'Error' ? error.message : '无法读取图片，请重新选择 JPG、PNG 或 WebP。';
+                        return;
+                    }
+                }
                 const response = await fetch(dialog.dataset.save + index, {
                     method:'POST', headers:{'Content-Type':'application/json', 'X-CSRF-TOKEN':document.querySelector('meta[name="_csrf"]').content},
-                    body:JSON.stringify({original, edited})
+                    body:JSON.stringify({original, edited, figureData})
                 });
                 if (response.status !== 204) {
                     status.textContent = response.status === 409 ? '这道题已有其他修改，请复制你的修改后刷新页面。' : '保存失败，请检查登录状态后重试。';
@@ -218,8 +319,9 @@
                 card.querySelector('h2').textContent = frame ? frame.dataset.previewTitle : sheet.title;
                 root.replaceChildren(card);
             } else {
-                start(exam.prepare(sheet));
+                start(exam.prepare(sheet), exam, sheet.questions);
             }
+            coverSolutions();
             const dialog = document.getElementById('correct-question');
             if (dialog) enableCorrection(dialog, sheet);
             const library = document.createElement('script');
@@ -228,6 +330,7 @@
             document.head.append(library);
         } else {
             start(sheet);
+            coverSolutions();
             const edit = document.getElementById('correct-question')?.dataset.edit;
             if (edit) {
                 const link = document.createElement('a');

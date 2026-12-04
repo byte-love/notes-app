@@ -12,12 +12,12 @@ export function article(q, i) {
     if (q.steps.length) solution.push(node('h3', {}, '解题过程'),
         node('ol', {class: 'steps'}, ...q.steps.map(step => node('li', {}, text('p', step)))));
     if (q.answer) solution.push(box('answer', node('span', {}, '答案'), text('strong', q.answer)));
-    if (q.review) solution.push(node('aside', {class: 'note review', id: id + '-review', tabindex: '-1'},
-        node('b', {}, '待核原卷'), text('p', q.review)));
     return node('article', {class: 'question', id},
         box('question-hero exam-hero', box('exam-stem', box('kicker', node('span', {}, number(q)), q.concepts.join(' · ')),
             node('h2', {tabindex: '-1'}, q.topic), text('p', q.stem))),
-        box('solution', ...solution));
+        ...(q.review ? [node('aside', {class: 'note review', id: id + '-review', tabindex: '-1'},
+            node('b', {}, '待核原卷'), text('p', q.review))] : []),
+        ...(solution.length ? [box('solution', ...solution)] : []));
 }
 
 export function prepare(exam) {
@@ -49,12 +49,93 @@ export function prepare(exam) {
     const atlas = node('section', {class: 'map-view exam-atlas', id: 'atlas', hidden: ''},
         box('atlas-head', node('h2', {id: 'atlas-title', tabindex: '-1'}, '本卷知识图谱'),
             node('p', {}, methods.length + ' 个知识点 · ' + qs.length + ' 道题')),
-        node('nav', {class: 'atlas-topics', 'aria-label': '选择知识点'},
-            ...methods.map(m => link('map-' + m.id, m.name))),
+        box('star-legend', node('span', {class: 'planet-key'}, '题目'), node('span', {class: 'moon-key'}, '知识点')),
+        node('div', {class: 'star-chart', role: 'group', 'aria-label': '试卷星图，选择知识点或打开题目'}),
         node('section', {class: 'atlas-focus', 'aria-labelledby': 'method-title'},
             box('atlas-focus-head', node('h3', {id: 'method-title'}), node('p', {id: 'method-description'})),
             node('nav', {class: 'atlas-questions', id: 'method-links', 'aria-label': '关联题目'})));
     return {version: 1, nodes: [head, reader, atlas], methods};
+}
+
+// Each question anchors a cluster. A shared concept has one moon, linked to every question that uses it.
+export function mountStars(chart, questions, methods) {
+    const ns = 'http://www.w3.org/2000/svg';
+    function draw(parent, tag, attrs, text) {
+        const el = document.createElementNS(ns, tag);
+        for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+        if (text) el.textContent = text;
+        parent.append(el);
+        return el;
+    }
+    const clusters = questions.map(() => []);
+    for (const method of methods) clusters[Number(method.links[0].target.slice(1)) - 1].push(method);
+    let columns = 0;
+    function layout() {
+        if (!chart.clientWidth) return;
+        const count = Math.min(questions.length, Math.max(1, Math.floor(chart.clientWidth / 320)), 3);
+        if (count === columns) return;
+        columns = count;
+        const width = 340, positions = [], moons = [];
+        let top = 0;
+        for (let row = 0; row < questions.length; row += count) {
+            const group = clusters.slice(row, row + count);
+            const height = Math.max(226, ...group.map(list => list.length > 6 ? 375 : list.length > 3 ? 280 : 226));
+            group.forEach((list, col) => {
+                const x = (col + .5) * width, y = top + height / 2;
+                positions.push({x, y});
+                list.forEach((method, i) => {
+                    const outer = list.length > 6 && i >= 4;
+                    const n = list.length <= 6 ? list.length : outer ? list.length - 4 : 4;
+                    const angle = 2 * Math.PI * (outer ? i - 4 + .5 : i) / n - Math.PI / 2 + (row + col) % 3 * .19 + .32;
+                    const rx = list.length <= 6 || outer ? 116 : 68;
+                    const ry = outer ? 151 : list.length > 3 ? 98 : 75;
+                    moons.push({method, x:x + rx * Math.cos(angle), y:y + ry * Math.sin(angle)});
+                });
+            });
+            top += height;
+        }
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('viewBox', '0 0 ' + count * width + ' ' + top);
+        svg.setAttribute('aria-label', '题目与知识点的关联');
+        const defs = draw(svg,'defs',{});
+        for (const [id, light, dark] of [['planet','#a0e6fa','#295a9b'],['moon','#fee7aa','#b8753e']]) {
+            const fill = draw(defs,'radialGradient',{id:'star-'+id,cx:'.3',cy:'.25',r:'.85'});
+            draw(fill,'stop',{offset:'0','stop-color':light});
+            draw(fill,'stop',{offset:'1','stop-color':dark});
+        }
+        for (const {method,x,y} of moons) for (const target of method.links) {
+            const q = positions[Number(target.target.slice(1)) - 1];
+            draw(svg,'path',{class:'star-edge','data-method':method.id,d:'M'+x+' '+y+' L'+q.x+' '+q.y});
+        }
+        function star(x,y,kind,hash,label,caption,radius) {
+            const a = draw(svg,'a',{href:'#'+hash,class:'star '+kind,'aria-label':label});
+            draw(a,'title',{},label);
+            const g = draw(a,'g',{transform:'translate('+x+' '+y+')'});
+            draw(g,'circle',{class:'star-hit',r:Math.max(23,radius+6)});
+            draw(g,'circle',{class:'star-halo',r:radius+4});
+            draw(g,'circle',{r:radius,fill:'url(#star-'+kind+')'});
+            if (kind === 'planet') draw(g,'ellipse',{class:'planet-ring',rx:radius+7,ry:radius*.31,transform:'rotate(-24)'});
+            const chars = Array.from(caption);
+            draw(g,'text',{y:radius+17,'text-anchor':'middle'},chars.length>8 ? chars.slice(0,7).join('')+'…' : caption);
+        }
+        questions.forEach((q,i) => star(positions[i].x,positions[i].y,'planet',questionId(i),number(q)+' · '+q.topic,q.number+' · '+q.topic,20));
+        for (const {method,x,y} of moons) star(x,y,'moon','map-'+method.id,method.name,method.name,9);
+        chart.replaceChildren(svg);
+        selectStars(chart,methods.find(m=>'#map-'+m.id===location.hash) || methods[0]);
+    }
+    new ResizeObserver(layout).observe(chart);
+    layout();
+}
+
+export function selectStars(chart, method) {
+    if (!method) return;
+    const targets = new Set(method.links.map(l=>'#'+l.target));
+    for (const edge of chart.querySelectorAll('.star-edge')) edge.classList.toggle('lit',edge.dataset.method===method.id);
+    for (const a of chart.querySelectorAll('.star')) {
+        const href=a.getAttribute('href'), active=href==='#map-'+method.id;
+        a.classList.toggle('lit',active || targets.has(href));
+        if (active) a.setAttribute('aria-current','true'); else a.removeAttribute('aria-current');
+    }
 }
 
 export function typeset(root, katex, plainFractions = false) {
