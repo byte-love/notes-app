@@ -150,18 +150,88 @@
             byId('table-status').textContent = sheet.filterText[filter.checked ? 'on' : 'off'];
         });
     }
+    function enableCorrection(dialog, sheet) {
+        const form = dialog.querySelector('form');
+        const fields = form.querySelector('.question-fields');
+        const status = form.querySelector('[role="alert"]');
+        const save = form.querySelector('button[type="submit"]');
+        const cancel = form.querySelector('[data-cancel]');
+        let index;
+        function openEditor(i) {
+            index = i;
+            status.textContent = '';
+            QuestionFields.render(fields, sheet.questions[i]);
+            dialog.showModal();
+        }
+        root.querySelectorAll('.question').forEach((article, i) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'question-edit';
+            button.textContent = '修改这道题';
+            button.addEventListener('click', () => openEditor(i));
+            article.querySelector('h2').after(button);
+        });
+        cancel.onclick = () => dialog.close();
+        dialog.addEventListener('cancel', event => { if (save.disabled) event.preventDefault(); });
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (save.disabled) return;
+            const original = sheet.questions[index];
+            const edited = QuestionFields.read(fields);
+            status.textContent = QuestionFields.error(edited);
+            if (status.textContent) return;
+            save.disabled = cancel.disabled = true;
+            try {
+                const response = await fetch(dialog.dataset.save + index, {
+                    method:'POST', headers:{'Content-Type':'application/json', 'X-CSRF-TOKEN':document.querySelector('meta[name="_csrf"]').content},
+                    body:JSON.stringify({original, edited})
+                });
+                if (response.status !== 204) {
+                    status.textContent = response.status === 409 ? '这道题已有其他修改，请复制你的修改后刷新页面。' : '保存失败，请检查登录状态后重试。';
+                    return;
+                }
+                history.replaceState(null, '', '#q' + (index + 1));
+                location.reload();
+            } catch {
+                status.textContent = '连接失败，修改仍在这里，可以重试。';
+            } finally {
+                save.disabled = cancel.disabled = false;
+            }
+        });
+    }
+
     async function load() {
-        const sheet = JSON.parse(data.content.textContent);
+        const sample = data.hasAttribute('data-guide') && window.frameElement?.dataset.previewSheet;
+        const sheet = JSON.parse(sample || data.content.textContent);
         data.remove();
         if (sheet.version === 2) {
             const exam = await import(assets.examModule);
-            start(exam.prepare(sheet));
+            const frame = sample && window.frameElement;
+            if (sheet.questions.length === 1 && sheet.layout === 'solved-note') {
+                document.body.classList.add('single-note');
+                const question = sheet.questions[0];
+                const card = makeNode(exam.article(question, 0));
+                card.querySelector('h2').textContent = frame ? frame.dataset.previewTitle : sheet.title;
+                root.replaceChildren(card);
+            } else {
+                start(exam.prepare(sheet));
+            }
+            const dialog = document.getElementById('correct-question');
+            if (dialog) enableCorrection(dialog, sheet);
             const library = document.createElement('script');
-            library.onload = () => exam.typeset(root, window.katex);
+            library.onload = () => exam.typeset(root, window.katex, document.body.classList.contains('single-note'));
             library.src = assets.mathLib;
             document.head.append(library);
         } else {
             start(sheet);
+            const edit = document.getElementById('correct-question')?.dataset.edit;
+            if (edit) {
+                const link = document.createElement('a');
+                link.className = 'source-link';
+                link.href = edit;
+                link.textContent = '编辑笔记原文';
+                sourceLink.before(link);
+            }
         }
     }
     load().catch(openOriginal);

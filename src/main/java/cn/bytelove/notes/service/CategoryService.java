@@ -65,6 +65,26 @@ public class CategoryService {
         return categories.findFirstByOwnerIdAndKindAndBuiltinTrue(ownerId, kind);
     }
 
+    // 每个广场分区在本人空间固定对应一个分类，改名后仍沿用它。
+    public void lockImport(Long owner) {
+        jdbc.queryForObject("select id from app_user where id=? for update", Long.class, owner);
+    }
+
+    public Long importCategory(Long owner, ContentKind kind) {
+        var mapped = jdbc.queryForList("select id from note_category where owner_id=? and plaza_kind=?", Long.class, owner, kind.name());
+        if (!mapped.isEmpty()) return mapped.get(0);
+        var all = of(owner);
+        var available = jdbc.queryForList("select id from note_category where owner_id=? and plaza_kind is null "
+                + "and ((builtin and kind=?) or name=?) order by (builtin and kind=?) desc,sort_order,id limit 1",
+                Long.class, owner, kind.name(), kind.getLabel(), kind.name());
+        Long id = available.isEmpty()
+                ? categories.saveAndFlush(new NoteCategory(owner, freeSlug(owner, kind.name().toLowerCase(Locale.ROOT)),
+                        kind.getLabel(), kind, all.stream().mapToInt(NoteCategory::getSortOrder).max().orElse(-1) + 1, false)).getId()
+                : available.get(0);
+        jdbc.update("update note_category set plaza_kind=? where id=?", kind.name(), id);
+        return id;
+    }
+
     /** 「我的笔记」该往哪走：第一个页签；一个分类都没有时退回老列表页。 */
     public String homePath(Long ownerId) {
         if (ownerId == null) {

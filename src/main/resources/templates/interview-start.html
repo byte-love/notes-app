@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head('面试题示例 · byte-love')}"></head>
+<body class="interview-onboarding">
+<header th:replace="~{fragments/layout :: nav}"></header>
+<main class="interview-shell interview-sample">
+    <a class="back-link" th:href="@{/}">首页</a>
+    <article class="interview-example">
+        <p class="interview-kicker">公开示例 · 网络与 Web</p>
+        <h1 th:text="${sampleTitle}">Session 和 Token 有什么区别？</h1>
+        <div class="markdown" th:utext="${sampleHtml}"></div>
+        <div class="interview-actions">
+            <p class="error" role="alert" th:if="${saveError != null}" th:text="${saveError}"></p>
+            <form sec:authorize="isAuthenticated()" th:action="@{/interview-start/save}" method="post">
+                <button class="interview-primary" type="submit">保存到我的笔记</button>
+            </form>
+            <th:block sec:authorize="!isAuthenticated()">
+                <a th:if="${registerEnabled}" class="interview-primary" th:href="@{/register(interviewStart=true)}">保存到我的笔记</a>
+                <a th:unless="${registerEnabled}" class="interview-primary" th:href="@{/login(interviewStart=true)}">登录后保存</a>
+            </th:block>
+            <p>保存后，可以补充自己的理解，并用这篇笔记做一次自测。</p>
+        </div>
+    </article>
+</main>
+<footer th:replace="~{fragments/layout :: foot}"></footer>
+</body>
+</html>

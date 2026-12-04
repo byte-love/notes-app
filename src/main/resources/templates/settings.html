@@ -61,7 +61,7 @@
             <label class="setting-row">目录序号<input class="setting-switch" type="checkbox" role="switch" data-switch="tree-num" checked></label>
         </section>
 
-        <section class="settings-card settings-floating" id="assistant-settings" aria-labelledby="floating-heading">
+        <section sec:authorize="isAuthenticated()" class="settings-card settings-floating" id="assistant-settings" aria-labelledby="floating-heading">
             <h2 id="floating-heading">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="16" height="13" rx="2"/><path d="M3 8h16"/><rect x="12.5" y="12.5" width="8.5" height="7.5" rx="2" fill="var(--doc-bg)"/></svg>
                 浮动按钮
@@ -77,15 +77,22 @@
                 <legend>助手外观</legend>
                 <a target="_blank" rel="noopener"></a>
             </fieldset>
-            <label class="setting-row">学习计时器<input class="setting-switch" type="checkbox" role="switch" data-switch="float-timer" checked></label>
         </section>
 
-        <section class="settings-card settings-timer" aria-labelledby="timer-heading">
+        <section sec:authorize="isAuthenticated()" class="settings-card settings-timer" aria-labelledby="timer-heading">
             <h2 id="timer-heading">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7.5"/><path d="M12 10v4l2.5 1.5M9.5 3h5M12 3v3M18.5 7.5l1.5-1.5"/></svg>
                 番茄钟
             </h2>
-            <label class="setting-row">计时提醒<input class="setting-switch" type="checkbox" role="switch" data-switch="pomodoro" checked></label>
+            <div class="focus-rhythm"><strong>20 <small>分钟学习</small></strong><span aria-hidden="true">→</span><strong>1 <small>分钟休息</small></strong></div>
+            <label class="setting-row">开启番茄钟<input class="setting-switch" type="checkbox" role="switch" data-switch="pomodoro"></label>
+            <label class="setting-row">学习时显示倒计时<input class="setting-switch" type="checkbox" role="switch" data-switch="float-timer" checked></label>
+        </section>
+        <section sec:authorize="!isAuthenticated()" class="settings-card guest-account-feature">
+            <h2 id="categories-heading">个人设置</h2>
+            <p>登录后可以管理笔记分类、助手外观和学习计时器。</p>
+            <a th:href="@{/login(next=settings)}">登录</a>
+            <a th:if="${registerEnabled}" th:href="@{/register(next=settings)}">注册账号</a>
         </section>
         <section class="settings-card settings-categories" aria-labelledby="categories-heading" th:if="${myCategories != null}">
             <h2 id="categories-heading">

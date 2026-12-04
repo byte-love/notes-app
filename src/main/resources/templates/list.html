@@ -16,23 +16,32 @@
                     <div class="note-matches"></div>
                     <span class="search-status" role="status"></span>
                 </div></div>
-            <a class="desk-create" sec:authorize="isAuthenticated()" th:href="@{/admin/new(kind=${kind.name()})}">＋ 新建笔记</a>
+            <a class="desk-create" th:if="${hasDirectory}" th:href="@{/write(kind=${kind.name()},category=${categorySlug})}">＋ 新建笔记</a>
         </header>
         <div class="page-head">
             <nav th:replace="~{fragments/layout :: mineTabs}"></nav>
-            <span class="count" th:text="${#lists.size(items)} + ' 篇'">0 篇</span>
         </div>
-
-        <p class="mine-empty" th:if="${mineTabsOwned and #lists.isEmpty(mineTabs)}">
-            还没有分类：点上面的 + 新建一个，或者直接让右下角的智能助手帮你建——它没配 API Key 时会告诉你怎么申请。
-        </p>
 
         <section class="read-banner" th:if="${featured != null}">
             <span class="paper-icon" aria-hidden="true">▤</span>
-            <div><small th:text="${featured == lastRead ? '继续阅读' : '开始阅读'}"></small><h2><a th:href="${basePath + '/' + featured.slug}" th:text="${featured.title}"></a></h2><p th:text="${featured.summary}"></p></div>
+            <div><small th:text="${featured == lastRead ? '继续阅读' : '开始阅读'}"></small><h2><a th:href="${basePath + '/' + featured.slug}" th:text="${featured.title}"></a></h2><p th:if="${!#strings.isEmpty(featured.summary) and #strings.trim(featured.summary) != #strings.trim(featured.title)}" th:text="${featured.summary}"></p></div>
             <a class="primary-action" th:href="${basePath + '/' + featured.slug}" th:text="${featured == lastRead ? '继续阅读 ›' : '阅读笔记 ›'}"></a>
         </section>
-        <div class="library-tools"><details><summary>目录</summary>    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(kind.name())},data-category=${categorySlug}"
+        <section th:fragment="emptyShelf" class="empty-shelf" th:unless="${hasDirectory}" aria-labelledby="empty-shelf-title">
+            <h2 id="empty-shelf-title" th:text="${mineTabsOwned and #lists.isEmpty(mineTabs) ? '从第一篇笔记开始' : '这个分类还没有笔记'}">从第一篇笔记开始</h2>
+            <p th:if="${mineTabsOwned and #lists.isEmpty(mineTabs)}">可以直接写，或先用上方的「＋」创建自己的分类。</p>
+            <div class="practice-cards shelf-start">
+                <a class="practice-card practice-ai" th:href="@{/guide/practice/ai}">
+                    <span class="practice-art" aria-hidden="true"><i>x + ½ = ⅚</i><b>x = ⅓</b></span>
+                    <span class="practice-copy"><strong>跟 AI 做一篇笔记</strong><span>体验提问、核对解析和收录。</span></span><span class="practice-arrow" aria-hidden="true">→</span>
+                </a>
+                <a class="practice-card practice-plaza" th:href="@{/write(kind=${kind.name()},category=${categorySlug})}">
+                    <span class="practice-art" aria-hidden="true"><i></i><b>＋</b></span>
+                    <span class="practice-copy"><strong>手动写笔记</strong><span>打开空白页，写下标题和想法。</span></span><span class="practice-arrow" aria-hidden="true">→</span>
+                </a>
+            </div>
+        </section>
+        <div class="library-tools" th:if="${hasDirectory or categorySlug != null}"><details><summary>目录</summary>    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(kind.name())},data-category=${categorySlug}"
            th:if="${hasDirectory or categorySlug != null}">
         <div class="tree-head">
             <span class="tree-head-text">我的目录</span>
@@ -45,8 +54,6 @@
         <p class="tree-hint" th:if="${lockedCount > 0}">
             登录后可查看其余 <span th:text="${lockedCount}">0</span> 篇
         </p>
-
-        <p class="empty" th:if="${!hasDirectory}">暂无内容</p>
 
         <!-- 星级 / 收藏筛选：只换屏幕上的卡片，左边目录照旧整棵；条数为 0 的那档置灰点不动。
              带着标签筛的时候，切星级要保留标签，反过来也一样 -->
@@ -92,7 +99,9 @@
         </th:block>
 
         <!-- 分组外层：收起的分组在这里并排成卡片网格，展开的那组占满整行 -->
-        </details></div>
+        </details>
+            <span class="count" th:text="${#lists.size(items)} + ' 篇'">0 篇</span>
+        </div>
         <div class="group-grid">
             <th:block th:replace="~{fragments/list :: groupSections}"/>
         </div>

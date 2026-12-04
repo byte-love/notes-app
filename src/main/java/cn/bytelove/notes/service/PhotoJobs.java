@@ -9,7 +9,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.Callable;
+
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -18,12 +18,29 @@ import java.util.concurrent.Future;
 /** 图片解析可能超过网站单次请求的时限。任务只供发起者查询，完成结果短暂保留供重连。 */
 @Service
 public class PhotoJobs {
-    private record Job(long owner, long created, Future<Map<String, Object>> result) {}
+    private record Job(long owner, long created, Future<Map<String, Object>> result, Snapshot snapshot) {}
 
     private final Map<String, Job> jobs = new HashMap<>();
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
 
-    public synchronized String start(long owner, Callable<Map<String, Object>> work) {
+    @FunctionalInterface
+    public interface Work {
+        Map<String,Object> run(ChatStream.Progress progress) throws Exception;
+    }
+
+    private static final class Snapshot {
+        private final StringBuilder text = new StringBuilder();
+        private String status = "正在识别图片…";
+        synchronized void update(String type, String value) {
+            if ("delta".equals(type)) text.append(value);
+            else if ("status".equals(type)) status = value;
+        }
+        synchronized Map<String,Object> pending() {
+            return Map.of("pending", true, "partial", text.toString(), "status", status);
+        }
+    }
+
+    public synchronized String start(long owner, Work work) {
         long now = System.currentTimeMillis();
         jobs.values().removeIf(job -> {
             if (now - job.created < Duration.ofMinutes(15).toMillis()) return false;
@@ -35,13 +52,14 @@ public class PhotoJobs {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "还有图片正在解析，请稍后再试");
         }
         String id = UUID.randomUUID().toString();
-        jobs.put(id, new Job(owner, now, workers.submit(work)));
+        var snapshot = new Snapshot();
+        jobs.put(id, new Job(owner, now, workers.submit(() -> work.run(snapshot::update)), snapshot));
         return id;
     }
 
     public synchronized Map<String, Object> poll(long owner, String id) throws Exception {
         Job job = owned(owner, id);
-        if (!job.result.isDone()) return Map.of("pending", true);
+        if (!job.result.isDone()) return job.snapshot.pending();
         try {
             return job.result.get();
         } catch (ExecutionException e) {

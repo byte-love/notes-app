@@ -12,6 +12,7 @@ import cn.bytelove.notes.service.CommentRateLimiter;
 import cn.bytelove.notes.service.CommentService;
 import cn.bytelove.notes.service.ContentStarService;
 import cn.bytelove.notes.service.HighlightService;
+import cn.bytelove.notes.service.InterviewOnboarding;
 import cn.bytelove.notes.service.MarkdownRenderer;
 import cn.bytelove.notes.service.ProjectMetaService;
 import cn.bytelove.notes.service.ReadingPositionService;
@@ -111,7 +112,14 @@ public class PublicController {
     }
 
     @GetMapping("/")
-    public String home(Model model, Authentication auth) {
+    public String home(Model model, Authentication auth,
+                       @RequestParam(name = "role", defaultValue = "") String role) {
+        if (!viewers.current(auth).authenticated()) {
+            if (List.of("student", "developer", "other").contains(role)) {
+                model.addAttribute("welcomeRole", role);
+            }
+            return "interview-welcome";
+        }
         return byKind(ContentKind.NOTE, "闪念", model, auth, null, false, null, null);
     }
 
@@ -233,6 +241,13 @@ public class PublicController {
         Viewer viewer = viewers.current(auth);
         NoteCategory cat = viewer.userId() == null ? null
                 : categories.defaultOf(viewer.userId(), kind).orElse(null);
+        if (kind == ContentKind.NOTE && cat == null && viewer.userId() != null) {
+            var owned = categories.of(viewer.userId());
+            if (owned.isEmpty())
+                return listing(kind, null, true, "我的笔记", model, auth, from, fragment, rate, tag);
+            cat = owned.get(0);
+            return listing(cat.getKind(), cat, false, cat.getName(), model, auth, from, fragment, rate, tag);
+        }
         return listing(kind, cat, false, pageTitle, model, auth, from, fragment, rate, tag);
     }
 
@@ -468,6 +483,7 @@ public class PublicController {
                         .thenComparing(ContentCard::getId));
             }
             model.addAttribute("projectNotes", filtered(projectNotes, viewer, new LinkedHashSet<>()));
+            model.addAttribute("canEditProject", viewer.isSelf(item));
             model.addAttribute("html", markdown.toHtml(markdown.dropTitleEcho(item.getBody(), item.getTitle())));
             model.addAttribute("starred", viewer.userId() != null && stars.isStarred(viewer.userId(), item.getId()));
             return "project";
@@ -507,6 +523,7 @@ public class PublicController {
         model.addAttribute("starred", viewer.userId() != null && stars.isStarred(viewer.userId(), item.getId()));
         // 只有自己的内容能标星级：星级是内容上的字段，不是「谁标的」，改别人的条目等于改别人的东西
         model.addAttribute("canRate", owner);
+        model.addAttribute("interviewStarter", owner && InterviewOnboarding.isStarterNote(item));
         // 编辑页「返回」要回到这一页；这里给的是不带 contextPath 的路径（redirect: 和 @{} 各管各的）
         model.addAttribute("editBack", base + "/" + item.getSlug());
 
@@ -1032,7 +1049,9 @@ public class PublicController {
     }
 
     private String directory(Model model, List<ContentCard> cards, Set<Long> locked, Long active, Viewer viewer) {
-        model.addAttribute("nodes", visibleTree(cards, locked, active));
+        // 访客阅读公开文章时，目录属于作者；不能从访客的空书架懒加载。
+        model.addAttribute("nodes", active != null && viewer.userId() == null
+                ? tree.build(cards, locked) : visibleTree(cards, locked, active));
         model.addAttribute("activeId", active);
         model.addAttribute("starIds", stars.starredIds(viewer.userId()));
         model.addAttribute("bookmarkIds", bookmarks.ids(viewer.userId()));
@@ -1135,22 +1154,14 @@ public class PublicController {
         return result;
     }
 
-    /**
-     * 列表页的内容池：登录后是自己的空间，游客看的是推荐栏里公开的那部分。
-     * 两者都只查卡片（不含正文）：一次要算整棵目录和全部卡片，正文在这个页面用不上。
-     */
+    /** 我的笔记只列当前用户的条目，包括分页、搜索和目录。 */
     private List<ContentCard> poolForListing(ContentKind kind, NoteCategory category, boolean uncategorized,
                                              Viewer viewer) {
-        if (viewer.userId() != null) {
-            if (uncategorized) {
-                return items.findCardsByOwnerUncategorized(viewer.userId());
-            }
-            if (category != null) {
-                return items.findCardsByOwnerAndCategory(viewer.userId(), category.getId());
-            }
-            return items.findCardsByOwnerAndKind(viewer.userId(), kind);
-        }
-        return items.findRecommendedCards(kind);
+        Long ownerId = viewer.userId();
+        if (ownerId == null) return List.of();
+        if (uncategorized) return items.findCardsByOwnerUncategorized(ownerId);
+        if (category != null) return items.findCardsByOwnerAndCategory(ownerId, category.getId());
+        return items.findCardsByOwnerAndKind(ownerId, kind);
     }
 
     /** 能看的留下，只能看标题的收进 lockedIds。 */

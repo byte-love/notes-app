@@ -8,58 +8,60 @@
 <style>
 .guide-wrap {
     display: grid;
-    grid-template-columns: 190px minmax(0, 760px);
-    gap: 2.5rem;
+    grid-template-columns: minmax(195px, 230px) minmax(0, 760px);
+    gap: clamp(1.3rem, 3vw, 2.5rem);
     max-width: 1040px;
     margin: 0 auto;
     padding: 2rem 1.5rem 3.6rem;
     align-items: start;
 }
 
-/* 左边这棵树：分组 + 条目，点一下跳到对应的那一段 */
 .guide-nav {
     position: sticky;
     top: 72px;
-    max-height: calc(100vh - 96px);
-    overflow-y: auto;
-    font-size: 0.88rem;
+    max-height: calc(100dvh - 88px);
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--doc-bg);
+    font-size: .87rem;
+    scrollbar-width: thin;
 }
-
-.guide-nav-cat {
-    margin: 1.1rem 0 0.25rem;
-    color: var(--fg-3);
-    font-size: 0.78rem;
-    letter-spacing: 0.04em;
+.guide-nav summary {
+    display: flex; align-items: center; justify-content: space-between;
+    list-style: none; cursor: pointer; padding: .8rem 1rem;
+    font-size: .95rem; font-weight: 700; color: var(--fg);
+    background: linear-gradient(100deg, var(--accent-soft), var(--doc-bg));
 }
-
-.guide-nav-cat:first-child {
-    margin-top: 0;
+.guide-nav summary::-webkit-details-marker {display: none;}
+.guide-nav summary::after {
+    content: ""; width: .45rem; height: .45rem;
+    border: solid var(--fg-2); border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
 }
-
-.guide-nav ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+.guide-nav details[open] summary::after {transform: rotate(225deg);}
+.guide-groups {padding: 0 .85rem .4rem;}
+.guide-group {padding: .68rem 0 .55rem;}
+.guide-group + .guide-group {border-top: 1px solid var(--line);}
+.guide-nav-cat {margin: 0 0 .28rem; display: flex; align-items: center; gap: .55rem; color: var(--fg); font-size: .92rem;}
+.guide-nav-cat span {
+    display: inline-grid; place-items: center; width: 1.55rem; height: 1.55rem;
+    border-radius: 7px; color: #3159b8; background: #e9eeff;
 }
-
-.guide-nav a {
-    display: block;
-    margin-left: -8px;
-    padding: 3px 8px;
-    border-radius: 6px;
-    color: var(--fg-2);
-    line-height: 1.6;
-}
-
-.guide-nav a:hover {
-    color: var(--fg);
-    background: var(--bg-2);
-    text-decoration: none;
-}
-
-.guide-nav a.on {
-    color: var(--accent);
-    background: var(--accent-soft);
+.guide-group:nth-child(2) .guide-nav-cat span {color: #246755; background: #dff2e9;}
+.guide-group:nth-child(3) .guide-nav-cat span {color: #905721; background: #faf0d9;}
+.guide-group:nth-child(4) .guide-nav-cat span {color: #76469a; background: #f2e8fa;}
+.guide-group:nth-child(5) .guide-nav-cat span {color: #26647d; background: #dff1f7;}
+.guide-nav-cat svg {width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round;}
+.guide-nav ul {margin: 0 0 0 .76rem; padding: 0 0 0 .65rem; list-style: none; border-left: 1px solid var(--line);}
+.guide-nav a {display: block; padding: .3rem .55rem; border-radius: 6px; line-height: 1.45; color: var(--fg-2);}
+.guide-nav a:hover {color: var(--fg); background: var(--bg-2); text-decoration: none;}
+.guide-nav a.on {color: var(--accent); background: var(--accent-soft); font-weight: 650; box-shadow: inset 3px 0 var(--accent);}
+.guide-nav :is(a,summary):focus-visible {outline: 2px solid var(--accent); outline-offset: -2px;}
+@media (max-width: 820px) {
+    .guide-groups {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 .8rem;}
+    .guide-group:nth-child(2) {border-top: 0;}
+    .guide-nav a {padding-top: .55rem; padding-bottom: .55rem;}
 }
 
 .guide h1 {
@@ -134,143 +136,163 @@
 </style>
 
 <div class="guide-wrap">
-    <aside class="guide-nav">
-        <p class="guide-nav-cat">上手</p>
-        <ul>
-            <li><a href="#mine">认识四个分区</a></li>
+    <nav class="guide-nav" aria-label="指南目录">
+        <details open>
+            <summary>指南目录</summary>
+            <div class="guide-groups">
+            <div class="guide-group">
+                <h2 class="guide-nav-cat"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 6c-3-2-6-2.5-10-1.5v14c4-1 7-.5 10 1.5 3-2 6-2.5 10-1.5v-14C18 3.5 15 4 12 6z M12 6v14"/></svg></span>上手</h2>
+                <ul>
+                <li><a href="#practice-guides">跟着网站练一次</a></li>
+            <li><a href="#mine">整理我的笔记</a></li>
         </ul>
-
-        <p class="guide-nav-cat">写内容</p>
-        <ul>
+            </div>
+            <div class="guide-group">
+                <h2 class="guide-nav-cat"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z M14 3v6h6 M8 13h8 M8 17h5"/></svg></span>写内容</h2>
+                <ul>
             <li><a href="#edit">新建与编辑</a></li>
             <li><a href="#visibility">可见性怎么选</a></li>
         </ul>
-
-        <p class="guide-nav-cat">复习</p>
-        <ul>
-            <li><a href="#rate">星级与标签</a></li>
+            </div>
+            <div class="guide-group">
+                <h2 class="guide-nav-cat"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 10a8.5 8.5 0 1 1 .5 6 M3.5 5.5V10H8 M12 7.5V12l3.5 2"/></svg></span>复习</h2>
+                <ul>
+            <li><a href="#quest">知识考核</a></li>
+                <li><a href="#rate">星级与标签</a></li>
             <li><a href="#comment">评论与注释</a></li>
         </ul>
-
-        <p class="guide-nav-cat">分享</p>
-        <ul>
+            </div>
+            <div class="guide-group">
+                <h2 class="guide-nav-cat"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5"/></svg></span>分享</h2>
+                <ul>
             <li><a href="#square">技术广场</a></li>
             <li><a href="#share">把内容发给朋友</a></li>
         </ul>
-
-        <p class="guide-nav-cat">进阶</p>
-        <ul>
+            </div>
+            <div class="guide-group">
+                <h2 class="guide-nav-cat"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m13.5 2-9 12H11l-.5 8 9-13H13z"/></svg></span>进阶</h2>
+                <ul>
             <li><a href="#ai">用 AI 存笔记</a></li>
         </ul>
-    </aside>
+            </div>
+            </div>
+        </details>
+    </nav>
 
     <main class="guide">
         <h1>用户指南</h1>
-
-        <section id="mine">
-            <h2>认识四个分区</h2>
-            <p>站里的内容分四类，在「我的笔记」里用顶上那排切换：</p>
-            <ul>
-                <li><strong>闪念</strong>：随手记的想法、学习记录、踩坑总结</li>
-                <li><strong>项目</strong>：自己做过的东西</li>
-                <li><strong>八股</strong>：面试题和答案，按技术分类归档</li>
-                <li><strong>算法</strong>：题解和思路</li>
-            </ul>
-            <p>左边那棵树是目录，点分组标题就能收起或展开。</p>
-            <figure>
-                <img th:src="@{/img/guide/guide-mine.webp(v=3)}" alt="我的笔记：四个分区和筛选行" loading="lazy">
-            </figure>
+        <section id="practice-guides">
+            <h2>跟着网站练一次</h2>
+            <p>任选一个案例。亮起的地方可以操作，随时可以退出。练习使用示例数据。</p>
+            <div class="practice-cards">
+                <a class="practice-card practice-ai" th:href="@{/guide/practice/ai}">
+                    <span class="practice-art" aria-hidden="true"><i>x + ½ = ⅚</i><b>x = ⅓</b></span>
+                    <span class="practice-copy"><strong>AI 对话与收录</strong><span>解一道方程，再把解析收进笔记。</span></span>
+                    <span class="practice-arrow" aria-hidden="true"></span>
+                </a>
+                <a class="practice-card practice-plaza" th:href="@{/guide/practice/plaza}">
+                    <span class="practice-art" aria-hidden="true"><i></i><b>+</b></span>
+                    <span class="practice-copy"><strong>技术广场</strong><span>找到一篇公开笔记，加入自己的空间。</span></span>
+                    <span class="practice-arrow" aria-hidden="true"></span>
+                </a>
+                <a class="practice-card practice-quiz" th:href="@{/guide/practice/quiz}">
+                    <span class="practice-art" aria-hidden="true"><i></i><b>✓</b></span>
+                    <span class="practice-copy"><strong>知识考核</strong><span>从章节选题，填空并核对答案。</span></span>
+                    <span class="practice-arrow" aria-hidden="true"></span>
+                </a>
+            </div>
         </section>
 
-        <section id="edit">
+        <section id="mine" class="guide-topic">
+            <h2>整理我的笔记</h2>
+            <p>新注册的账号从空书架开始。分类由你决定，可以先写一篇，再慢慢整理。</p>
+            <dl>
+                <div><dt>创建分类</dt><dd>在「我的笔记」页签旁点「＋」，输入自己的分类名，例如「数学错题」或「读书摘记」。</dd></div>
+                <div><dt>调整分类</dt><dd>打开「设置 → 笔记分类」改名或调整顺序。删除分类后，原有笔记会移到「未分类」。</dd></div>
+            </dl>
+            <div class="guide-links"><a th:href="@{/notes}">打开我的笔记</a><a th:href="@{/settings#categories-heading}">管理分类</a></div>
+        </section>
+
+        <section id="edit" class="guide-topic">
             <h2>新建与编辑</h2>
-            <ul>
-                <li>新建：左边目录顶上那个「+」加到最外层，某一行末尾的「+」加到那一项下面——填个名字回车就好，不用填别的</li>
-                <li>改正文：不用点任何按钮，直接点到正文里就能打字，停一下就自动保存（回车另起一段，Shift+回车是换行）</li>
-                <li>标题、可见性、上级目录这些在左树那一行的「⋯」里点「编辑」</li>
-                <li>某一行的「⋯」里还有：重命名、复制链接、删除（连它下面的条目一起进回收站，30 天内能恢复）</li>
-                <li>「当目录用」：编辑页里勾上就只做分类，列表里不占卡片，可以在它下面继续新建</li>
-                <li>「插入笔记卡片」：正文页右上角那个按钮，写一段挂到这篇末尾，读的时候点开就是单独一篇</li>
-                <li>「补充笔记」在编辑页下面直接写一段（或者把 AI 整理好的贴进来），保存后正文末尾会生成一张卡片，点开就是这一篇</li>
-            </ul>
-            <figure>
-                <img th:src="@{/img/guide/guide-editor.webp(v=1)}" alt="编辑页：左边写 Markdown，右边实时预览" loading="lazy">
-            </figure>
+            <p>记下自己的想法，可以手写，也可以让助手先起草。</p>
+            <dl>
+                <div><dt>手动写笔记</dt><dd>从空书架点「手动写笔记」，写下标题和正文。访客也可以先写草稿，登录或注册后保存。</dd></div>
+                <div><dt>编辑已有笔记</dt><dd>打开自己的笔记即可修改正文。需要调整标题、可见性或上级目录时，在「管理」的对应条目点「编辑」。</dd></div>
+            </dl>
+            <div class="guide-links"><a th:href="@{/write}">手动写笔记</a></div>
         </section>
 
-        <section id="visibility">
+        <section id="visibility" class="guide-topic">
             <h2>可见性怎么选</h2>
-            <p>每条内容都要挑一个可见性：</p>
-            <ul>
-                <li><strong>公开</strong>：谁都能看，也会出现在技术广场</li>
-                <li><strong>会员可见</strong>：没登录只能看到标题，登录后才读得到正文</li>
-                <li><strong>私密</strong>：只有你自己能看</li>
-            </ul>
-            <p>想让朋友看某一篇又不想公开，就选「会员可见」，把链接发给他——他登录之后能读全文。</p>
+            <p>编辑自己的内容时，按读者选择可见性。</p>
+            <dl>
+                <div><dt>仅自己</dt><dd>适合私人草稿、错题记录和个人复盘。</dd></div>
+                <div><dt>登录用户可见</dt><dd>分享给有账号的读者。访客需要先登录才能阅读受限正文。</dd></div>
+                <div><dt>任何用户可见</dt><dd>适合希望访客也能阅读的内容。技术广场集中展示已公开推荐的笔记。</dd></div>
+            </dl>
         </section>
 
-        <section id="rate">
+        <section id="quest" class="guide-topic">
+            <h2>知识考核</h2>
+            <p>想先知道怎么练？访客可以用示例题完整体验一次。</p>
+            <dl>
+                <div><dt>用自己的笔记出题</dt><dd>选一篇手写、AI 收录或从广场加入的笔记，点「开始复习」。阅读和完形保留原文与选项，做完可以核对答案，或请 AI 分析某道题。</dd></div>
+                <div><dt>体验示例</dt><dd>进入「知识考核」，打开示例关卡。先读原文，开始自测，再填关键词、提交并核对答案。</dd></div>
+                <div><dt>记录进度</dt><dd>章节练习会记录通过情况、经验和连续学习天数。</dd></div>
+            </dl>
+            <div class="guide-links"><a th:href="@{/quest}">打开知识考核</a></div>
+        </section>
+
+        <section id="rate" class="guide-topic">
             <h2>星级与标签</h2>
-            <p>八股题后面有星级（1 到 3 星），拿来记这题的重要程度。</p>
-            <ul>
-                <li>点星星改星级，再点同一颗清回 0 星</li>
-                <li>顶上「★★★」「★★以上」「未评」按档筛，带「以上」的是这一档及以上</li>
-                <li>「收藏」是另一套：正文页标题下点「☆ 收藏」就进了收藏夹</li>
-                <li>卡片下面的标签是读题时自动打的，顶上那排点一下就按它筛，还能和星级叠着用</li>
-            </ul>
-            <figure>
-                <img th:src="@{/img/guide/guide-rate.webp(v=3)}" alt="星级、收藏、标签三排筛选项" loading="lazy">
-            </figure>
+            <p>复习时，用星级和标签缩小需要重读的范围。</p>
+            <dl>
+                <div><dt>标记重点</dt><dd>在支持评分的题目上点星标，给需要再看的内容分级。收藏和评分分别记录。</dd></div>
+                <div><dt>查找内容</dt><dd>在笔记列表的筛选中选择星级或标签，也可以用本分类搜索找到某一篇。</dd></div>
+            </dl>
         </section>
 
-        <section id="comment">
+        <section id="comment" class="guide-topic">
             <h2>评论与注释</h2>
-            <p>选中正文里的一段文字，会浮出工具条：</p>
-            <ul>
-                <li><strong>评论</strong>：写进右栏，对这一段有疑问、有一点小见解就写这儿</li>
-                <li><strong>注释</strong>：长解释、贴代码都写这里，正文里留一条短虚下划线，点开看</li>
-                <li><strong>高亮</strong>：挑个颜色给这段铺底纹。别人在线看这一篇时看不到你标的高亮，但把这一篇复制到自己空间时会跟着一起带过去</li>
-            </ul>
-            <p>标题下面的「加书签」能标记这一块，下次从书签点一下就能回到这里。</p>
-            <figure>
-                <img th:src="@{/img/guide/guide-detail.webp(v=3)}" alt="阅读页：左目录、中间正文、右栏评论" loading="lazy">
-            </figure>
+            <p>登录后，选中正文中的一段文字，打开选区工具。</p>
+            <dl>
+                <div><dt>评论</dt><dd>围绕选中的段落写下问题或想法。</dd></div>
+                <div><dt>注释与高亮</dt><dd>用注释补充解释或代码；只想记住一句话时，可以用高亮标出。</dd></div>
+                <div><dt>书签</dt><dd>给小节加书签，之后可以回到具体的阅读位置。</dd></div>
+            </dl>
         </section>
 
-        <section id="square">
+        <section id="square" class="guide-topic">
             <h2>技术广场</h2>
-            <p>广场上摆的都是公开内容，按分类排：八股的各分类、算法、项目。点分类能看条目清单。</p>
-            <p>登录后点「加入我的空间」，会把这一组连星级、标签、高亮一起复制一份到自己名下，之后随你改，原版更新不影响副本。</p>
-            <figure>
-                <img th:src="@{/img/guide/guide-explore.webp(v=3)}" alt="技术广场：按分类摆的公开内容" loading="lazy">
-            </figure>
+            <p>先看看笔记里写了什么，再决定哪些值得收到自己的空间。</p>
+            <dl>
+                <div><dt>浏览分组</dt><dd>选择「八股」「算法」等类型，点分组标题进入。可读笔记会显示正文片段，点标题可以读全文。</dd></div>
+                <div><dt>按需加入</dt><dd>登录后点一篇旁边的「加入」，也可以在分组顶部点「全部加入」。副本自动归入广场对应的分类，例如「八股」。你可以修改内容，也可以在设置里给分类改名。</dd></div>
+            </dl>
+            <div class="guide-links"><a th:href="@{/explore}">逛技术广场</a></div>
         </section>
 
-        <section id="share">
+        <section id="share" class="guide-topic">
             <h2>把内容发给朋友</h2>
-            <p>
-                没放进广场的内容，把链接直接发给朋友：公开和会员可见的链接，对方打开就能看
-                （会员可见的要先登录）。私密的只有你自己能看，链接发出去别人也打不开。
-            </p>
+            <p>发送前，先确认笔记的可见性和读者身份。</p>
+            <dl>
+                <div><dt>复制链接</dt><dd>打开笔记并复制页面地址。发给访客时，先检查内容是否允许未登录阅读。</dd></div>
+                <div><dt>私密内容</dt><dd>仅自己的笔记不适合直接分享。需要分享时，在编辑页调整可见性，再检查对方能否打开。</dd></div>
+            </dl>
         </section>
 
-        <section id="ai">
+        <section id="ai" class="guide-topic">
             <h2>用 AI 存笔记</h2>
-            <ol>
-                <li>登录后点右上角头像进「我的」</li>
-                <li>「AI 接入」里点「生成 Token」</li>
-                <li>点「复制给 AI」，把这一整段粘给 Claude Code / Cursor / Claude Desktop，它按里面的步骤配好</li>
-                <li>之后直接跟它说「帮我整理一下刚才的讨论，生成一篇笔记存到我账号里」</li>
-            </ol>
-            <p>
-                目录也能让它建：说「给我开一个 Python 的分类，顺手把这几篇放进去」就行，
-                新建分类和建笔记都是同一套动作。
-            </p>
-            <p>存之前它会先查重，再问你这篇给谁看。Token 只显示一次，丢了点「重新生成」。</p>
-            <figure>
-                <img th:src="@{/img/guide/guide-ai.webp(v=4)}" alt="我的页面里的 AI 接入" loading="lazy">
-            </figure>
+            <p>站内助手可以解题、看试卷，也可以把对话整理成一篇笔记。</p>
+            <dl>
+                <div><dt>打开助手</dt><dd>点助手头像，第一次可以给它起名。登录后按提示连接自己的 DeepSeek API Key。</dd></div>
+                <div><dt>先核对，再写入</dt><dd>发文字或附上图片。收到解析草稿后，可以点「修改解析」纠正文字或符号，确认后再点「写入」。保存后仍能编辑自己的笔记。</dd></div>
+                <div><dt>外部工具接入</dt><dd>使用支持接入的外部 AI 工具时，可在账号页的「AI 接入」生成 Token。它与站内助手使用的 API Key 分别设置。</dd></div>
+            </dl>
+            <div class="guide-links"><a th:href="@{/guide/practice/ai}">跟着练一次</a></div>
         </section>
+
     </main>
 </div>
 
@@ -281,17 +303,44 @@
         const byId = new Map(links.map((a) => [a.getAttribute('href').slice(1), a]));
         const targets = [...byId.keys()].map((id) => document.getElementById(id)).filter(Boolean);
         if (!targets.length) return;
-        const mark = (id) => {
-            links.forEach((a) => a.classList.remove('on'));
-            const a = byId.get(id);
-            if (a) a.classList.add('on');
-        };
-        mark(targets[0].id);
-        const io = new IntersectionObserver((entries) => {
-            const hit = entries.filter((e) => e.isIntersecting).pop();
-            if (hit) mark(hit.target.id);
-        }, { rootMargin: '-72px 0px -65% 0px' });
-        targets.forEach((t) => io.observe(t));
+        const menu = document.querySelector('.guide-nav details');
+        const compact = matchMedia('(max-width: 820px)');
+        function mark(id) {
+            for (const [key, link] of byId) {
+                link.classList.toggle('on', key === id);
+                if (key === id) link.setAttribute('aria-current', 'location');
+                else link.removeAttribute('aria-current');
+            }
+        }
+        for (const link of links) link.addEventListener('click', () => {
+            mark(link.hash.slice(1));
+            if (compact.matches) menu.open = false;
+        });
+        let scheduled = false;
+        function update() {
+            scheduled = false;
+            let active = targets[0];
+            for (const section of targets) {
+                if (section.getBoundingClientRect().top > 100) break;
+                active = section;
+            }
+            if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) active = targets[targets.length - 1];
+            mark(active.id);
+        }
+        function schedule() {
+            if (scheduled) return;
+            scheduled = true;
+            requestAnimationFrame(update);
+        }
+        update();
+        document.addEventListener('scroll', schedule, {capture:true, passive:true});
+        window.addEventListener('hashchange', () => {
+            if (byId.has(location.hash.slice(1))) mark(location.hash.slice(1));
+            schedule();
+        });
+        new ResizeObserver(schedule).observe(document.querySelector('.guide'));
+        window.addEventListener('resize', schedule);
+        window.addEventListener('load', schedule);
     })();
 </script>
 

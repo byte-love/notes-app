@@ -134,6 +134,7 @@
     };
 
     const attach = (el, id, onOpen, addSettings) => {
+        const dragOnly = !onOpen;
         if (isHidden(id)) el.hidden = true;
         restorePos(el, id);
         window.addEventListener('resize', () => {
@@ -169,7 +170,7 @@
         };
         el.addEventListener('contextmenu', e => {
             e.preventDefault();
-            if (drag?.moved) return;
+            if (dragOnly || drag?.moved) return;
             if (drag?.touch || e.pointerType === 'touch') held();
             else if (addSettings) showActions();
             else setHidden(id, true);
@@ -183,7 +184,8 @@
         }
 
         el.addEventListener('pointerdown', (e) => {
-            if (e.button !== 0) return;
+            if (e.button !== 0 || !e.isPrimary) return;
+            suppress = false;
             longFired = false;
             const r = el.getBoundingClientRect();
             const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
@@ -191,7 +193,7 @@
             try {
                 el.setPointerCapture(e.pointerId);
             } catch (err) {}
-            if (touch) press = setTimeout(held, 600);
+            if (touch && !dragOnly) press = setTimeout(held, 600);
         });
 
         el.addEventListener('pointermove', (e) => {
@@ -240,7 +242,7 @@
                 e.stopImmediatePropagation();
                 return;
             }
-            if (addSettings || !coarse || read(tipKey(id))) return;
+            if (dragOnly || addSettings || !coarse || read(tipKey(id))) return;
             e.preventDefault();
             e.stopImmediatePropagation();
             showActions();

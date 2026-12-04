@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{fragments/layout :: head(${editing} ? '编辑 · byte-love' : '新建 · byte-love')}"></head>
-<body>
+<body class="manage-body">
 <header th:replace="~{fragments/layout :: nav}"></header>
 
-<main class="wrap">
+<main class="wrap management manage-editor">
     <!-- 从正文页点「编辑」进来时，返回就回那篇文章；从后台列表进来就回列表 -->
     <a th:if="${backUrl != null}" th:href="${backUrl}" class="back-link">返回</a>
     <a th:unless="${backUrl != null}" th:href="@{/admin}" class="back-link">返回</a>
@@ -16,6 +16,8 @@
 
         <input type="hidden" name="back" th:if="${back != null}" th:value="${back}">
 
+        <section class="manage-section">
+            <h2>基本信息</h2>
         <div class="field">
             <div class="field-label">
                 <span>类型</span>
@@ -73,6 +75,10 @@
             <input type="text" th:field="*{summary}">
         </div>
 
+        </section>
+
+        <section class="manage-section">
+            <h2>发布设置</h2>
         <div class="field">
             <div class="field-label">
                 <span>可见性</span>
@@ -138,6 +144,10 @@
             <span class="error" th:if="${#fields.hasErrors('projectDoc')}" th:errors="*{projectDoc}"></span>
         </div>
 
+        </section>
+
+        <section class="manage-section">
+            <h2>编辑正文</h2>
         <div class="field">
             <div class="field-label">
                 <span>正文</span>
@@ -175,6 +185,8 @@
             <input type="text" th:field="*{supplementTitle}" placeholder="标题，留空取正文第一行">
             <textarea th:field="*{supplementBody}" rows="12" spellcheck="false"></textarea>
         </div>
+
+        </section>
 
         <div class="form-actions">
             <button type="submit" class="btn-primary">保存</button>

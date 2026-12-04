@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** 同一份识别结果同时生成可编辑正文和阅读稿，题号作为原卷文字保留。 */
-public record ExamPhoto(int version, String title, List<Question> questions) {
+public record ExamPhoto(int version, String title, List<Question> questions, String layout) {
     public record Question(String number, String topic, String stem, List<String> steps,
                            String answer, List<String> concepts, String review) {}
 
@@ -43,7 +43,8 @@ public record ExamPhoto(int version, String title, List<Question> questions) {
             questions.add(new Question(text(row, "number", 40, false), text(row, "topic", 160, false),
                     text(row, "stem", 16000, false), steps, answer, concepts, review));
         }
-        return new ExamPhoto(2, text(result, "title", 200, false), List.copyOf(questions));
+        return new ExamPhoto(2, text(result, "title", 200, false), List.copyOf(questions),
+                questions.size() == 1 && "solved-note".equals(result.path("layout").asText()) ? "solved-note" : null);
     }
 
     private static String text(JsonNode row, String key, int limit, boolean allowBlank) {

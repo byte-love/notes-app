@@ -4,8 +4,10 @@ import cn.bytelove.notes.config.AppProperties;
 import cn.bytelove.notes.domain.AppUser;
 import cn.bytelove.notes.domain.Role;
 import cn.bytelove.notes.repo.AppUserRepository;
+import cn.bytelove.notes.service.InterviewOnboarding;
 import cn.bytelove.notes.service.RegisterRateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -33,24 +35,35 @@ public class AuthController {
     private final AppUserRepository users;
     private final PasswordEncoder encoder;
     private final RegisterRateLimiter limiter;
+    private final InterviewOnboarding onboarding;
 
     public AuthController(AppProperties props, AppUserRepository users, PasswordEncoder encoder,
-                          RegisterRateLimiter limiter) {
+                          RegisterRateLimiter limiter, InterviewOnboarding onboarding) {
         this.props = props;
         this.users = users;
         this.encoder = encoder;
         this.limiter = limiter;
+        this.onboarding = onboarding;
+    }
+
+    @org.springframework.web.bind.annotation.ModelAttribute("nextModule")
+    public String nextModule(@RequestParam(name = "next", required = false) String next) {
+        return "quest".equals(next) || "settings".equals(next) ? next : null;
     }
 
     @GetMapping("/login")
-    public String login(@RequestParam(required = false) String error, Model model) {
+    public String login(@RequestParam(required = false) String error,
+                        @RequestParam(defaultValue = "false") boolean interviewStart, Model model) {
         model.addAttribute("error", error != null);
+        model.addAttribute("interviewStart", interviewStart);
         return "login";
     }
 
     @GetMapping("/register")
-    public String registerForm() {
+    public String registerForm(@RequestParam(defaultValue = "false") boolean interviewStart, Model model) {
         requireEnabled();
+        model.addAttribute("interviewStart", interviewStart);
+        model.addAttribute("sampleTitle", InterviewOnboarding.TITLE);
         return "register";
     }
 
@@ -58,9 +71,12 @@ public class AuthController {
     public String register(@RequestParam String username,
                            @RequestParam String password,
                            @RequestParam String confirm,
+                           @RequestParam(defaultValue = "false") boolean interviewStart,
                            HttpServletRequest request,
                            Model model) {
         requireEnabled();
+        model.addAttribute("interviewStart", interviewStart);
+        model.addAttribute("sampleTitle", InterviewOnboarding.TITLE);
 
         String name = username == null ? "" : username.trim();
         if (!USERNAME.matcher(name).matches()) {
@@ -79,7 +95,26 @@ public class AuthController {
             return fail(model, "注册太频繁，请稍后再试", name);
         }
 
-        users.save(new AppUser(name, encoder.encode(password), name, Role.USER));
+        AppUser user = new AppUser(name, encoder.encode(password), name, Role.USER);
+        String destination = "true".equals(request.getParameter("writeNote")) ? "/write?resume=true" : "/notes";
+        String next = request.getParameter("next");
+        if ("quest".equals(next) || "settings".equals(next)) destination = "/" + next;
+        if ("true".equals(request.getParameter("assistant"))) destination = "/notes?assistant=open";
+        try {
+            if (interviewStart) {
+                destination = "/bagu/" + onboarding.registerAndSave(user);
+            } else {
+                users.save(user);
+            }
+        } catch (DataAccessException ex) {
+            if (users.existsByUsername(name)) {
+                return fail(model, "用户名已被占用", name);
+            }
+            if (interviewStart) {
+                return fail(model, "暂时无法保存这篇笔记，请重试。", name);
+            }
+            throw ex;
+        }
 
         // 注册完直接登录，省掉一次多余的登录动作
         var token = UsernamePasswordAuthenticationToken.authenticated(
@@ -87,10 +122,12 @@ public class AuthController {
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(token);
         SecurityContextHolder.setContext(context);
-        request.getSession(true).setAttribute(
+        request.getSession(true);
+        request.changeSessionId();
+        request.getSession().setAttribute(
                 HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
 
-        return "redirect:/notes";
+        return "redirect:" + destination;
     }
 
     private String fail(Model model, String message, String username) {

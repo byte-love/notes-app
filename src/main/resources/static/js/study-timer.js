@@ -38,9 +38,9 @@
 
     const pomodoroOn = () => {
         try {
-            return localStorage.getItem(PREF_KEY) !== 'off';
+            return localStorage.getItem(PREF_KEY) === 'on';
         } catch (e) {
-            return true;
+            return false;
         }
     };
 
@@ -149,10 +149,10 @@
             <h2 id="pomo-title">看了 20 分钟，歇一下</h2>
             <p>看看窗外，让眼睛放松 1 分钟。</p>
             <div class="pomo-actions">
-                <button type="button" class="btn-quiet" data-act="break">知道了</button>
+                <button type="button" class="btn-quiet" data-act="break">休息 1 分钟</button>
                 <button type="button" class="btn-quiet" data-act="snooze">再看 10 分钟</button>
             </div>
-            <p class="pomo-hint">可以在设置里关掉番茄钟</p>
+
         </div>`;
     document.body.appendChild(mask);
 
@@ -175,17 +175,15 @@
     const fab = document.createElement('button');
     fab.type = 'button';
     fab.className = 'study-fab';
-    fab.setAttribute('aria-label', '学习计时');
+    fab.setAttribute('aria-label', '番茄钟，查看今日学习');
+    fab.setAttribute('aria-expanded', 'false');
     fab.innerHTML = `
         <svg viewBox="0 0 64 64" class="study-clock" aria-hidden="true">
-            <path d="M14 15a9 9 0 0 1 9-7" class="clock-bell"></path>
-            <path d="M50 15a9 9 0 0 0-9-7" class="clock-bell"></path>
-            <path d="M24 55 21 60" class="clock-bell"></path>
-            <path d="M40 55 43 60" class="clock-bell"></path>
+            <path class="clock-hand" d="M32 20v14l8 5"></path>
             <circle cx="32" cy="34" r="24" class="ring-bg" transform="rotate(-90 32 34)"></circle>
             <circle cx="32" cy="34" r="24" class="ring-fg" transform="rotate(-90 32 34)"></circle>
         </svg>
-        <span class="study-time">20:00</span>`;
+        <span class="focus-caption">专注剩余</span><strong class="study-time">20:00</strong>`;
     document.body.appendChild(fab);
 
     const panel = document.createElement('div');
@@ -220,13 +218,19 @@
 
     const togglePanel = () => {
         panel.hidden = !panel.hidden;
-        if (!panel.hidden) loadToday();
+        fab.setAttribute('aria-expanded', String(!panel.hidden));
+        if (!panel.hidden) {
+            const rect = fab.getBoundingClientRect();
+            panel.style.left = Math.max(8, Math.min(innerWidth - panel.offsetWidth - 8, rect.right - panel.offsetWidth)) + 'px';
+            panel.style.top = (rect.top > panel.offsetHeight + 12 ? rect.top - panel.offsetHeight - 8 : rect.bottom + 8) + 'px';
+            loadToday();
+        }
     };
 
     if (window.Float) {
         window.Float.attach(fab, 'timer', togglePanel);
         document.addEventListener('float-change', (e) => {
-            if (e.detail.id === 'timer') fab.hidden = e.detail.hidden || !pomodoroOn();
+            if (e.detail.id === 'timer') syncPreference();
         });
     }
 
@@ -239,17 +243,35 @@
         if (panel.hidden) return;
         if (panel.contains(e.target) || fab.contains(e.target)) return;
         panel.hidden = true;
+        fab.setAttribute('aria-expanded', 'false');
     });
 
-    if (!pomodoroOn()) {
-        fab.hidden = true;
-    }
+    const syncPreference = () => {
+        const enabled = pomodoroOn();
+        fab.hidden = !enabled || onBreak || window.Float.isHidden('timer');
+        if (!enabled) {
+            visibleSeconds = 0;
+            saveSeconds();
+            onBreak = reminding = false;
+            breakCard.hidden = mask.hidden = true;
+        }
+        if (fab.hidden) {
+            panel.hidden = true;
+            fab.setAttribute('aria-expanded', 'false');
+        }
+    };
+    syncPreference();
+    window.addEventListener('storage', event => {
+        if (event.key === PREF_KEY || event.key === null) syncPreference();
+    });
+    window.addEventListener('pageshow', event => { if (event.persisted) syncPreference(); });
 
-    setInterval(() => {
+    const renderTime = () => {
         const left = Math.max(0, 1200 - visibleSeconds);
         fabTime.textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
         ringFg.style.strokeDashoffset = String(RING * (1 - Math.min(1, visibleSeconds / 1200)));
-    }, 1000);
+    };
+    renderTime();
 
     const showReminder = () => {
         if (reminding) return;
@@ -260,6 +282,7 @@
     const startBreak = () => {
         mask.hidden = true;
         panel.hidden = true;
+        fab.setAttribute('aria-expanded', 'false');
         fab.hidden = true;
         reminding = false;
         visibleSeconds = 0;
@@ -273,6 +296,7 @@
 
     const endBreak = () => {
         onBreak = false;
+        renderTime();
         breakTitle.textContent = '休息结束，继续吧';
         breakTime.textContent = '00:00';
         if (pomodoroOn() && !(window.Float && window.Float.isHidden('timer'))) fab.hidden = false;
@@ -290,6 +314,7 @@
             mask.hidden = true;
             reminding = false;
             visibleSeconds = 1200 - 600;
+            renderTime();
             saveSeconds();
         }
     });
@@ -313,14 +338,11 @@
         if (onBreak) return;
         if (!leader) return;
         buffer[category] = (buffer[category] || 0) + 1;
+        if (!pomodoroOn()) return;
         visibleSeconds++;
+        renderTime();
         if (visibleSeconds % 5 === 0) saveSeconds();
         if (visibleSeconds < 1200) return;
-        if (pomodoroOn()) {
-            showReminder();
-        } else {
-            visibleSeconds = 0;
-            saveSeconds();
-        }
+        showReminder();
     }, 1000);
 })();

@@ -6,8 +6,8 @@
     const choices = page.querySelectorAll('[data-setting]');
     const switches = page.querySelectorAll('input[data-switch]');
     const visibility = document.getElementById('assistant-visibility');
-    const status = visibility.querySelector('.visibility-state');
-    const visibilityButton = visibility.querySelector('button');
+    const status = visibility?.querySelector('.visibility-state');
+    const visibilityButton = visibility?.querySelector('button');
     const timerSwitch = page.querySelector('[data-switch="float-timer"]');
     const strength = document.getElementById('bgStrength');
     const strengthValue = document.getElementById('bgStrengthVal');
@@ -58,20 +58,21 @@
                 return;
             }
             write(storageKey(key), input.checked ? 'on' : 'off');
-            if (key !== 'pomodoro') applyReadingSwitch(key, input.checked);
+            if (key === 'pomodoro') timerSwitch.disabled = !input.checked;
+            else applyReadingSwitch(key, input.checked);
         });
     }
 
     const displayVisibility = (id, hidden) => {
-        if (id === 'timer') {
+        if (id === 'timer' && timerSwitch) {
             timerSwitch.checked = !hidden;
-        } else if (id === 'assistant' && visibility.dataset.hidden !== String(hidden)) {
+        } else if (id === 'assistant' && visibility && visibility.dataset.hidden !== String(hidden)) {
             visibility.dataset.hidden = String(hidden);
             status.textContent = hidden ? '已隐藏' : '已显示';
             visibilityButton.textContent = hidden ? '显示助手' : '隐藏助手';
         }
     };
-    visibilityButton.addEventListener('click', () => {
+    visibilityButton?.addEventListener('click', () => {
         window.Float.setHidden('assistant', visibility.dataset.hidden !== 'true');
     });
     document.addEventListener('float-change', e => displayVisibility(e.detail.id, e.detail.hidden));
@@ -95,11 +96,15 @@
         for (const input of switches) {
             const key = input.dataset.switch;
             if (key === 'float-timer') continue;
-            input.checked = read(storageKey(key)) !== 'off';
-            if (key !== 'pomodoro') applyReadingSwitch(key, input.checked);
+            const saved = read(storageKey(key));
+            input.checked = key === 'pomodoro' ? saved === 'on' : saved !== 'off';
+            if (key === 'pomodoro') timerSwitch.disabled = !input.checked;
+            else applyReadingSwitch(key, input.checked);
         }
-        displayVisibility('assistant', window.Float.isHidden('assistant'));
-        displayVisibility('timer', window.Float.isHidden('timer'));
+        if (visibility && window.Float) {
+            displayVisibility('assistant', window.Float.isHidden('assistant'));
+            displayVisibility('timer', window.Float.isHidden('timer'));
+        }
         strength.value = read('bg-strength') ?? strength.defaultValue;
         displayStrength();
     };

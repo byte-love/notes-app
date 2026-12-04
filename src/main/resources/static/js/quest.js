@@ -8,6 +8,7 @@
 
     const checkUrl = root.dataset.check;
     const mode = root.dataset.mode;
+    const starterExercise = root.dataset.starterExercise === 'true';
     const doc = document.getElementById('q-doc');
     const mark = document.getElementById('q-markdown');
     const check = document.getElementById('step-check');
@@ -20,6 +21,7 @@
     const againBtn = document.getElementById('q-again');
     const againRecall = document.getElementById('q-again-recall');
     const hintLine = document.getElementById('q-hint');
+    const submitError = document.getElementById('q-submit-error');
 
     const show = (el, on) => {
         if (!el) return;
@@ -30,14 +32,24 @@
     // ---------------------------------------------------------------- 挖空
 
     const submitCloze = async () => {
+        if (submitBtn.disabled) return;
         const inputs = [...check.querySelectorAll('.q-blank')];
         const given = inputs.map((i) => i.value);
+        if (starterExercise && !given.some((answer) => answer.trim())) {
+            submitError.textContent = '请至少填写一处答案。';
+            show(submitError, true);
+            inputs[0]?.focus();
+            return;
+        }
+        show(submitError, false);
         submitBtn.disabled = true;
         try {
             const data = await post({ answers: given });
             renderCloze(data, given);
         } catch (e) {
-            fail(e);
+            submitError.textContent = '提交失败，请重试。';
+            show(submitError, true);
+            console.warn('quest check failed', e);
         } finally {
             submitBtn.disabled = false;
         }
@@ -55,7 +67,7 @@
     if (submitBtn) submitBtn.addEventListener('click', submitCloze);
     if (check) {
         check.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' && !e.isComposing && e.target.matches('.q-blank')) {
                 e.preventDefault();
                 submitCloze();
             }
@@ -193,21 +205,41 @@
         return res.json();
     };
 
+    const starterReviewTemplate = document.getElementById('interview-result-row');
+    const starterPrompts = check.querySelectorAll('.interview-questions label > span');
+    const starterReviewRow = (answer, i, ok, given) => {
+        const row = starterReviewTemplate.content.firstElementChild.cloneNode(true);
+        row.querySelector('[data-review-question]').textContent = starterPrompts[i].textContent;
+        const status = row.querySelector('[data-review-status]');
+        status.dataset.correct = String(ok === true);
+        status.textContent = ok ? '正确' : '待复习';
+        row.querySelector('[data-review-given]').textContent = given?.trim() || '未填写';
+        row.querySelector('[data-review-answer]').textContent = answer;
+        row.querySelector('[data-review-explanation]').textContent = answer === '服务端'
+            ? '客户端携带会话标识，服务端用它查找会话记录。'
+            : '修改令牌内容会让签名校验失败。实际认证还需检查有效期等条件。';
+        return row;
+    };
+
     const fillResult = (data, given) => {
         const verdict = document.getElementById('q-verdict');
         const gain = document.getElementById('q-xp');
         const rate = document.getElementById('q-rate');
         const list = document.getElementById('q-answers');
 
-        verdict.textContent = data.passed ? '过关' : '差一点';
+        verdict.textContent = starterExercise ? '已完成第一次自测' : (data.passed ? '过关' : '差一点');
         verdict.classList.toggle('on', !!data.passed);
         gain.textContent = data.xp > 0 ? `+${data.xp} XP` : '';
         rate.textContent = data.rate;
 
         list.textContent = '';
         (data.answers || []).forEach((answer, i) => {
-            const li = document.createElement('li');
             const ok = data.marks && data.marks.length ? data.marks[i] : null;
+            if (starterExercise) {
+                list.appendChild(starterReviewRow(answer, i, ok, given?.[i]));
+                return;
+            }
+            const li = document.createElement('li');
             if (ok === true) li.className = 'ok';
             if (ok === false) li.className = 'bad';
             const no = document.createElement('span');
@@ -218,7 +250,7 @@
             val.textContent = answer;
             li.appendChild(no);
             li.appendChild(val);
-            if (ok === false && given && given[i]) {
+            if (ok === false && given?.[i]) {
                 const mine = document.createElement('span');
                 mine.className = 'quest-ans-mine';
                 mine.textContent = given[i];

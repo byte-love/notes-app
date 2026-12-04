@@ -22,7 +22,7 @@
                     <a class="item-title" th:href="${basePathOf.apply(i.kind) + '/' + i.slug}"
                        th:text="${i.title}">标题</a>
                 </div>
-                <p class="item-summary" th:if="${i.summary != null}" th:text="${i.summary}">摘要</p>
+                <p class="item-summary" th:if="${i.summary != null and #strings.trim(i.summary) != #strings.trim(i.title)}" th:text="${i.summary}">摘要</p>
                 <form th:action="@{/star/{s}(s=${i.slug})}" method="post" class="inline item-action">
                     <button type="submit" class="star-btn on">★ 移出</button>
                 </form>

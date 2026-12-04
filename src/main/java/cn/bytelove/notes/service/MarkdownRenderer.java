@@ -971,6 +971,39 @@ public class MarkdownRenderer {
             "vs", "eg", "ie", "ok", "off", "out", "up", "down", "all", "any", "each", "more", "most", "some",
             "such", "only", "also", "one", "two", "three", "new", "old", "use", "used", "using", "usage");
 
+    public String openingExcerpt(String opening, String title) {
+        if (opening == null || opening.isBlank()) return "";
+        Node document = parser.parse(opening);
+        java.util.ArrayDeque<Node> remaining = new java.util.ArrayDeque<>();
+        remaining.push(document);
+        String lead = "";
+        while (!remaining.isEmpty()) {
+            Node block = remaining.pop();
+            if (block instanceof Heading) continue;
+            if (!(block instanceof Paragraph || block instanceof FencedCodeBlock)) {
+                for (Node child = block.getLastChild(); child != null; child = child.getPrevious()) {
+                    remaining.push(child);
+                }
+                continue;
+            }
+            String text = block instanceof FencedCodeBlock code ? code.getLiteral() : textOf(block);
+            text = text.replaceAll("\\s+", " ").strip();
+            if (text.isEmpty() || text.equals(title)) continue;
+            if (!lead.isEmpty()) text = lead + " · " + text;
+            if (text.codePointCount(0, text.length()) < 12) {
+                lead = text;
+                continue;
+            }
+            int length = text.codePointCount(0, text.length());
+            int end = text.offsetByCodePoints(0, Math.min(length, 68));
+            String openingLine = text.substring(0, end);
+            var sentence = java.util.regex.Pattern.compile("[。！？!?]").matcher(openingLine);
+            if (sentence.find()) return openingLine.substring(0, sentence.end());
+            return length > 68 ? openingLine.stripTrailing() + "…" : openingLine;
+        }
+        return lead;
+    }
+
     private String textOf(Node node) {
         StringBuilder sb = new StringBuilder();
         appendText(node, sb);

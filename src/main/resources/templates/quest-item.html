@@ -4,45 +4,57 @@
 <body>
 <header th:replace="~{fragments/layout :: nav}"></header>
 
-<main class="wrap quest-level" th:attr="data-mode=${deck.mode()},data-check=@{/quest/{s}/check(s=${item.slug})}">
-    <a class="back-link" th:href="${chapterSlug != null} ? @{/quest(chapter=${chapterSlug})} : @{/quest}">返回</a>
+<main class="wrap quest-level" th:attr="data-mode=${deck.mode()},data-starter-exercise=${starterExercise},data-check=${lesson == 'quiz'} ? @{/guide/practice/check} : @{/quest/{s}/check(s=${item.slug})}">
+    <a class="back-link" th:if="${interviewStarter}" th:href="@{/bagu/{s}(s=${item.slug})}">返回笔记</a>
+    <a class="back-link" th:unless="${interviewStarter}" th:href="${chapterSlug != null} ? @{/quest(chapter=${chapterSlug})} : @{/quest}">返回</a>
 
     <header class="quest-level-head">
-        <p class="quest-crumb" th:if="${chapterTitle != null}" th:text="${chapterTitle}">Java 基础</p>
+        <p class="quest-crumb" th:if="${starterExercise}">知识考核 · 首次自测</p>
+        <p class="quest-crumb" th:if="${!starterExercise and chapterTitle != null}" th:text="${chapterTitle}">Java 基础</p>
         <h1 th:text="${item.title}">题目</h1>
-        <p class="quest-meta">
+        <p class="quest-meta" th:unless="${starterExercise}">
             <span class="quest-stars" th:text="${item.rating >= 3 ? '★★★' : (item.rating == 2 ? '★★' : '★')}">★★★</span>
             <span th:text="${deck.mode() == 'cloze' ? '挖空' : '模糊背'}">挖空</span>
-            <span th:if="${progress.clears() > 0}" th:text="|练过 ${progress.clears()} 次|">练过 2 次</span>
+            <span th:if="${lesson != 'quiz' and progress.clears() > 0}" th:text="|练过 ${progress.clears()} 次|">练过 2 次</span>
         </p>
     </header>
 
     <!-- 正文：读的时候清晰；开始背以后整篇糊掉，划到哪儿哪儿清 -->
-    <div class="q-doc" id="q-doc">
+    <div class="q-doc" id="q-doc" th:hidden="${starterExercise}">
         <div class="markdown" id="q-markdown" th:utext="${html}"></div>
     </div>
 
-    <div class="quest-actions" id="q-actions">
+    <div class="quest-actions" id="q-actions" th:hidden="${starterExercise}">
         <button type="button" class="btn-primary" id="q-start" th:if="${deck.mode() == 'cloze'}">开始自测</button>
         <button type="button" class="btn-primary" id="q-begin" th:if="${deck.mode() != 'cloze'}">开始背</button>
         <button type="button" class="btn-primary" id="q-done-recall" th:if="${deck.mode() != 'cloze'}" hidden>背完了</button>
     </div>
 
     <!-- 挖空：填完提交 -->
-    <section class="quest-step" id="step-check" hidden>
-        <div class="q-cloze">
+    <section class="quest-step" id="step-check" th:hidden="${!starterExercise}">
+        <p class="quest-hint" th:if="${starterExercise}">根据刚读过的笔记，填出下面两处关键词。</p>
+        <div class="interview-questions" th:if="${starterExercise}">
+            <label><span>1. 使用 Session 时，会话状态主要保存在什么地方？</span>
+                <input class="q-blank" type="text" autocomplete="off" spellcheck="false" placeholder="填写答案">
+            </label>
+            <label><span>2. 服务端如何检查签名 Token 有没有被篡改？</span>
+                <input class="q-blank" type="text" autocomplete="off" spellcheck="false" placeholder="填写答案">
+            </label>
+        </div>
+        <div class="q-cloze" th:unless="${starterExercise}">
             <p class="q-line" th:each="line : ${deck.lines()}">
                 <th:block th:each="s : ${line.segs()}">
                     <span th:if="${s.blank() == null}" th:text="${s.text()}"></span>
                     <input th:if="${s.blank() != null}" class="q-blank" type="text" autocomplete="off"
-                           spellcheck="false" th:attr="data-i=${s.blank().index}"
+                           spellcheck="false" th:attr="data-i=${s.blank().index},aria-label=|第 ${s.blank().index + 1} 空|"
                            th:style="|width:${#strings.length(s.blank().answer()) + 3}ch|"/>
                 </th:block>
             </p>
         </div>
         <div class="quest-actions">
-            <button type="button" class="btn-primary" id="q-submit">提交</button>
+            <button type="button" class="btn-primary" id="q-submit" th:text="${starterExercise ? '提交答案' : '提交'}">提交</button>
         </div>
+        <p class="error" id="q-submit-error" role="alert" hidden></p>
     </section>
 
     <!-- 模糊背：背完看原文，自评答成什么样 -->
@@ -67,11 +79,27 @@
             <span id="q-xp" class="quest-xp-gain"></span>
         </p>
         <p class="quest-result-rate" id="q-rate"></p>
-        <ul class="quest-answers" id="q-answers"></ul>
+        <ul class="quest-answers" id="q-answers" th:classappend="${starterExercise} ? 'interview-results'"></ul>
+        <template id="interview-result-row" th:if="${starterExercise}">
+            <li>
+                <div class="interview-answer-head">
+                    <h2 data-review-question></h2>
+                    <span class="interview-answer-status" data-review-status></span>
+                </div>
+                <dl class="interview-answer-details">
+                    <dt>你的答案</dt>
+                    <dd data-review-given></dd>
+                    <dt>参考答案</dt>
+                    <dd><strong data-review-answer></strong></dd>
+                </dl>
+                <p class="interview-answer-explanation" data-review-explanation></p>
+            </li>
+        </template>
         <div class="quest-actions">
             <button type="button" class="btn-quiet" id="q-again" th:if="${deck.mode() == 'cloze'}">再考一次</button>
             <button type="button" class="btn-quiet" id="q-again-recall" th:if="${deck.mode() != 'cloze'}">再背一次</button>
-            <a class="btn-quiet" th:href="${chapterSlug != null} ? @{/quest(chapter=${chapterSlug})} : @{/quest}">返回</a>
+            <a class="btn-quiet" th:if="${interviewStarter}" th:href="@{/bagu/{s}(s=${item.slug})}">回到我的笔记</a>
+            <a class="btn-quiet" th:unless="${interviewStarter}" th:href="${chapterSlug != null} ? @{/quest(chapter=${chapterSlug})} : @{/quest}">返回</a>
         </div>
     </section>
 </main>

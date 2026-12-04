@@ -32,7 +32,7 @@
                     <button th:attr="aria-pressed=${starred}" th:text="${starred ? '★ 已收藏' : '☆ 收藏'}"></button>
                 </form>
                 <a th:if="${studyLink != null}" th:href="${studyLink}">试卷解析</a>
-                <a class="primary-action" th:if="${canRate == true}" th:href="@{/admin/{id}/edit(id=${item.id})}">编辑</a></div>
+                <a class="primary-action" th:if="${canRate == true}" th:href="@{/admin/{id}/edit(id=${item.id})}">编辑笔记</a></div>
 
             <nav class="crumbs" th:if="${crumbs != null and #lists.size(crumbs) > 1}">
                 <a th:each="c, s : ${crumbs}"
@@ -42,6 +42,10 @@
             </nav>
 
             <header class="doc-head">
+                <div class="interview-saved" th:if="${interviewStarter}">
+                    <p>已保存到我的笔记<span th:if="${item.visibility.name() == 'PRIVATE' and !item.recommended}"> · 仅自己可见</span></p>
+                    <a class="interview-primary" th:href="@{/quest/{s}(s=${item.slug})}">用这篇笔记做一道题 <span aria-hidden="true">→</span></a>
+                </div>
                 <h1 th:text="${item.title}" th:attr="contenteditable=${canRate == true} ? 'true' : null, data-item-id=${canRate == true} ? ${item.id} : null">标题</h1>
                 <div class="doc-meta">
                     <th:block th:replace="~{fragments/rate :: stars(${item.slug}, ${item.rating}, ${canRate == true})}"></th:block>

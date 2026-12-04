@@ -4,7 +4,7 @@
 <body>
 <header th:replace="~{fragments/layout :: nav}"></header>
 
-<main class="wrap wide">
+<main class="wrap wide explore-shelf">
     <div class="section-head">
         <h1>技术广场</h1>
     </div>
@@ -13,26 +13,35 @@
         已把 <span th:text="${copied}">0</span> 条内容加入你的空间。
     </p>
 
-    <div class="filters">
+    <nav class="filters" aria-label="按内容类型筛选">
         <div class="seg">
-            <a th:href="@{/explore}" th:classappend="${filterKind == null} ? 'on'">全部</a>
+            <a th:href="@{/explore}" th:attr="aria-current=${filterKind == null ? 'page' : null}" th:classappend="${filterKind == null} ? 'on'">全部</a>
             <a th:each="k : ${kinds}"
                th:href="@{/explore(kind=${#strings.toLowerCase(k.name())})}"
-               th:classappend="${filterKind == k} ? 'on'" th:text="${k.label}">笔记</a>
+               th:attr="aria-current=${filterKind == k ? 'page' : null}" th:classappend="${filterKind == k} ? 'on'" th:text="${k.label}">笔记</a>
         </div>
-    </div>
+    </nav>
 
     <section th:each="sec : ${sections}" th:if="${!#lists.isEmpty(sec.cards)}"
              th:attr="data-area=${#strings.toLowerCase(sec.kind.name())}">
-        <h2 class="explore-kind" th:text="${sec.label}">八股</h2>
+        <div class="shelf-heading">
+            <h2 class="explore-kind" th:text="${sec.label}">八股</h2>
+            <span th:text="|${#lists.size(sec.cards)} 个分组|">1 个分组</span>
+        </div>
         <div class="tpl-grid">
             <article class="tpl-card" th:each="c : ${sec.cards}">
-                <a class="tpl-title"
-                   th:href="@{/explore/{k}/{s}(k=${#strings.toLowerCase(sec.kind.name())},s=${c.item.slug})}"
-                   th:text="${c.item.title}">标题</a>
-                <p class="tpl-summary" th:if="${c.item.summary != null}" th:text="${c.item.summary}">摘要</p>
+                <a class="tpl-title" th:href="@{/explore/{k}/{s}(k=${#strings.toLowerCase(sec.kind.name())},s=${c.item.slug})}">
+                    <span class="shelf-folder" aria-hidden="true"></span>
+                    <span class="shelf-name" th:text="${c.item.title}">分组名称</span>
+                    <span class="shelf-open" aria-hidden="true">→</span>
+                </a>
+                <p class="tpl-summary" th:if="${!#strings.isEmpty(#strings.trim(c.item.summary)) and #strings.trim(c.item.summary) != #strings.trim(c.item.title)}"
+                   th:text="${c.item.summary}">分组摘要</p>
+                <ul class="shelf-samples" aria-label="分组中的公开内容" th:if="${!#lists.isEmpty(c.previewTitles)}">
+                    <li th:each="sample : ${c.previewTitles}" th:text="${sample}">笔记标题</li>
+                </ul>
                 <div class="tpl-foot">
-                    <span class="tpl-count" th:text="${c.count} + ' 条'">1 条</span>
+                    <span class="tpl-count"><b th:text="${c.count}">1</b> 条内容</span>
                     <button sec:authorize="isAuthenticated()" type="button" class="btn-small on" disabled
                             th:if="${joinedIds.contains(c.item.id)}">已加入</button>
                     <form sec:authorize="isAuthenticated()" th:unless="${joinedIds.contains(c.item.id)}"

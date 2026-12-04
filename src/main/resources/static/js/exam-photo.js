@@ -6,7 +6,7 @@ const link = (hash, label, attrs = {}) => node('a', {href: '#' + hash, ...attrs}
 const number = q => /^\d+$/.test(q.number) ? '第 ' + q.number + ' 题' : q.number;
 const questionId = index => 'q' + (index + 1);
 
-function article(q, i) {
+export function article(q, i) {
     const id = questionId(i);
     const solution = [];
     if (q.steps.length) solution.push(node('h3', {}, '解题过程'),
@@ -87,19 +87,21 @@ export function prepare(exam) {
     return {version: 1, nodes: [head, reader, atlas], methods};
 }
 
-export function typeset(root, katex) {
+export function typeset(root, katex, plainFractions = false) {
     const formula = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$(?!\s)[^\n$]+?\$)/g;
+    const tokens = plainFractions ? new RegExp(formula.source + '|\\b\\d+/\\d+\\b', 'g') : formula;
     for (const el of root.querySelectorAll('.exam-text')) {
         const value = el.textContent;
         const parts = [];
         let last = 0;
-        for (const match of value.matchAll(formula)) {
+        for (const match of value.matchAll(tokens)) {
             parts.push(value.slice(last, match.index));
             const raw = match[0], display = raw.startsWith('$$') || raw.startsWith('\\[');
             const offset = raw.startsWith('$') && !display ? 1 : 2;
             const span = document.createElement('span');
             try {
-                katex.render(raw.slice(offset, -offset), span, {output: 'mathml', displayMode: display, trust: false, maxSize: 12});
+                const expression = /^\d/.test(raw) ? raw.replace(/^(\d+)\/(\d+)$/, '\\frac{$1}{$2}') : raw.slice(offset, -offset);
+                katex.render(expression, span, {output: 'mathml', displayMode: display, trust: false, maxSize: 12});
                 parts.push(span);
             } catch {
                 parts.push(raw);

@@ -4,13 +4,15 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
+    <meta th:if="${guideReader != true}" name="_csrf" th:content="${_csrf.token}">
     <title th:text="${item.title + ' · byte-love'}">试卷解析</title>
     <link rel="stylesheet" th:href="${@uiAssets.url('css/study-sheet.css')}">
+<script th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}" th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
     <script defer th:src="${@uiAssets.url('js/study-sheet.js')}"
             th:attr="data-exam-module=${@uiAssets.url('js/exam-photo.js')},data-math-lib=@{/webjars/katex/0.18.11/dist/katex.min.js}"></script>
 </head>
 <body>
-<header class="mast">
+<header class="mast" th:attr="inert=${guideReader == true} ? 'inert' : null" th:style="${guideReader == true} ? 'filter:grayscale(1);opacity:.45' : null">
     <div class="frame mast-inner">
         <a class="identity" th:href="@{/notes}">
             <span class="brand-mark" aria-hidden="true">▤</span><span class="brand">byte-love</span>
@@ -23,5 +25,14 @@
     <noscript><h1 th:text="${item.title}"></h1><a th:href="${studyLink + '?view=source'}">查看笔记原文</a></noscript>
 </main>
 <!-- 始终输出转义后的文本。阅读器只从结构化数据创建受支持的元素。 -->
-<template id="study-data" th:text="${studySheet}"></template>
+<dialog id="correct-question" th:if="${guideReader != true}"
+        th:attr="data-save=@{/admin/{id}/study/questions/(id=${item.id})},data-edit=@{/admin/{id}/edit(id=${item.id})}">
+    <form>
+        <h2>修改这道题</h2>
+        <div class="question-fields"></div>
+        <p role="alert"></p>
+        <div class="question-actions"><button type="button" data-cancel>取消</button><button type="submit">保存修改</button></div>
+    </form>
+</dialog>
+<template id="study-data" th:attr="data-guide=${guideReader == true} ? 'true' : null" th:text="${studySheet}"></template>
 </body></html>

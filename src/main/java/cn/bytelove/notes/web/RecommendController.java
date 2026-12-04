@@ -3,6 +3,8 @@ package cn.bytelove.notes.web;
 import cn.bytelove.notes.domain.ContentCard;
 import cn.bytelove.notes.domain.ContentKind;
 import cn.bytelove.notes.domain.Visibility;
+import cn.bytelove.notes.service.MarkdownRenderer;
+import cn.bytelove.notes.service.VisibilityService;
 import cn.bytelove.notes.service.RecommendService;
 import cn.bytelove.notes.service.RecommendService.Card;
 import cn.bytelove.notes.service.ViewerService;
@@ -37,7 +39,12 @@ public class RecommendController {
     private final RecommendService recommend;
     private final ViewerService viewers;
 
-    public RecommendController(RecommendService recommend, ViewerService viewers) {
+    private final VisibilityService visibility;
+    private final MarkdownRenderer markdown;
+
+    public RecommendController(RecommendService recommend, ViewerService viewers, VisibilityService visibility, MarkdownRenderer markdown) {
+        this.visibility = visibility;
+        this.markdown = markdown;
         this.recommend = recommend;
         this.viewers = viewers;
     }
@@ -70,6 +77,7 @@ public class RecommendController {
             if (only != null && only != k) {
                 continue;
             }
+            if (cardsOf.get(k).isEmpty()) continue;
             sections.add(new Section(k, k.getLabel(), cardsOf.get(k)));
             any = true;
         }
@@ -99,6 +107,9 @@ public class RecommendController {
         }
 
         // 游客看不全的时候，锁住的那部分只列标题、不给链接
+        list = list.stream().filter(i -> visibility.canRead(i, viewer) || visibility.isLocked(i, viewer)).toList();
+        Map<Long, String> previews = recommend.previews(list.stream().filter(i -> visibility.canRead(i, viewer)).toList(), markdown);
+        model.addAttribute("previews", previews);
         Set<Long> lockedIds = new LinkedHashSet<>();
         if (!viewer.authenticated()) {
             for (ContentCard i : list) {
@@ -121,7 +132,9 @@ public class RecommendController {
             root = list.get(0);
             ordered.addAll(list);
         } else {
-            ordered.add(root);
+            boolean directoryOnly = list.size() > 1 && previews.getOrDefault(root.getId(), "").isBlank()
+                    && (root.getSummary() == null || root.getSummary().isBlank() || root.getTitle().equals(root.getSummary()));
+            if (!directoryOnly) ordered.add(root);
             for (ContentCard i : list) {
                 if (!i.getId().equals(root.getId())) {
                     ordered.add(i);
@@ -155,13 +168,14 @@ public class RecommendController {
     }
 
     @PostMapping("/explore/copy/{id}")
-    public String copy(@PathVariable Long id, Authentication auth) {
+    public String copy(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean stayInGroup, Authentication auth) {
         Viewer viewer = viewers.current(auth);
         if (viewer.userId() == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
-        int n = recommend.copyTo(viewer.userId(), id);
-        return "redirect:/explore?copied=" + n;
+        int n = recommend.copyTo(viewer, id);
+        String group = stayInGroup ? recommend.groupPathOf(id) : null;
+        return "redirect:" + (group == null ? "/explore" : group) + "?copied=" + n;
     }
 
 

@@ -1646,3 +1646,41 @@ tbody th {
 .source-link:hover, .crumb a:hover {
     text-decoration: underline;
 }
+
+.question-edit, .question-actions button {min-height:36px; padding:.4rem .85rem; font:inherit; color:var(--blue); background:white; border:1px solid #bdcde0; border-radius:7px; cursor:pointer;}
+#correct-question {width:min(36rem,92vw); max-height:85vh; box-sizing:border-box; padding:1.25rem; border:1px solid #bdcde0; border-radius:12px; color:#17263b;}
+#correct-question::backdrop {background:rgb(18 28 45 / 40%);}
+.question-fields label {display:grid; gap:.25rem; margin:.75rem 0; font-weight:600;}
+.question-fields input, .question-fields textarea {box-sizing:border-box; width:100%; padding:.55rem; border:1px solid #bdcde0; border-radius:6px; font:inherit; font-weight:400;}
+.question-fields textarea {min-height:4rem; resize:vertical;}
+.question-actions {display:flex; justify-content:flex-end; gap:.6rem;}
+.question-actions button[type=submit] {background:#2454b2; color:white;}
+
+.single-note .mast[inert] {display:none;}
+.single-note #study-content {box-sizing:border-box;width:min(100%,48rem);padding:clamp(1rem,3vw,2rem);margin:auto;}
+.single-note .question {display:block;min-width:0;}
+.single-note .question-hero {min-height:0;}
+.single-note .question-hero h2 {font-size:clamp(1.35rem,4vw,2rem);}
+.single-note .solution {padding:clamp(1rem,4vw,2rem);}
+.single-note .exam-text {overflow-wrap:anywhere;}
+
+/* 混合文字与公式的字段，分子、分母可就地选中编辑。 */
+:is(.question-fields,.draft-fields) .formula-row {display:grid;grid-column:1/-1;gap:.35rem;min-width:0;margin:0;color:var(--fg-2,#475669);font-size:.85rem;font-weight:600;}
+.question-fields .formula-row {margin:.75rem 0;}
+.formula-field {display:block;box-sizing:border-box;padding:.55rem .7rem;min-height:3rem;max-width:100%;border:1px solid var(--line,#cbd5e1);border-radius:10px;background:var(--doc-bg,white);font:400 1rem/1.85 system-ui,sans-serif;color:var(--fg,#1c2939);overflow-wrap:anywhere;}
+.formula-field:focus-within {border-color:var(--accent,#4268b0);box-shadow:0 0 0 2px var(--accent-soft,#e8effc);}
+.formula-prose {white-space:pre-wrap;outline:none;}
+.formula-prose:empty {display:inline-block;min-width:.24em;min-height:1em;vertical-align:middle;}
+.formula-field math-field {display:inline-block;box-sizing:border-box;max-width:100%;min-width:1.5rem;vertical-align:middle;margin:.12rem .1rem;padding:.1rem .18rem;border:0;border-radius:6px;background:var(--bg-2,#f1f5fa);color:inherit;font-size:1.13rem;--caret-color:var(--accent,#2955af);--selection-background-color:#a6c9ff80;}
+.formula-field math-field:focus-within {outline:1px solid var(--accent,#5374ad);}
+.formula-field math-field::part(menu-toggle),.formula-field math-field::part(virtual-keyboard-toggle) {display:none;}
+.formula-help {margin:.2rem 0;color:var(--fg-2,#526479);font-size:.8rem;}
+body .ML__keyboard {--keyboard-zindex:5000;}
+
+.formula-help {grid-column:1/-1;}
+.fraction-expression {display:inline;white-space:pre-wrap;font:1.09rem/1.35 Georgia,serif;}
+.fraction-pair {display:inline-flex;flex-flow:column;vertical-align:middle;align-items:stretch;max-width:100%;margin:.18rem .18rem;border:1px solid var(--line,#ccd8e3);border-radius:8px;background:var(--bg-2,#f4f7fb);overflow:hidden;}
+:is(.ai-proposal .ai-proposal-editor,.question-fields) .fraction-pair input {box-sizing:content-box;align-self:center;min-height:1.72rem;max-width:14rem;min-width:1.75rem;margin:0;padding:0 .28rem;border:none;border-radius:0;background:transparent;outline:0;text-align:center;font:500 1.02rem/1.3 Georgia,serif;color:var(--fg,#19304a);}
+.fraction-pair::before {content:"";height:1.5px;background:currentColor;order:1;margin:0 .22rem;pointer-events:none;}
+.fraction-pair input:last-child {order:2;}
+:is(.ai-proposal .ai-proposal-editor,.question-fields) .fraction-pair input:focus {background:var(--accent-soft,#dbe8ff);color:var(--accent,#234fab);box-shadow:none;}
