@@ -99,6 +99,7 @@ export function typeset(root, katex, plainFractions = false) {
             const raw = match[0], display = raw.startsWith('$$') || raw.startsWith('\\[');
             const offset = raw.startsWith('$') && !display ? 1 : 2;
             const span = document.createElement('span');
+            span.className = display ? 'exam-formula exam-formula-block' : 'exam-formula';
             try {
                 const expression = /^\d/.test(raw) ? raw.replace(/^(\d+)\/(\d+)$/, '\\frac{$1}{$2}') : raw.slice(offset, -offset);
                 katex.render(expression, span, {output: 'mathml', displayMode: display, trust: false, maxSize: 12});

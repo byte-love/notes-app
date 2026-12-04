@@ -14,8 +14,7 @@
 }
 
 .exam-text math {
-    max-width: 100%;
-    overflow-x: auto;
+    overflow: visible;
     font-size: 1.16em;
     math-style: normal;
 }
@@ -25,9 +24,20 @@
     overflow-y: auto;
 }
 
-.exam-text .katex-display {
-    display: block;
+.exam-text .exam-formula {
+    display: inline-block;
+    box-sizing: border-box;
+    max-width: 100%;
     overflow-x: auto;
+    padding: .2em .08em;
+    vertical-align: middle;
+    line-height: normal;
+    scrollbar-width: thin;
+}
+
+.exam-text .exam-formula-block {
+    display: block;
+    margin-block: .3em;
 }
 
 :root {
