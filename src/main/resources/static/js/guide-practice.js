@@ -225,7 +225,7 @@
             }]]);
         }
         step('点击右下角的助手头像。', [['.ai-fab', async () => {
-            const name = AssistantName.get() || await AssistantName.ask();
+            const name = await AssistantName.open();
             if (!name) return;
             panel.querySelector('.ai-title').textContent = name + ' · 演示模式';
             panel.hidden = false;

@@ -188,6 +188,35 @@ public class AgentController {
         }
     }
 
+    public record AssistantProfile(String account, String name) {}
+
+    @GetMapping("/api/agent/name")
+    @ResponseBody
+    public ResponseEntity<AssistantProfile> assistantName(Authentication auth) {
+        String name = jdbc.queryForObject("select assistant_name from app_user where id = ?",
+                String.class, requireUser(auth));
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(new AssistantProfile(auth.getName(), name));
+    }
+
+    @PostMapping("/api/agent/name")
+    @ResponseBody
+    public AssistantProfile saveAssistantName(Authentication auth, @RequestParam String account,
+            @RequestParam String name, @RequestParam(defaultValue = "false") boolean onlyIfMissing) {
+        long id = requireUser(auth);
+        if (!auth.getName().equals(account)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "登录账号已变更");
+        }
+        name = name.strip();
+        if (name.isBlank() || name.length() > 24 || name.chars().anyMatch(Character::isISOControl)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "名字须为 1 至 24 个字符");
+        }
+        String sql = onlyIfMissing
+                ? "update app_user set assistant_name = coalesce(assistant_name, ?) where id = ? returning assistant_name"
+                : "update app_user set assistant_name = ? where id = ? returning assistant_name";
+        return new AssistantProfile(account, jdbc.queryForObject(sql, String.class, name, id));
+    }
+
     @PostMapping("/api/agent/chat")
     @ResponseBody
     public Map<String, Object> chat(@RequestHeader(name = "X-Agent-Key", required = false) String key,

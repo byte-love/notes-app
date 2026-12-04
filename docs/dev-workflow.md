@@ -207,10 +207,13 @@ ssh root@47.104.210.93 'docker exec -i notes-pg psql -U notes -d notes -f - < /r
 | `deploy/measure.sh` | 服务端逐页耗时（登录态，排除网络） | `bash /opt/deploy/measure.sh dev 15` |
 | `deploy/ab-bench.sh` | 改动前 / 改动后**交替**打点 + 数据库块访问 | `bash /opt/deploy/ab-bench.sh <改动前的 jar> 40` |
 | `deploy/perf-probe.py` | 真实浏览器里的首屏、每批「加载更多」、DOM 节点数、长任务 | `NOTES_USER=… NOTES_PASS=… python deploy/perf-probe.py http://47.104.210.93:8180/app /app/bagu` |
+| `deploy/test-list-pages.py` | 核对游客书架首批数量、新旧分页游标的全部标题、链接与顺序 | `python deploy/test-list-pages.py http://47.104.210.93:8180/app/bagu`，也可传入带筛选条件的完整地址 |
 | `deploy/snap.sh` + `deploy/snap-diff.py` | 「页面应该一模一样」的回归：抓快照、归一化后逐页 diff | 见本节最后一段 |
 | `deploy/shot.py` | 拍页面截图（首屏 + 整页）人眼验排版，改样式后必用 | `NOTES_USER=… NOTES_PASS=… python deploy/shot.py http://47.104.210.93:8180/app /projects/notes-app` |
 
-**A/B 才是能写进结论的做法**：把改动前的代码单独打一个包，在 8099 上再起一个实例（同一个库、
+**点击响应要在浏览器里量。** 固定浏览器、登录状态和操作路径，首次访问与预热后分开记录。翻页观察旧页何时给出点击反馈，再测点击到新页首次内容绘制（FCP）的耗时。搜索和展开目录则记录输入或点击到目标元素出现的耗时。各版本重复采样，注明次数、中位数，以及两版是分别测量还是交替测量。最近一轮的操作路径与实测数据见[开发交接单](HANDOFF.md)。
+
+**服务端改动用交替 A/B 核对收益。** 把改动前的代码单独打一个包，在 8099 上再起一个实例（同一个库、
 同一个 context path），两个实例都预热 60 轮，然后一轮里交替打「前 / 后」，比较同一批请求。
 `ab-bench.sh` 会自己起这个临时实例、打完自己停掉。
 
@@ -268,7 +271,7 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
 - `visibility` 只在「别人看推荐内容」时起作用：`PUBLIC` 谁都能看、`MEMBER` 要登录、`PRIVATE` 只有本人。
   **技术广场（`/explore`）只收 `PUBLIC + recommended`**：卡片（`RecommendService.cards`）和分组页
   （`RecommendService.group`）都按这个卡，`MEMBER` / `PRIVATE` 的分组进来是 404——那两种只走「作者把链接发出来」
-- 顶栏四项（我的笔记 / 技术广场 / 用户指南 / 更新日志）只改文案不动路由：闪念 = `NOTE`、地址仍是 `/notes`；
+- 桌面主菜单在左侧（我的笔记 / 技术广场 / 登录后可见的知识考核 / 用户指南 / 更新日志），沿用既有路由：闪念 = `NOTE`、地址仍是 `/notes`；
   五类内容共用 `list.html`；页面那排「我的笔记」页签是用户自己的分类（`fragments/layout :: mineTabs`，
   游客才显示固定的闪念 / 项目 / 八股 / 算法 / 面试五个），分类本身见下面「笔记分类」一节
 - 收藏夹是 `content_star(user_id, item_id)`，不是内容上的一个布尔值——标记属于「谁标的」
@@ -283,6 +286,9 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
   `/app/ui/css/app-<指纹>.css`。浏览器可复用一年；文件变化后地址自动更新。
   仅打包进应用的 CSS、JS 使用这条规则。页面、搜索和目录仍按当前会话从服务端取。
   旧页面的 `/app/css/`、`/app/js/` 地址继续由 nginx 做缓存校验。
+- 站内翻页时，`base.js` 高亮点中的链接并显示顶部进度线，浏览器后退时清除提示。
+  书架搜索由 `list.js` 先显示当前卡片中匹配的标题，卡片尚未载全时再补查其余标题。请求失败可重新输入重试。
+  `layout.js` 在鼠标短暂停留于目录入口或键盘聚焦时预取本页目录。开启省流量模式时跳过预取，直接展开也能加载。
 - **正式站走 HTTP/2（2026-11-05）**：`sites-available/02-domain` 里 `listen 443 ssl http2;`，
   一页 7~11 个请求在同一连接上并行，不再按 RTT 排队。改完 `nginx -t` 通过再
   `systemctl reload nginx`（配置备份在 `/root/nginx-backup/`），验证：
@@ -319,7 +325,7 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
      `→` 由 `ProjectView` 包成 `<span class="arr">` 单独上色，数字靠 `tabular-nums` 对齐。
   正文里的反引号代码由 `ProjectView.inline()` 渲染成 `<code>`（**只认反引号，其余字符一律转义**，
   所以模板里能放心用 `th:utext`；别在模板里自己拼 HTML）
-- **正文页的三处外观**（2026-11-04，都在 `app.css`）：① 正文整块垫一层比页面底色更浅的底
+- **旧版正文页的三处外观**（2026-11-04 的历史记录。当前开发版采用单栏阅读，评论位于文末；以下为当时的 `app.css`）：① 正文整块垫一层比页面底色更浅的底
   （`--doc-bg`，浅色 `#fffefb` / 护眼 `#fbf6ec` / 深色 `#191b1a`，左右用 `margin: 0 -1.4rem` 撑出去，
   正文文字仍和标题左对齐）；② 右栏评论区左边一条 2px 竖线（`.cmt-pane` 的 `border-left`，
   高度固定一屏，所以线从上到下一贯到底）；③「下一篇」是固定 260×52 的小卡片，靠正文右边缘，
@@ -372,7 +378,7 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
   楼中楼用 `parent_id`，渲染最多两层。**评论按「最初来源条目」归并**：复制出来的副本沿 `copied_from_id`
   往上找根节点，所有人看同一串评论（否则每份副本各聊各的）
 - **评论和注释是同一张表的两条线，靠 `entry_kind` 区分**（V22 加的列）：
-  - `COMMENT`：右栏评论区，整篇评 / 选中文字评 / 楼中楼，进 `#comments`
+  - `COMMENT`：文章评论区，整篇评 / 选中文字评 / 楼中楼，进 `#comments`
   - `ANNOTATION`：正文里**短虚下划线**（`.ann-mark`，`1px dotted`）。**2026-11-18 起一处的文字只留一条注释**：
     鼠标停在下划线上先浮出内容（`.ann-tip`，和术语解释同一套 `.gl-tip` 样式，**不显示作者和时间**，只给正文）；
     点一下打开 `.ann-pop` 改这一条——输入框预填原内容，按钮是「删除 / 取消 / 保存修改」，没有「发表」；
@@ -448,9 +454,10 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
   - 词表在 `EN_STOPWORDS`：the / and / of 这类虚词和单字母不上色，否则满屏花
 
 - **「⋯」功能菜单（2026-11-16）**：`static/js/act-menu.js` + `app.css` 里的 `.act-menu-wrap / .act-menu / .act-item`。
-  正文页把收藏 / 加书签 / 插入笔记卡片收进 `#doc-acts`，编辑页把插入图片 / 整理排版 / 还原收进 `#md-acts`。
+  正文页顶部和 `#doc-acts` 菜单都有收藏入口，菜单还提供加书签和插入笔记卡片。编辑页把插入图片 / 整理排版 / 还原收进 `#md-acts`。
   用法：`<button data-act-menu="菜单id">⋯</button>` + `<div class="act-menu" id="菜单id" hidden>`。
-  表单类动作（收藏 / 书签）可以放在菜单里，提交后整页跳转；普通按钮点完自动收起
+  `rate.js` 会同步两个收藏按钮。收藏和评分先显示本次选择，同一操作的写入按顺序确认，连续点击以最后的选择为准。返回 204 表示保存成功，最终写入失败时恢复到上次确认的状态，并提示重试。
+  脚本显式提交 `starred=true|false` 到 `POST /star/{slug}`，重复提交同一个值时收藏状态一致。普通收藏表单和书签表单仍支持提交后跳转。
 - **编辑器粘贴与整理排版（2026-11-16）**：`static/js/editor-paste.js`（挂在 `admin/form.html` 的 `#md-source` 上）
   1. **粘贴富文本**：剪贴板里有 `text/html` 时用 `DOMParser` 转 Markdown（h1–h6、ul/ol 嵌套、pre 代码块、strong/em/code/a/img、br 转硬换行），
      没有 HTML 的纯文本保持原来的行为。**不要只取 `text/plain`**：网页复制过来的换行会变空格、列表符号和编号全丢，
@@ -690,7 +697,7 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
   老账号保留迁移时补的五个，改名 / 排序 / 删除都随意，删了不会自动长回来。
 - **路由**：列表 `/c/<分类 slug>`；详情 `/c/<分类 slug>/<条目 slug>`。
   老的 `/notes`、`/bagu` 这些对登录用户映射到自己的默认分类（游客仍然按 kind 看推荐内容），
-  默认分类被删掉时退回「按 kind 全量」的老行为；顶栏「我的笔记」指向第一个页签，没有分类才回 `/notes`。
+  默认分类被删掉时退回「按 kind 全量」的老行为；主菜单「我的笔记」指向第一个页签，没有分类才回 `/notes`。
 - **管理入口**：设置页「笔记分类」（改名 / 上下移 / 删除），列表页签末尾的「+」就地新建。
   删任何分类都会把里面的条目落到「未分类」页签（`category_id` 置空），内容不跟着删。
 - **新建条目**：`AdminController`、`AiController`、`AgentController`、`RecommendService` 建完都调
@@ -1000,7 +1007,7 @@ Maven 编译会产出损坏的 jar，服务起不来（`Error: Invalid or corrup
 
 
 
-**目录树会把「当前这条」也收起来（2026-11-18 修）**：`layout.html` 里那段「按 localStorage 恢复分组折叠」的内联脚本
+**目录树会把「当前这条」也收起来（2026-11-18 修）**：当时 `layout.html` 里那段「按 localStorage 恢复分组折叠」的内联脚本（现位于 `static/js/layout.js`）
 在 footer，比 `detail.js` 里「展开当前条目所在分组」跑得晚，结果先展开、后折叠，
 一进页面左侧只看到三个大类。修法是折叠时不折「包含 `a.on` 的那一组」：
 `if (!holdsActive && localStorage.getItem(key) === '1') li.classList.add('folded')`。
