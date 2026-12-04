@@ -19,11 +19,6 @@
     math-style: normal;
 }
 
-.exam-network {
-    max-height: 72vh;
-    overflow-y: auto;
-}
-
 .exam-text .exam-formula {
     display: inline-block;
     box-sizing: border-box;
@@ -1546,13 +1541,13 @@ tbody th {
 }
 
 @media (max-width:590px) {
-    #method-links {
+    .map-view:not(.exam-atlas) #method-links {
         margin: 7px 0 0 4px;
         border-left: 2px solid #acc4ed;
         padding-left: 15px;
     }
 
-    #method-links a {
+    .map-view:not(.exam-atlas) #method-links a {
         display: flex;
         flex-direction: column;
         position: relative;
@@ -1563,7 +1558,7 @@ tbody th {
         padding: 8px 11px;
     }
 
-    #method-links a:before {
+    .map-view:not(.exam-atlas) #method-links a:before {
         content: "";
         position: absolute;
         left: -17px;
@@ -1572,7 +1567,7 @@ tbody th {
         border-top: 2px solid #acc4ed;
     }
 
-    #method-links a span {
+    .map-view:not(.exam-atlas) #method-links a span {
         order: -1;
         margin: 0 0 3px;
     }
@@ -1722,3 +1717,110 @@ body .ML__keyboard {--keyboard-zindex:5000;}
 .fraction-pair::before {content:"";height:1.5px;background:currentColor;order:1;margin:0 .22rem;pointer-events:none;}
 .fraction-pair input:last-child {order:2;}
 :is(.ai-proposal .ai-proposal-editor,.question-fields) .fraction-pair input:focus {background:var(--accent-soft,#dbe8ff);color:var(--accent,#234fab);box-shadow:none;}
+
+
+.exam-atlas {padding: clamp(16px, 3vw, 32px);}
+.exam-atlas .atlas-head {
+    padding: 0;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+}
+.exam-atlas .atlas-head h2 {margin: 0;}
+.atlas-topics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-block: 18px 22px;
+}
+.atlas-topics a {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    min-height: 38px;
+    padding: 6px 14px;
+    border: 1px solid #d2e1df;
+    border-radius: 20px;
+    background: #f7faf9;
+    color: #345752;
+    font-size: 14px;
+    font-weight: 550;
+}
+.atlas-topics a:hover {background: #e7f2ef;}
+.atlas-topics a[aria-current="true"] {
+    color: white;
+    background: #185952;
+    border-color: #185952;
+}
+.atlas-focus {
+    border: 1px solid #cededc;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #f6faf9;
+}
+.atlas-focus-head {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 16px;
+    padding: 22px clamp(18px, 3vw, 32px);
+    color: white;
+    background: linear-gradient(110deg, #153e49, #1a605a);
+}
+.atlas-focus-head::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    right: -36px;
+    top: -103px;
+    width: 230px;
+    aspect-ratio: 1;
+    border: 1px solid #ffffff21;
+    border-radius: 50%;
+    box-shadow: 0 0 0 18px #ffffff09, 0 0 0 38px #ffffff08, 0 0 0 62px #ffffff06;
+}
+.atlas-focus-head h3 {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font: 700 clamp(22px, 3vw, 30px)/1.35 var(--serif);
+}
+.atlas-focus-head p {color: #d9f1e9; font-size: 13px;}
+.atlas-questions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+    gap: 12px;
+    padding: clamp(14px, 2.6vw, 26px);
+}
+.atlas-questions a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 5px 12px;
+    padding: 15px 18px;
+    border: 1px solid #d5e3df;
+    border-inline-start: 3px solid #73aa9a;
+    border-radius: 9px;
+    background: white;
+    color: var(--ink);
+}
+.atlas-questions a:hover {border-color: #80ac9f; background: #fcfefd;}
+.atlas-questions a strong {font-size: 12px; color: #357366;}
+.atlas-questions a span {grid-column: 1; font-weight: 650; overflow-wrap: anywhere;}
+.atlas-questions a::after {
+    content: "";
+    grid-column: 2;
+    grid-row: 1 / 3;
+    width: 8px;
+    height: 8px;
+    border: solid #53786e;
+    border-width: 1.5px 1.5px 0 0;
+    transform: rotate(45deg);
+}
+@media (pointer: coarse) {
+    .atlas-topics a {min-height: 44px;}
+}

@@ -70,7 +70,7 @@
                 edge.classList.toggle('active', active);
                 edge.querySelector('.edge-line').setAttribute('marker-end', active ? 'url(#arrow-on)' : 'url(#arrow-normal)');
             }
-            for (const link of root.querySelectorAll('#network .method, #mobile-methods a')) {
+            for (const link of root.querySelectorAll('#network .method, #mobile-methods a, .atlas-topics a')) {
                 const active = link.getAttribute('href') === '#map-' + id;
                 link.classList.toggle('active', active);
                 current(link, active, 'true');

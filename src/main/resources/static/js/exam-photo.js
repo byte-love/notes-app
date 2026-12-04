@@ -20,38 +20,6 @@ export function article(q, i) {
         box('solution', ...solution));
 }
 
-function graph(questions, methods) {
-    const row = 58, top = 44;
-    const ypos = i => top + i * row;
-    const svgNode = (x, y, hash, label, cls) => {
-        const chars = Array.from(label);
-        return node('a', {class: 'map-node ' + cls, href: '#' + hash, 'aria-label': label},
-            node('rect', {x: String(x), y: String(y), width: '232', height: '38', rx: '9'}),
-            node('text', {class: 'node-name', x: String(x + 10), y: String(y + 25)},
-                chars.length > 13 ? chars.slice(0, 12).join('') + '…' : label));
-    };
-    const edges = [];
-    const methodNodes = methods.map((method, i) => {
-        for (const ref of method.links) {
-            const y1 = ypos(i) + 19, y2 = ypos(ref.index) + 19;
-            edges.push(node('g', {class: 'edge', 'data-method': method.id},
-                node('path', {class: 'edge-line', d: 'M244 ' + y1 + ' C300 ' + y1 + ' 340 ' + y2 + ' 400 ' + y2})));
-        }
-        return svgNode(12, ypos(i), 'map-' + method.id, method.name, 'method');
-    });
-    const questionNodes = questions.map((q, i) => svgNode(402, ypos(i), questionId(i),
-        number(q) + ' · ' + q.topic, 'question-node'));
-    function marker(id, color) {
-        return node('marker', {id, viewBox: '0 0 8 8', refX: '7', refY: '4', markerWidth: '5', markerHeight: '5', orient: 'auto'},
-            node('path', {d: 'M0 0 L8 4 L0 8 Z', fill: color}));
-    }
-    return node('svg', {id: 'network', viewBox: '0 0 650 ' + (top + Math.max(questions.length, methods.length) * row),
-        'aria-label': '知识点与题目的对应关系'},
-        node('defs', {}, marker('arrow-on', '#335fc3'), marker('arrow-normal', '#a3b1c5')),
-        node('text', {class: 'column-title', x: '18', y: '25'}, '解题方法'),
-        node('text', {class: 'column-title', x: '410', y: '25'}, '对应题目'), ...edges, ...methodNodes, ...questionNodes);
-}
-
 export function prepare(exam) {
     const qs = exam.questions;
     const grouped = new Map();
@@ -60,14 +28,14 @@ export function prepare(exam) {
         const id = questionId(i);
         for (const name of new Set(q.concepts)) {
             if (!grouped.has(name)) grouped.set(name, {id: 'm' + (grouped.size + 1), name, links: []});
-            grouped.get(name).links.push({target: id, index: i, name: number(q), label: q.topic});
+            grouped.get(name).links.push({target: id, name: number(q), label: q.topic});
         }
         if (q.review) reviews.push(link(id + '-review', number(q) + ' · ' + q.topic));
         indexLinks.push(node('a', {href: '#' + id}, node('span', {class: 'q-no'}, q.number), q.topic,
             ...(q.review ? [node('span', {class: 'flag-dot', 'aria-label': '待核原卷'})] : [])));
     });
     const methods = [...grouped.values()];
-    for (const m of methods) m.description = '这份试卷中有 ' + m.links.length + ' 道题用到「' + m.name + '」。';
+    for (const m of methods) m.description = '关联 ' + m.links.length + ' 道题';
     const firstMap = methods.length ? 'map-' + methods[0].id : 'q1';
     const head = box('page-head', box('exam-heading', node('h1', {}, exam.title),
         node('p', {class: 'page-sub'}, '共 ' + qs.length + ' 题' + (reviews.length ? '　·　' + reviews.length + ' 题待核原卷' : ''))),
@@ -78,12 +46,14 @@ export function prepare(exam) {
         ...(reviews.length ? [box('rail-notes', node('h2', {}, '待核原卷'), ...reviews)] : []));
     const reader = node('section', {class: 'reader-grid', id: 'reader'}, rail, box('questions', ...qs.map(article),
         node('nav', {class: 'page-turn'}, link('q1', '上一题', {id: 'prev-q'}), link('q1', '下一题', {id: 'next-q'}))));
-    const atlas = node('section', {class: 'map-view', id: 'atlas', hidden: ''},
-        box('atlas-head', node('h2', {id: 'atlas-title', tabindex: '-1'}, '本卷知识图谱')),
-        box('map-grid', box('map-board graph-paper exam-network', graph(qs, methods),
-            node('nav', {id: 'mobile-methods', 'aria-label': '解题方法'}, ...methods.map(m => link('map-' + m.id, m.name)))),
-            node('aside', {class: 'method-card'}, node('h3', {id: 'method-title'}), node('p', {id: 'method-description'}),
-                node('h4', {}, '相关题目'), node('div', {id: 'method-links'}))));
+    const atlas = node('section', {class: 'map-view exam-atlas', id: 'atlas', hidden: ''},
+        box('atlas-head', node('h2', {id: 'atlas-title', tabindex: '-1'}, '本卷知识图谱'),
+            node('p', {}, methods.length + ' 个知识点 · ' + qs.length + ' 道题')),
+        node('nav', {class: 'atlas-topics', 'aria-label': '选择知识点'},
+            ...methods.map(m => link('map-' + m.id, m.name))),
+        node('section', {class: 'atlas-focus', 'aria-labelledby': 'method-title'},
+            box('atlas-focus-head', node('h3', {id: 'method-title'}), node('p', {id: 'method-description'})),
+            node('nav', {class: 'atlas-questions', id: 'method-links', 'aria-label': '关联题目'})));
     return {version: 1, nodes: [head, reader, atlas], methods};
 }
 
