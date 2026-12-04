@@ -28,6 +28,7 @@
             <p role="alert" class="error" th:if="${error}">账号或密码错误，或账号已被临时锁定</p>
             <button type="submit" th:text="${interviewStart ? '登录并继续' : '登录'}">登录</button>
         </form>
+        <a th:href="@{/recover}">忘记用户名或密码？</a>
         <a th:if="${param.assistant == null and param.writeNote == null and !interviewStart and registerEnabled}" th:href="${nextModule != null} ? @{/register(next=${nextModule})} : @{/register}">没有账号？注册</a>
         <a th:if="${param.assistant != null and registerEnabled}" th:href="@{/register(assistant=true)}">没有账号？注册后继续聊天</a>
         <a th:if="${param.writeNote != null and registerEnabled}" th:href="@{/register(writeNote=true)}">没有账号？注册后继续写</a>

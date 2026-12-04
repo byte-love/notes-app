@@ -41,6 +41,19 @@ sudo /opt/deploy/psql.sh "select slug, title from content_item where kind='BAGU'
 sudo /opt/deploy/psql.sh "select count(*) from content_item" prod   # 第二个参数省略默认 test
 ```
 
+## 邮箱和手机号找回
+
+登录用户从「设置 → 账号找回」或个人账号页绑定联系方式。登录页的「忘记用户名或密码？」使用已验证的联系方式找回用户名，也可以同时重设密码。已有账号可随时自行绑定。
+
+服务端使用阿里云邮件推送（杭州区域）和国内短信。为应用的限定权限 RAM 身份设置环境变量 `NOTES_VERIFY_ACCESS_KEY_ID`、`NOTES_VERIFY_ACCESS_KEY_SECRET`，再按需要启用以下渠道：
+
+| 渠道 | 单独需要的环境变量 | 发送端准备 |
+|---|---|---|
+| 邮箱 | `NOTES_VERIFY_EMAIL_FROM` | 在邮件推送服务验证发信域名并创建发信地址，允许该身份执行 `dm:SingleSendMail` |
+| 中国大陆手机号 | `NOTES_VERIFY_SMS_SIGN`、`NOTES_VERIFY_SMS_TEMPLATE` | 配置审核通过的短信签名及含 `code` 变量的验证码模板，允许执行 `dysms:SendSms` |
+
+通过部署环境传入凭据并重启服务。未配置的渠道在网页上显示「尚未开通」。配置后分别用实际测试邮箱和手机完成收码验收。验证码有效期十分钟，同一地址一分钟内只能请求一次。当前单实例在内存中校验一次性挑战，服务重启后需要重新获取。
+
 ## 日常开发
 
 ```bash

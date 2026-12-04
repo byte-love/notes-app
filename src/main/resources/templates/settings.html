@@ -130,6 +130,10 @@
                 <button type="submit" class="cat-btn">新建</button>
             </form>
         </section>
+        <section sec:authorize="isAuthenticated()" class="settings-card">
+            <h2>账号找回</h2>
+            <a class="action-link" th:href="@{/account/contacts}">绑定邮箱或手机号</a>
+        </section>
     </div>
 </main>
 

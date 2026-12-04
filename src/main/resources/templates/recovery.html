@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(${binding ? '绑定联系方式 · byte-love' : '找回账号 · byte-love'})}"></head>
+<body class="login-body">
+<header th:replace="~{fragments/layout :: nav}"></header>
+<main class="login-main">
+<section class="login-card contact-card">
+    <div class="auth-heading"><span class="assistant-name-mark" aria-hidden="true"></span>
+        <h1 th:text="${binding ? '绑定联系方式' : '找回账号'}">找回账号</h1></div>
+    <p class="contact-intro" th:text="${binding ? '验证你的邮箱或手机号，以后可以用它找回用户名和密码。' : '选择之前绑定的联系方式，验证后即可查看用户名或设置新密码。'}"></p>
+    <nav class="contact-tabs" aria-label="验证方式">
+        <a th:href="@{__${route}__(channel='EMAIL')}" th:attr="aria-current=${channel == 'EMAIL' ? 'page' : null}">邮箱</a>
+        <a th:href="@{__${route}__(channel='PHONE')}" th:attr="aria-current=${channel == 'PHONE' ? 'page' : null}">手机号</a>
+    </nav>
+    <p th:if="${binding}" class="contact-status">当前绑定 <strong th:text="${boundContact}"></strong></p>
+    <p th:if="${problem}" role="alert" th:text="${problem}"></p>
+    <p th:if="${notice}" class="contact-status" role="status" th:text="${notice}"></p>
+    <p th:unless="${available}" class="contact-status" th:text="${channel == 'EMAIL' ? '邮件验证尚未开通。' : '短信验证尚未开通。'}"></p>
+    <form th:if="${available and !verify}" th:action="@{__${route}__/send}" method="post" class="stack">
+        <input type="hidden" name="channel" th:value="${channel}">
+        <label><span th:text="${channel == 'EMAIL' ? '邮箱地址' : '中国大陆手机号'}"></span>
+            <input name="address" th:type="${channel == 'EMAIL' ? 'email' : 'tel'}" th:autocomplete="${channel == 'EMAIL' ? 'email' : 'tel'}" required maxlength="254"></label>
+        <label th:if="${binding}">当前密码<input type="password" name="password" autocomplete="current-password" required></label>
+        <button type="submit">获取验证码</button>
+    </form>
+    <form th:if="${available and verify}" th:action="@{__${route}__/verify}" method="post" class="stack">
+        <p class="contact-status" th:text="${binding ? '请查收 ' + masked + ' 的验证码，10 分钟内有效。' : '如果 ' + masked + ' 已绑定账号，你会收到 10 分钟内有效的验证码。'}"></p>
+        <label>验证码<input name="code" type="text" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autofocus></label>
+        <th:block th:unless="${binding}">
+            <label>新密码（可选）<input name="password" type="password" autocomplete="new-password" minlength="8" placeholder="只找回用户名可留空"></label>
+            <label>确认新密码<input name="confirm" type="password" autocomplete="new-password" minlength="8"></label>
+        </th:block>
+        <button type="submit" th:text="${binding ? '验证并绑定' : '验证并找回'}"></button>
+        <a class="action-link" th:href="@{__${route}__(channel=${channel})}">更换地址或重新获取</a>
+    </form>
+    <a th:href="${binding} ? @{/me} : @{/login}" th:text="${binding ? '返回账号页' : '返回登录'}"></a>
+</section>
+</main>
+<footer th:replace="~{fragments/layout :: foot}"></footer>
+</body></html>

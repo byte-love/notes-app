@@ -13,6 +13,10 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
 
     Optional<AppUser> findByUsername(String username);
 
+    Optional<AppUser> findByVerifiedEmail(String email);
+
+    Optional<AppUser> findByVerifiedPhone(String phone);
+
     boolean existsByUsername(String username);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

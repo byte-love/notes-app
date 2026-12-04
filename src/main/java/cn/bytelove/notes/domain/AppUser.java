@@ -12,6 +12,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "app_user")
 public class AppUser {
 
@@ -37,6 +38,16 @@ public class AppUser {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
+
+    @Column(name = "verified_email", length = 254)
+    private String verifiedEmail;
+    @Column(name = "verified_phone", length = 16)
+    private String verifiedPhone;
+
+    public String getVerifiedEmail() { return verifiedEmail; }
+    public String getVerifiedPhone() { return verifiedPhone; }
+    public void setVerifiedEmail(String email) { verifiedEmail = email; }
+    public void setVerifiedPhone(String phone) { verifiedPhone = phone; }
 
     protected AppUser() {
     }
