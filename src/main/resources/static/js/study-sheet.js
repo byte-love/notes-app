@@ -52,6 +52,18 @@
     function start(sheet, exam, questionsData) {
         if (sheet.version !== 1 || !sheet.nodes.length) throw new Error('Unknown study sheet');
         root.replaceChildren(...sheet.nodes.map(node => makeNode(node)));
+        // 两种阅读稿共享导航。桌面保留原题名，窄屏只展示原卷题号。
+        for (const link of root.querySelectorAll('.q-list a')) {
+            const number = link.querySelector('.q-no')?.textContent.trim();
+            if (!number) continue;
+            const full = document.createElement('span');
+            full.className = 'question-nav-full';
+            full.append(...link.childNodes);
+            const compact = document.createElement('span');
+            compact.className = 'question-nav-compact';
+            compact.textContent = /^\d+$/.test(number) ? '第' + number + '题' : number;
+            link.append(full, compact);
+        }
         const questions = [...root.querySelectorAll('.question')];
         const methods = new Map(sheet.methods.map(method => [method.id, method]));
         const byId = id => document.getElementById(id);

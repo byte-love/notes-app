@@ -302,6 +302,14 @@ a,button,label,input {
     font-weight: 540;
 }
 
+.question-nav-full {
+    display: contents;
+}
+
+.question-nav-compact {
+    display: none;
+}
+
 .q-list a:hover {
     background: #eaf0f7;
 }
@@ -1172,28 +1180,26 @@ tbody th {
 
     .q-list {
         display: flex;
-        gap: 4px;
         flex-wrap: wrap;
+        gap: 6px;
     }
 
     .q-list a {
-        min-height: 35px;
-        padding: 3px 8px;
+        justify-content: center;
+        min-height: 44px;
+        padding: 6px 12px;
+        border-color: #dce4ef;
+        background: white;
     }
 
-    .q-no {
-        height: 24px;
-        width: 24px;
-        font-size: 12px;
+    .question-nav-full {
+        display: none;
     }
 
-    .q-name {
-        font-size: 12px;
-    }
-
-    .flag-dot {
-        width: 4px;
-        height: 4px;
+    .question-nav-compact {
+        display: inline;
+        font-weight: 650;
+        white-space: nowrap;
     }
 
     .page-head {
@@ -1280,43 +1286,6 @@ tbody th {
         min-height: 33px;
         padding: 4px 13px;
         font-size: 13px;
-    }
-
-    .q-list {
-        display: grid;
-        grid-template-columns: repeat(5,minmax(0,1fr));
-        gap: 4px;
-    }
-
-    .q-list a {
-        justify-content: center;
-        border-color: #dce4ef;
-        border-radius: 6px;
-        background: white;
-        min-height: 34px;
-    }
-
-    .q-list a .q-name,.q-list a .flag-dot {
-        display: none;
-    }
-
-    .q-no,.q-list a[aria-current=page] .q-no {
-        background: transparent;
-        color: inherit;
-        font-size: 13px;
-        width: auto;
-        height: auto;
-    }
-
-    .q-no:before {
-        content: "题";
-        font: 500 10px var(--sans);
-        margin-right: 2px;
-    }
-
-    .q-no {
-        display: inline-flex;
-        align-items: baseline;
     }
 
     .question,.map-view {
