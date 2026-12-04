@@ -54,6 +54,53 @@ sudo /opt/deploy/psql.sh "select count(*) from content_item" prod   # 第二个�
 
 通过部署环境传入凭据并重启服务。未配置的渠道在网页上显示「尚未开通」。配置后分别用实际测试邮箱和手机完成收码验收。验证码有效期十分钟，同一地址一分钟内只能请求一次。当前单实例在内存中校验一次性挑战，服务重启后需要重新获取。
 
+### 测试站首次开通验证码
+
+1. 在阿里云控制台搜索「邮件推送」，开通后切到「华东 1（杭州）」。在「发信域名」添加自有域名的子域，例如 `mail.byte-love.cn`。打开该条「域名配置」，到域名的 DNS 服务商逐条添加页面给出的记录和值。回到邮件推送点「验证」。验证通过后，在「发信地址」点「新建发信地址」，关联该子域，填写前缀（例如 `verify`），类型选「触发邮件」。记下完整发信地址。[阿里云邮箱配置](https://help.aliyun.com/zh/direct-mail/getting-started/simplified-procedure-of-configuring-email-delivery)
+2. 在控制台搜索「短信服务」，开通后进「国内消息 → 资质管理 → 新增资质」。国内签名报备需要企业资质，个人认证账号可使用符合要求的企业授权。仅有个人自用资质时，可以先开通邮箱。到「签名管理」申请签名，再到「模板管理」创建「验证码」模板。内容可提交「您的验证码为 ${code}，10分钟内有效，请勿向他人泄露。」变量名须为 `code`。审核通过、签名可发送后，记录签名文字和以 `SMS_` 开头的模板 CODE。[短信申请步骤](https://help.aliyun.com/zh/sms/getting-started/get-started-with-sms/) · [资质要求](https://help.aliyun.com/zh/sms/user-guide/sms-qualification-quick-guide-for-beginners)
+3. 在「访问控制 RAM → 身份管理 → 用户」创建一个专供测试站调用 API 的用户。在「权限管理 → 权限策略 → 创建权限策略 → 脚本编辑」保存下方策略，再在用户的「权限管理」中授予该策略。使用该用户的 AccessKey，由本人私下保存 ID 和 Secret。[创建 RAM 用户](https://help.aliyun.com/zh/ram/user-guide/create-a-ram-user) · [自定义权限策略](https://help.aliyun.com/zh/ram/create-a-custom-policy)
+
+```json
+{
+  "Version": "1",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["dm:SingleSendMail", "dysms:SendSms"],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+4. 在测试服务器管理员终端为 `notes-app-dev` 准备仅 root 可读的配置文件。以下命令保留已有文件内容。
+
+```bash
+sudo install -d -m 0700 /etc/notes-app-dev
+sudo touch /etc/notes-app-dev/verification.env
+sudo chmod 0600 /etc/notes-app-dev/verification.env
+sudoedit /etc/notes-app-dev/verification.env
+```
+
+每行填写一个实际值。先配邮箱时可以暂时省略两行短信参数。示例均为占位符。
+
+```ini
+NOTES_VERIFY_ACCESS_KEY_ID=填写测试站RAM用户的ID
+NOTES_VERIFY_ACCESS_KEY_SECRET=填写对应的Secret
+NOTES_VERIFY_EMAIL_FROM=填写杭州区域的完整发信地址
+NOTES_VERIFY_SMS_SIGN=填写审核通过的签名文字
+NOTES_VERIFY_SMS_TEMPLATE=填写SMS_开头的模板CODE
+```
+
+5. 运行 `sudo systemctl edit notes-app-dev`，在可编辑区域添加以下内容，保留已有配置。保存后执行 `sudo systemctl daemon-reload`、`sudo systemctl restart notes-app-dev`，用 `systemctl is-active notes-app-dev` 查看状态。
+
+```ini
+[Service]
+EnvironmentFile=/etc/notes-app-dev/verification.env
+```
+
+6. 用专门的测试账号打开「设置 → 账号找回」，分别选择邮箱、手机号，填写本人可收信的真实地址和中国大陆手机号，输入当前密码获取验证码。每个渠道都要用收到的验证码确认绑定，再从新的未登录窗口打开「忘记用户名或密码？」。分别用邮箱和手机号收取新的验证码找回用户名，核对是否为该测试账号。如需验密码重置，只操作该专用测试账号，使用新密码登录核验。每次收码和验证操作在同一浏览器会话完成。测试站可经项目 SSH 隧道访问 `http://127.0.0.1:8180/app/recover`。
+
 ## 日常开发
 
 ```bash

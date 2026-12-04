@@ -9,6 +9,8 @@
     const ACTIVE = 'agent-active:' + user;
     const GEO = 'agent-geo:' + user;
     const MODEL_KEY = 'agent-model:' + user;
+    const BUBBLE_KEY = 'agent-bubbles:' + user;
+    const bubbleThemes = { tide: '海盐蓝', journal: '方格手帐', jade: '青瓷' };
     const LOOK_KEY = 'agent-appearance:' + user;
 
     const MODELS = {
@@ -242,7 +244,17 @@
             <span class="ai-title">AI 助手</span>
             <span class="ai-ctx" hidden></span>
             <button type="button" class="ai-icon ai-key" aria-label="API Key">${iconKey}</button>
+            <button type="button" class="ai-bubble-toggle" aria-controls="ai-bubble-picker" aria-expanded="false">
+                ${svg('M4 4h16v12H9l-5 4zM8 8h8M8 12h4')}气泡
+            </button>
             <button type="button" class="ai-x" aria-label="关闭">×</button>
+        </div>
+        <div class="ai-bubble-picker" id="ai-bubble-picker" role="group" aria-label="聊天气泡样式" hidden>
+            ${Object.entries(bubbleThemes).map(([id, label]) => `
+                <button type="button" data-bubble="${id}" aria-pressed="false">
+                    <span class="ai-bubble-sample" aria-hidden="true"><i></i><i></i></span>
+                    <span>${label}</span>
+                </button>`).join('')}
         </div>
         <div class="ai-shell">
             <aside class="ai-side">
@@ -268,17 +280,17 @@
                 <div class="ai-attach" hidden></div>
                 <div class="ai-foot">
                     <div class="ai-foot-row">
-                        <select class="ai-model"></select>
+                        <select class="ai-model" aria-label="对话模型"></select>
                         <span class="ai-usage"></span>
                     </div>
-                    <span class="ai-hint"></span>
+                    <details class="ai-model-info"><summary>模型与计费说明</summary><span class="ai-hint"></span></details>
                 </div>
                 <div class="ai-quotebar" hidden>
                     <span class="ai-quote-text"></span>
                     <button type="button" class="ai-quote-x" aria-label="取消引用">×</button>
                 </div>
                 <div class="ai-compose">
-                    <textarea rows="3"></textarea>
+                    <textarea rows="2" aria-label="消息" placeholder="输入问题，或附上题目图片…"></textarea>
                     <button type="button" class="btn-quiet ai-file" aria-label="上传文件">${svg('M21 12.5 12 21a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 19a2 2 0 0 1-3-3l8-8')}</button>
                     <button type="button" class="btn-quiet ai-send">发送</button>
                 </div>
@@ -286,6 +298,34 @@
             </div>
         </div>`;
     document.body.appendChild(panel);
+    const bubbleToggle = panel.querySelector('.ai-bubble-toggle');
+    const bubblePicker = panel.querySelector('.ai-bubble-picker');
+    function applyBubbles(theme) {
+        panel.dataset.bubble = Object.hasOwn(bubbleThemes, theme) ? theme : 'tide';
+        for (const button of bubblePicker.querySelectorAll('button')) {
+            button.setAttribute('aria-pressed', String(button.dataset.bubble === panel.dataset.bubble));
+        }
+    }
+    function showBubbles(open) {
+        bubblePicker.hidden = !open;
+        bubbleToggle.setAttribute('aria-expanded', String(open));
+    }
+    applyBubbles(readRaw(BUBBLE_KEY));
+    bubbleToggle.addEventListener('click', () => showBubbles(bubblePicker.hidden));
+    bubblePicker.addEventListener('click', event => {
+        const choice = event.target.closest('button');
+        if (!choice) return;
+        applyBubbles(choice.dataset.bubble);
+        writeRaw(BUBBLE_KEY, panel.dataset.bubble);
+        showBubbles(false);
+        bubbleToggle.focus();
+    });
+    panel.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !bubblePicker.hidden) {
+            showBubbles(false);
+            bubbleToggle.focus();
+        }
+    });
     function proposalControls(p, kept = () => {}) {
         const card = document.createElement('div');
         card.className = 'ai-proposal';
@@ -1596,6 +1636,7 @@
     };
 
     const close = () => {
+        showBubbles(false);
         panel.hidden = true;
         fab.setAttribute('aria-expanded', 'false');
     };
