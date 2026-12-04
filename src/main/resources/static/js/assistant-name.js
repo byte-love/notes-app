@@ -1,59 +1,23 @@
-// 访客名字只暂存在当前标签页，登录后从账号读取。
+// 访客在当前标签页取名，登录后沿用到当前浏览器中的账号。
 (() => {
     const user = document.querySelector('meta[name="user-name"]')?.content;
     const guestKey = 'notes.assistant.guest-name';
-    const legacyKey = 'notes.assistant.name.' + user;
-    const pendingKey = 'notes.assistant.pending-name.' + user;
+    const accountKey = 'notes.assistant.name.' + user;
+    const loginEntry = new URLSearchParams(location.search).get('assistant') === 'open';
     let name = '';
-    let candidate = '';
     try {
-        const guest = sessionStorage.getItem(guestKey) || '';
+        const guestName = sessionStorage.getItem(guestKey) || '';
         if (user) {
-            if (guest) {
-                sessionStorage.setItem(pendingKey, guest);
-                sessionStorage.removeItem(guestKey);
+            name = localStorage.getItem(accountKey) || '';
+            if (guestName && (loginEntry || !name)) {
+                name = guestName;
+                localStorage.setItem(accountKey, name);
             }
-            candidate = localStorage.getItem(legacyKey) || sessionStorage.getItem(pendingKey) || '';
+            sessionStorage.removeItem(guestKey);
         } else {
-            name = guest;
+            name = guestName;
         }
-    } catch { /* 禁用浏览器存储也能使用账号昵称。 */ }
-
-    const endpoint = App.root + '/api/agent/name';
-    async function readProfile(response) {
-        if (!response.ok) throw new Error('请求失败');
-        const profile = await response.json();
-        if (profile.account !== user) throw new Error('登录账号已变更');
-        return profile.name || '';
-    }
-    async function save(value, onlyIfMissing) {
-        if (!user) {
-            try { sessionStorage.setItem(guestKey, value); } catch { /* 本页仍可使用。 */ }
-            return value;
-        }
-        return readProfile(await App.post(endpoint, {account:user, name:value, onlyIfMissing}));
-    }
-
-    let syncing;
-    function sync() {
-        if (!user) return Promise.resolve(name);
-        if (!syncing) syncing = (async () => {
-            if (candidate) {
-                // 多台旧设备同时迁移时，保留账号中最先保存的名字。
-                name = await save(candidate, true);
-                candidate = '';
-                try {
-                    sessionStorage.removeItem(pendingKey);
-                    localStorage.removeItem(legacyKey);
-                } catch { /* 服务端已经保存。 */ }
-            } else {
-                name = await readProfile(await fetch(endpoint, {cache:'no-store'}));
-            }
-            return name;
-        })().finally(() => { syncing = null; });
-        return syncing;
-    }
-    if (candidate) sync().catch(() => {}); // 首次打开助手时会重试。
+    } catch { /* 仍可在当前页面使用所选名字。 */ }
 
     let pending;
     function ask() {
@@ -61,43 +25,33 @@
         const dialog = document.querySelector('#assistant-name-template').content.firstElementChild.cloneNode(true);
         document.body.append(dialog);
         const input = dialog.querySelector('input');
-        const error = dialog.querySelector('[data-name-error]');
         if (name) dialog.querySelector('h2').textContent = '修改助手名字';
         input.value = name;
         let choice = '';
-        let saving = false;
-        async function confirm(value) {
-            if (saving) return;
-            saving = true;
-            for (const el of dialog.querySelector('form').elements) el.disabled = true;
-            try {
-                choice = await save(value, !name);
-                name = choice;
-                dialog.close();
-            } catch {
-                error.textContent = '名字未保存。请检查网络和登录状态，再试一次。';
-                error.hidden = false;
-                for (const el of dialog.querySelector('form').elements) el.disabled = false;
-                input.focus();
-            } finally {
-                saving = false;
-            }
-        }
-        dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
         dialog.querySelector('form').addEventListener('submit', event => {
             event.preventDefault();
-            const value = input.value.trim();
-            if (!value) {
+            choice = input.value.trim();
+            if (!choice) {
                 input.setCustomValidity('请输入名字，或选用「笔记助手」。');
                 input.reportValidity();
                 return;
             }
-            confirm(value);
+            dialog.close();
         });
         input.addEventListener('input', () => input.setCustomValidity(''));
-        dialog.querySelector('[data-default]').onclick = () => confirm('笔记助手');
+        dialog.querySelector('[data-default]').onclick = () => {
+            choice = '笔记助手';
+            dialog.close();
+        };
         dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
         pending = new Promise(resolve => dialog.addEventListener('close', () => {
+            if (choice) {
+                name = choice;
+                try {
+                    if (user) localStorage.setItem(accountKey, name);
+                    else sessionStorage.setItem(guestKey, name);
+                } catch { /* 当前页面继续使用内存中的名字。 */ }
+            }
             dialog.remove();
             pending = null;
             resolve(choice);
@@ -106,16 +60,7 @@
         input.select();
         return pending;
     }
-
-    async function open() {
-        try {
-            return await sync() || await ask();
-        } catch {
-            window.alert('暂时无法读取账号中的助手名字。请检查网络和登录状态，再打开助手。');
-            return '';
-        }
-    }
-    window.AssistantName = {get: () => name, open, ask};
+    window.AssistantName = {get: () => name, ask};
 
     const guest = document.querySelector('.guest-assistant');
     if (!guest) return;

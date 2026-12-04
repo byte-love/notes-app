@@ -9,7 +9,7 @@ function loadScript(src, integrity) {
             script.referrerPolicy = 'no-referrer';
         }
         script.onload = resolve;
-        script.onerror = () => { script.remove(); reject(new Error('笔记助手绘制库加载失败')); };
+        script.onerror = () => { script.remove(); reject(new Error('鲸鱼娘绘制库加载失败')); };
         document.head.append(script);
     });
 }
@@ -60,8 +60,7 @@ export async function mountWhale(button, art, reducedMotion) {
             const active = !lost && !document.hidden && !button.hidden && !reducedMotion.matches && !navigator.connection?.saveData;
             if (active) {
                 resize();
-                // Pixi 在经过的时间为零时跳过模型更新。先算出一帧再揭开画布，避免桌面道具闪现。
-                model.update(1000 / app.ticker.maxFPS);
+                model.update(0);
                 app.render();
                 app.start();
             } else {

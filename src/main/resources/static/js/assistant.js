@@ -1,4 +1,4 @@
-// 站内助手：笔记助手入口与可拖动、缩放的对话窗。会话、key、模型选择按账号保存在本机。
+// 站内助手：鲸鱼娘入口与可拖动、缩放的对话窗。会话、key、模型选择按账号保存在本机。
 (() => {
     const meta = (name) => (document.querySelector('meta[name="' + name + '"]') || {}).content || '';
     const user = document.body.dataset.practice === 'ai' ? 'guide-demo' : meta('user-name');
@@ -187,7 +187,7 @@
         return blocks;
     };
 
-    /* ---------- 笔记助手入口 ---------- */
+    /* ---------- 鲸鱼娘入口 ---------- */
     const whaleArt = App.root + '/img/assistant-looks/';
     // /img 使用长期缓存，更新导出的素材时一起递增版本。
     const artVersion = '?v=1';
@@ -463,7 +463,7 @@
 
     if (document.body.dataset.practice === 'ai') {
         portrait.src = lookImage(currentLook, '-still');
-        panel.querySelector('.ai-title').textContent = '笔记助手 · 演示模式';
+        panel.querySelector('.ai-title').textContent = '鲸鱼娘 · 演示模式';
         document.addEventListener('guide-proposal', event => {
             const {card, write, ignore} = proposalControls(event.detail);
             write.dataset.guideWrite = '';
@@ -1613,7 +1613,7 @@
     });
 
     const open = async () => {
-        if (!await AssistantName.open()) return;
+        if (!AssistantName.get() && !await AssistantName.ask()) return;
         renderName();
         panel.hidden = false;
         fab.setAttribute('aria-expanded', 'true');
