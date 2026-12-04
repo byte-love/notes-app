@@ -11,7 +11,7 @@
     <!-- 术语解释的编辑入口：管理员才有，浮窗里点一下就能改 / 删 / 新增 -->
     <meta name="glossary-endpoint" th:if="${glossaryAdmin}" th:content="@{/glossary}">
     <title th:text="${pageTitle}">notes</title>
-    <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
+    <link rel="icon" th:href="@{/img/assistant-looks/whale-tab.png(v=1)}" type="image/png" sizes="96x96">
     <script th:inline="javascript">
         (() => {
             try {
@@ -74,7 +74,7 @@
                 <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <path d="m12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5"/>
                 </svg>技术广场</a>
-            <a sec:authorize="isAuthenticated()" class="tab" th:href="@{/quest}"
+            <a class="tab" th:href="@{/quest}"
                th:classappend="${tabActive == 'quest'} ? 'is-active'">
                 <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <rect x="3.5" y="3.5" width="17" height="17" rx="2"/>
@@ -92,7 +92,7 @@
                 </svg>更新日志</a>
         </nav>
         <div class="header-tools">
-            <a sec:authorize="isAuthenticated()" th:href="@{/settings}">设置</a>
+            <a th:href="@{/settings}">设置</a>
             <a sec:authorize="isAuthenticated()" th:href="@{/admin}">管理</a>
             <a sec:authorize="isAuthenticated()" th:if="${navUser != null}"
                th:href="@{/me}" class="user-entry" th:title="${navUser.name()}">
@@ -130,9 +130,50 @@
     </th:block>
 </div>
 
+<th:block th:fragment="assistantName">
+    <template id="assistant-name-template">
+        <dialog class="assistant-name-dialog" aria-labelledby="assistant-name-heading">
+            <form>
+                <div class="assistant-name-header">
+                    <span class="assistant-name-mark" aria-hidden="true"></span>
+                    <h2 id="assistant-name-heading">你好，我是你的笔记助手</h2>
+                </div>
+                <label for="assistant-name-input">你想怎么称呼我？</label>
+                <input id="assistant-name-input" name="nickname" maxlength="24" placeholder="输入你喜欢的名字（如：大肥鱼）" required autofocus autocomplete="off">
+                <div class="guest-assistant-actions">
+                    <button type="submit" class="primary-action">用这个名字</button>
+                    <button type="button" class="btn-quiet" data-default>就叫笔记助手</button>
+                    <button type="button" class="btn-quiet" data-cancel>稍后再说</button>
+                </div>
+            </form>
+        </dialog>
+    </template>
+    <script th:src="${@uiAssets.url('js/assistant-name.js')}" defer></script>
+</th:block>
+
 <th:block th:fragment="foot">
-<script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/float.js')}" defer></script>
+<script th:src="${@uiAssets.url('js/float.js')}" defer></script>
+<th:block th:replace="~{fragments/layout :: assistantName}"></th:block>
+<div sec:authorize="!isAuthenticated()" class="guest-assistant">
+    <button type="button" class="ai-fab" aria-label="AI 助手" aria-haspopup="dialog">
+        <img th:src="@{/img/assistant-looks/A-still.webp(v=1)}" alt="" draggable="false">
+    </button>
+    <dialog id="guest-assistant-login" aria-labelledby="guest-assistant-title">
+        <div class="assistant-name-header">
+            <span class="assistant-name-mark" aria-hidden="true"></span>
+            <h2 id="guest-assistant-title">和笔记助手聊聊</h2>
+        </div>
+        <p>登录后连接你的 DeepSeek API Key，就能提问、看解析，也能把解答收进笔记。</p>
+        <div class="guest-assistant-actions">
+            <a class="primary-action" th:href="@{/login(assistant=true)}">登录</a>
+            <a th:if="${registerEnabled}" th:href="@{/register(assistant=true)}">注册账号</a>
+            <button type="button" class="btn-quiet" data-rename>改名字</button>
+            <form method="dialog"><button type="submit" class="btn-quiet">稍后再说</button></form>
+        </div>
+    </dialog>
+</div>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/study-timer.js')}" defer></script>
+<script sec:authorize="isAuthenticated()" th:data-exam-module="${@uiAssets.url('js/exam-photo.js')}" th:data-math-lib="@{/webjars/katex/0.18.11/dist/katex.min.js}" th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}" th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/assistant.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/csrf.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/confirm.js')}" defer></script>

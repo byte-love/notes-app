@@ -1,7 +1,7 @@
 // 站内助手：鲸鱼娘入口与可拖动、缩放的对话窗。会话、key、模型选择按账号保存在本机。
 (() => {
     const meta = (name) => (document.querySelector('meta[name="' + name + '"]') || {}).content || '';
-    const user = meta('user-name');
+    const user = document.body.dataset.practice === 'ai' ? 'guide-demo' : meta('user-name');
     if (!user) return;
 
     const KEY = 'agent-key:' + user;
@@ -182,7 +182,6 @@
         if (blocks.every((b) => b.type === 'text')) {
             return blocks.map((b) => b.text).join('\n\n');
         }
-        if (blocks.length === 1) return blocks[0];
         return blocks;
     };
 
@@ -252,12 +251,14 @@
                 <div class="ai-chatlist"></div>
             </aside>
             <div class="ai-main">
-                <div class="ai-msgs"></div>
-                <button type="button" class="ai-down" aria-label="回到底部">↓</button>
+                <div class="ai-transcript">
+                    <div class="ai-msgs"></div>
+                    <button type="button" class="ai-down" aria-label="回到底部" hidden>↓</button>
+                </div>
                 <div class="ai-keybox">
                     <div class="ai-keyrow">
                         <label>DeepSeek API Key</label>
-                        <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">获取</a>
+                        <a class="action-link" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">获取</a>
                     </div>
                     <p class="ai-keytip">还没有 Key？点「获取」打开 DeepSeek 开放平台，登录后进 API keys 新建一个，
                         把生成的那串 Key 粘到下面保存就行。</p>
@@ -281,10 +282,171 @@
                     <button type="button" class="btn-quiet ai-file" aria-label="上传文件">${svg('M21 12.5 12 21a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 19a2 2 0 0 1-3-3l8-8')}</button>
                     <button type="button" class="btn-quiet ai-send">发送</button>
                 </div>
-                <input class="ai-file-input" type="file" accept=".md,.txt,.pdf" hidden>
+                <input class="ai-file-input" type="file" accept="image/*,.md,.txt,.pdf" multiple hidden>
             </div>
         </div>`;
     document.body.appendChild(panel);
+    function proposalControls(p, kept = () => {}) {
+        const card = document.createElement('div');
+        card.className = 'ai-proposal';
+        const title = document.createElement('div');
+        title.className = 'ai-proposal-title';
+        const body = document.createElement('div');
+        body.className = 'ai-proposal-body';
+        const actions = document.createElement('div');
+        actions.className = 'ai-proposal-actions';
+        function button(text) {
+            const el = document.createElement('button');
+            el.type = 'button';
+            el.className = 'btn-quiet';
+            el.textContent = text;
+            return el;
+        }
+        const edit = button('修改解析'), write = button('写入'), ignore = button('忽略');
+        edit.classList.add('ai-edit-draft');
+        actions.append(edit, write, ignore);
+        card.append(title, body, actions);
+        function preview() {
+            title.textContent = p.title || p.slug || '';
+            const sheet = p.studySheet && JSON.parse(p.studySheet);
+            if (sheet && sheet.layout === 'solved-note') {
+                const question = sheet.questions[0];
+                const stem = document.createElement('p');
+                stem.className = 'exam-text';
+                stem.textContent = question.stem;
+                const answer = document.createElement('p');
+                const label = document.createElement('strong');
+                label.textContent = '答案';
+                const result = document.createElement('span');
+                result.className = 'exam-text';
+                result.textContent = question.answer;
+                answer.append(label,result);
+                body.classList.add('ai-solved-preview');
+                body.replaceChildren(stem, answer);
+                QuestionFields.typesetPreview(body);
+                return;
+            }
+            const text = p.body || p.oldBody || '';
+            body.textContent = text.length > 600 ? text.slice(0, 600) + '…' : text;
+        }
+        preview();
+        edit.onclick = () => {
+            const editor = document.createElement('div');
+            editor.className = 'ai-proposal-editor';
+            const editHeading = document.createElement('h3');
+            editHeading.textContent = '修改解析';
+            editor.append(editHeading);
+            function field(label, el) {
+                const row = document.createElement('label');
+                row.textContent = label;
+                row.append(el);
+                editor.append(row);
+                return el;
+            }
+            const heading = field('笔记标题', document.createElement('input'));
+            heading.maxLength = 200;
+            heading.value = p.title || '';
+            const fields = document.createElement('div');
+            fields.className = 'draft-fields';
+            const exam = p.studySheet ? JSON.parse(p.studySheet) : null;
+            let selected = 0, picker, text;
+            if (exam) {
+                if (exam.questions.length > 1) {
+                    picker = field('选择题目', document.createElement('select'));
+                    exam.questions.forEach((q, i) => picker.add(new Option(q.number + ' · ' + q.topic, String(i))));
+                }
+                editor.append(fields);
+                const show = () => {
+                    QuestionFields.render(fields, exam.questions[selected]);
+                    card.dispatchEvent(new Event('draft-editing'));
+                };
+                if (picker) picker.onchange = () => {
+                    exam.questions[selected] = QuestionFields.read(fields);
+                    selected = picker.selectedIndex;
+                    show();
+                };
+                show();
+            } else if (p.body != null) {
+                text = field('解析正文', document.createElement('textarea'));
+                text.rows = 7;
+                text.maxLength = 200000;
+                text.value = p.body;
+            }
+            const status = document.createElement('p');
+            status.setAttribute('role', 'alert');
+            const keep = button('保留修改'), cancel = button('取消');
+            const bar = document.createElement('div');
+            bar.className = 'ai-proposal-actions';
+            bar.append(keep, cancel);
+            editor.append(status, bar);
+            card.replaceChildren(editor);
+            function close() {
+                preview();
+                card.replaceChildren(title, body, actions);
+                card.dispatchEvent(new Event('draft-closed'));
+                edit.focus();
+            }
+            cancel.onclick = close;
+            keep.onclick = () => {
+                const name = heading.value.trim();
+                if (!name && (p.title || p.action === 'create' || exam)) {
+                    status.textContent = '请填写笔记标题。'; heading.focus(); return;
+                }
+                if (text && !text.value.trim()) {
+                    status.textContent = '请填写解析正文。'; text.focus(); return;
+                }
+                if (exam) {
+                    exam.questions[selected] = QuestionFields.read(fields);
+                    const invalid = exam.questions.findIndex(q => QuestionFields.error(q));
+                    if (invalid >= 0) {
+                        selected = invalid;
+                        if (picker) picker.selectedIndex = invalid;
+                        QuestionFields.render(fields, exam.questions[selected]);
+                        card.dispatchEvent(new Event('draft-editing'));
+                        status.textContent = QuestionFields.error(exam.questions[selected]);
+                        return;
+                    }
+                    exam.title = name;
+                    p.studySheet = JSON.stringify(exam);
+                    p.body = exam.questions.map(q => [q.number + ' · ' + q.topic, q.stem, ...q.steps, q.answer, q.review].filter(Boolean).join('\n')).join('\n\n');
+                } else if (text) p.body = text.value.trim();
+                p.title = name || null;
+                p.revised = true;
+                kept();
+                close();
+            };
+            card.dispatchEvent(new Event('draft-editing'));
+            heading.focus();
+        };
+        return {card, write, ignore, edit};
+    }
+
+    if (document.body.dataset.practice === 'ai') {
+        portrait.src = lookImage(currentLook, '-still');
+        panel.querySelector('.ai-title').textContent = '鲸鱼娘 · 演示模式';
+        document.addEventListener('guide-proposal', event => {
+            const {card, write, ignore} = proposalControls(event.detail);
+            write.dataset.guideWrite = '';
+            ignore.dataset.guideIgnore = '';
+            panel.querySelector('.ai-msgs').append(card);
+        });
+        return;
+    }
+    const nameButton = document.createElement('button');
+    nameButton.type = 'button';
+    nameButton.className = 'ai-title ai-rename';
+    nameButton.title = '修改助手名字';
+    panel.querySelector('.ai-title').replaceWith(nameButton);
+    function renderName() {
+        const name = AssistantName.get();
+        nameButton.textContent = name || 'AI 助手';
+        nameButton.setAttribute('aria-label', nameButton.textContent + '，修改名字');
+        if (name) fab.setAttribute('aria-label', '和' + name + '聊聊');
+    }
+    renderName();
+    nameButton.onclick = async () => {
+        if (await AssistantName.ask()) renderName();
+    };
     const credit = document.createElement('a');
     credit.className = 'ai-whale-credit';
     credit.target = '_blank';
@@ -605,7 +767,8 @@
 
     const fmtCost = (model, usage) => {
         const m = MODELS[model] || MODELS['deepseek-flash'];
-        const cost = ((usage.prompt || 0) * m.inPrice + (usage.completion || 0) * m.outPrice) / 1_000_000;
+        const cost = ((usage.billedPrompt ?? usage.prompt ?? 0) * m.inPrice
+            + (usage.billedCompletion ?? usage.completion ?? 0) * m.outPrice) / 1_000_000;
         return '$' + cost.toFixed(4);
     };
 
@@ -733,7 +896,7 @@
         ? '我是站内助手：可以解释这篇里的句子、把内容整理成新笔记、改这篇，或者搜以前的笔记。直接说就行。'
         : '我是站内助手：可以解释笔记里的句子、整理成新笔记、搜以前的笔记。直接说就行。');
 
-    const append = (cls, text) => {
+    const append = (cls, text, follow = true) => {
         const line = document.createElement('div');
         line.className = 'ai-row ' + cls;
         const el = document.createElement('div');
@@ -750,7 +913,7 @@
         copy.addEventListener('click', () => {
             const fallback = () => {
                 const ta = document.createElement('textarea');
-                ta.value = text;
+                ta.value = el.textContent;
                 ta.style.position = 'fixed';
                 ta.style.opacity = '0';
                 document.body.appendChild(ta);
@@ -761,7 +924,7 @@
                 ta.remove();
             };
             if (window.isSecureContext && navigator.clipboard) {
-                navigator.clipboard.writeText(text).catch(fallback);
+                navigator.clipboard.writeText(el.textContent).catch(fallback);
             } else {
                 fallback();
             }
@@ -779,7 +942,7 @@
         quoteBtn.setAttribute('aria-label', '引用');
         quoteBtn.innerHTML = iconQuote;
         quoteBtn.addEventListener('click', () => {
-            quote = { text: text.length > 800 ? text.slice(0, 800) : text };
+            quote = { text: el.textContent.slice(0, 800) };
             renderQuote();
             input.focus();
         });
@@ -787,7 +950,7 @@
         acts.append(copy, quoteBtn);
         line.append(el, acts);
         msgs.appendChild(line);
-        msgs.scrollTop = msgs.scrollHeight;
+        if (follow) msgs.scrollTop = msgs.scrollHeight;
         return el;
     };
 
@@ -841,56 +1004,42 @@
     };
 
     const renderProposal = (p) => {
-        const card = document.createElement('div');
-        card.className = 'ai-proposal';
-        const title = document.createElement('div');
-        title.className = 'ai-proposal-title';
-        title.textContent = p.title || p.slug || '';
-        const body = document.createElement('div');
-        body.className = 'ai-proposal-body';
-        const text = p.body || p.oldBody || '';
-        body.textContent = text.length > 600 ? text.slice(0, 600) : text;
-        const actions = document.createElement('div');
-        actions.className = 'ai-proposal-actions';
-        const write = document.createElement('button');
-        write.type = 'button';
-        write.className = 'btn-quiet';
-        write.textContent = '写入';
-        const ignore = document.createElement('button');
-        ignore.type = 'button';
-        ignore.className = 'btn-quiet';
-        ignore.textContent = '忽略';
-
+        const ownerChat = chat;
+        const {card, write, ignore, edit} = proposalControls(p, saveChats);
         write.addEventListener('click', async () => {
-            write.disabled = true;
+            write.disabled = edit.disabled = ignore.disabled = true;
             try {
-                const res = await post('/app/api/agent/apply', { id: p.id });
+                const patch = !p.revised ? null : {title:p.title, body:p.studySheet ? null : p.body,
+                    sheet:p.studySheet ? JSON.parse(p.studySheet) : null};
+                const res = await post(App.root + '/api/agent/apply', {id:p.id, edit:patch});
                 const data = await res.json().catch(() => null);
                 if (!res.ok || !data || !data.ok) {
                     append('error', (data && data.error) || '写入失败');
-                    write.disabled = false;
+                    write.disabled = edit.disabled = ignore.disabled = false;
                     return;
                 }
                 card.replaceChildren();
                 const link = document.createElement('a');
                 link.href = data.url;
-                link.textContent = p.title || data.slug;
-                card.appendChild(link);
-                chat.pending = chat.pending.filter((x) => x.id !== p.id);
+                link.textContent = '查看笔记 →';
+                link.className = 'action-link';
+                const saved = document.createElement('strong');
+                saved.textContent = p.title || data.slug;
+                card.classList.add('ai-saved-note');
+                card.append(saved, link);
+                ownerChat.pending = ownerChat.pending.filter((x) => x.id !== p.id);
                 saveChats();
             } catch (e) {
                 append('error', '写入失败');
-                write.disabled = false;
+                write.disabled = edit.disabled = ignore.disabled = false;
             }
         });
         ignore.addEventListener('click', () => {
             card.remove();
-            chat.pending = chat.pending.filter((x) => x.id !== p.id);
+            ownerChat.pending = ownerChat.pending.filter((x) => x.id !== p.id);
             saveChats();
         });
 
-        actions.append(write, ignore);
-        card.append(title, body, actions);
         msgs.appendChild(card);
     };
 
@@ -993,7 +1142,8 @@
         const img = new Image();
         const src = URL.createObjectURL(file);
         img.onload = () => {
-            const max = 1280;
+            // 保留整页试卷中上下标、根号与几何图标注的笔画。
+            const max = 2304;
             const scale = Math.min(1, max / Math.max(img.width, img.height));
             const canvas = document.createElement('canvas');
             canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -1003,7 +1153,7 @@
             g.fillRect(0, 0, canvas.width, canvas.height);
             g.drawImage(img, 0, 0, canvas.width, canvas.height);
             URL.revokeObjectURL(src);
-            resolve(canvas.toDataURL('image/jpeg', 0.82));
+            resolve(canvas.toDataURL('image/jpeg', 0.89));
         };
         img.onerror = () => {
             URL.revokeObjectURL(src);
@@ -1012,13 +1162,39 @@
         img.src = src;
     });
 
-    const pickImages = async (list) => {
-        for (const file of list.slice(0, 6 - pendingImages.length)) {
-            if (!file.type.startsWith('image/')) continue;
-            const url = await shrinkImage(file);
-            if (url) pendingImages.push(await putImage(url));
+    let attachmentsReady = Promise.resolve();
+    let preparing = 0;
+    const queueFiles = (list) => {
+        const target = chat;
+        preparing++;
+        if (!sending) {
+            sendBtn.disabled = true;
+            sendBtn.textContent = '读取中…';
         }
-        renderAttach();
+        attachmentsReady = attachmentsReady.then(async () => {
+            if (list.filter(f => f.type.startsWith('image/')).length + pendingImages.length > 6) {
+                throw new Error('一次最多发送 6 张照片，请分批选择。');
+            }
+            for (const file of list) {
+                if (chat !== target) return;
+                if (file.type.startsWith('image/')) {
+                    const url = await shrinkImage(file);
+                    if (!url) throw new Error('图片无法读取，请使用 JPG、PNG 或 WebP 照片。');
+                    const block = await putImage(url);
+                    if (chat !== target) return;
+                    pendingImages.push(block);
+                    renderAttach();
+                } else {
+                    await uploadFile(file);
+                }
+            }
+        }).catch(e => append('error', e.message || '读取附件失败')).finally(() => {
+            preparing--;
+            if (!preparing) {
+                sendBtn.disabled = false;
+                if (!sending) sendBtn.textContent = '发送';
+            }
+        });
     };
 
     input.addEventListener('paste', (e) => {
@@ -1029,7 +1205,7 @@
             .filter(Boolean);
         if (!list.length) return;
         e.preventDefault();
-        pickImages(list);
+        queueFiles(list);
     });
 
     const uploadFile = async (file) => {
@@ -1058,8 +1234,7 @@
 
     fileBtn.addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', () => {
-        const f = fileInput.files && fileInput.files[0];
-        if (f) uploadFile(f);
+        if (fileInput.files.length) queueFiles(Array.from(fileInput.files));
         fileInput.value = '';
     });
 
@@ -1098,17 +1273,63 @@
         if (v) downBtn.hidden = true;
     };
 
+    async function readReply(response, update) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        try {
+            while (true) {
+                const {value, done} = await reader.read();
+                buffer += decoder.decode(value, {stream: !done});
+                let newline;
+                while ((newline = buffer.indexOf('\n')) !== -1) {
+                    const frame = JSON.parse(buffer.slice(0, newline));
+                    buffer = buffer.slice(newline + 1);
+                    if (frame.type === 'done') return frame.value;
+                    if (frame.type === 'error') throw new Error(frame.value);
+                    update(frame.type, frame.value);
+                }
+                if (done) throw new Error('回复中断，请重新生成。');
+            }
+        } finally {
+            reader.releaseLock();
+        }
+    }
+
     const runRequest = async () => {
         const target = chat;
         const my = ++reqId;
-        await hydrate(target);
-        msgs.querySelectorAll('.ai-regen').forEach((el) => el.remove());
         setSending(true);
+        msgs.querySelectorAll('.ai-regen').forEach((el) => el.remove());
         const think = thinking();
+        let bubble;
+        let partial = '';
+        const update = (type, value) => {
+            if (my !== reqId || chat !== target) return;
+            const follow = msgs.scrollHeight - msgs.clientHeight - msgs.scrollTop < 64;
+            if (type === 'status') {
+                think.textContent = value;
+                if (!think.isConnected) msgs.append(think);
+            } else if (type === 'delta' && value) {
+                think.remove();
+                bubble ??= append('assistant', '', false);
+                partial += value;
+                if (!bubble.firstChild) bubble.append(document.createTextNode(''));
+                bubble.firstChild.appendData(value);
+            }
+            if (follow) msgs.scrollTop = msgs.scrollHeight;
+        };
         ctl = new AbortController();
         try {
+            const signal = ctl.signal;
+            await hydrate(target);
+            if (my !== reqId || chat !== target) return;
+            signal.throwIfAborted();
             const messages = target.messages.slice(-20).map((m) => ({ role: m.role, content: apiContent(m.content) }));
-            const res = await fetch('/app/api/agent/chat', {
+            const latest = messages[messages.length - 1].content;
+            const photo = Array.isArray(latest) && latest.some(part => part.type === 'image_url');
+            think.textContent = photo ? '正在识别图片…' : '正在等待模型回复…';
+            let res = await fetch(photo ? '/app/api/agent/photo?progressive=true' : '/app/api/agent/chat/stream', {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: {
@@ -1118,20 +1339,39 @@
                 },
                 body: JSON.stringify({
                     messages,
+                    assistantName: AssistantName.get(),
                     contextSlug: locked ? locked.slug : null,
                     model: modelSel.value,
                 }),
-                signal: ctl.signal,
+                signal,
             });
-            const data = await res.json().catch(() => null);
+            let data = res.ok && !photo ? await readReply(res, update) : await res.json().catch(() => null);
+            if (res.ok && photo && data && data.jobId) {
+                const url = '/app/api/agent/photo/' + encodeURIComponent(data.jobId);
+                const cancel = () => fetch(url, {method: 'DELETE', headers: {'X-CSRF-TOKEN': App.csrf()}}).catch(() => {});
+                signal.addEventListener('abort', cancel, {once: true});
+                try {
+                    do {
+                        await new Promise(resolve => setTimeout(resolve, 1100));
+                        res = await fetch(url, {signal, cache: 'no-store'});
+                        data = await res.json().catch(() => null);
+                        if (data?.pending) {
+                            if (data.partial?.length > partial.length) update('delta', data.partial.slice(partial.length));
+                            else if (!partial && data.status) update('status', data.status);
+                        }
+                    } while (res.ok && data && data.pending);
+                } finally {
+                    signal.removeEventListener('abort', cancel);
+                }
+            }
             if (my !== reqId || chat !== target) return;
-            if (!res.ok) {
-                append('error', (data && data.error) || '请求失败');
-                return;
+            if (!res.ok || !data) {
+                throw new Error((data && data.error) || '请求失败');
             }
             const reply = (data && data.reply) || '';
             target.messages.push({ role: 'assistant', content: reply });
-            if (reply) append('assistant', reply);
+            if (bubble) bubble.textContent = reply;
+            else if (reply) append('assistant', reply);
             ((data && data.proposals) || []).forEach((p) => {
                 if (!target.pending.some((x) => x.id === p.id)) target.pending.push(p);
                 renderProposal(p);
@@ -1140,6 +1380,8 @@
                 target.usage = {
                     prompt: data.usage.prompt_tokens,
                     completion: data.usage.completion_tokens || 0,
+                    billedPrompt: data.billedPrompt,
+                    billedCompletion: data.billedCompletion,
                     total: data.usage.total_tokens,
                     limit: data.contextLimit || 1_000_000,
                     model: data.model,
@@ -1148,7 +1390,13 @@
             renderUsage();
             saveChats();
         } catch (e) {
-            if (e.name !== 'AbortError' && my === reqId) append('error', '请求失败');
+            if (my === reqId && chat === target) {
+                if (partial) {
+                    target.messages.push({role:'assistant', content:partial});
+                    saveChats();
+                }
+                if (e.name !== 'AbortError') append('error', e.message || '回复中断，请重新生成。');
+            }
         } finally {
             if (my === reqId) {
                 think.remove();
@@ -1156,13 +1404,12 @@
                 setSending(false);
                 renderRegen();
                 updateDown();
-                msgs.scrollTop = msgs.scrollHeight;
             }
         }
     };
 
     const send = async () => {
-        if (sending) return;
+        if (sending || preparing) return;
         if (!hasKey()) {
             renderKey();
             keyInput.focus();
@@ -1283,6 +1530,8 @@
     });
 
     const open = async () => {
+        if (!AssistantName.get() && !await AssistantName.ask()) return;
+        renderName();
         panel.hidden = false;
         fab.setAttribute('aria-expanded', 'true');
         renderLook();
@@ -1393,4 +1642,10 @@
         if (panel.hidden) open();
         else close();
     });
+    const entry = new URL(location.href);
+    if (entry.searchParams.get('assistant') === 'open') {
+        entry.searchParams.delete('assistant');
+        history.replaceState(history.state, '', entry);
+        open();
+    }
 })();

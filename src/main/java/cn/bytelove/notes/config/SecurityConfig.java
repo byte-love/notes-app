@@ -25,13 +25,18 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // 技术广场、用户指南和更新记录对游客开放，写操作要登录
                         .requestMatchers(HttpMethod.POST, "/explore/copy/**").authenticated()
-                                                .requestMatchers("/explore", "/explore/**", "/guide",
+                        .requestMatchers(HttpMethod.GET, "/guide/practice/ai", "/guide/practice/plaza",
+                                "/guide/practice/quiz", "/guide/practice/sheet").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/guide/practice/check").permitAll()
+                        .requestMatchers("/explore", "/explore/**", "/guide",
                                                         "/changelog", "/updates").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/write", "/quest", "/settings",
+                                "/webjars/katex/0.18.11/dist/katex.min.js").permitAll()
                         .requestMatchers("/", "/notes", "/notes/**", "/projects", "/projects/**",
                                 "/bagu", "/bagu/**", "/interview", "/interview/**", "/algo", "/algo/**",
                                 // /api/ai/** 和 /mcp 是给本地 AI 用的，没有会话，靠 Bearer token 自己鉴权
                                 // /csrf 只回一份当前会话的 token，没有它前端没法在会话换掉后自愈
-                                "/login", "/register", "/csrf", "/api/**", "/mcp", "/css/**", "/js/**", "/img/**",
+                                "/login", "/register", "/interview-start", "/csrf", "/api/**", "/mcp", "/css/**", "/js/**", "/img/**",
                                 "/ui/css/**", "/ui/js/**", "/media/**", "/favicon.ico", "/error").permitAll()
                         .requestMatchers("/admin/**").authenticated()
                         .requestMatchers("/star/**", "/rate/**", "/memo").authenticated()
@@ -43,13 +48,35 @@ public class SecurityConfig {
                         .loginPage("/login")
                         .successHandler((request, response, authentication) -> {
                             attempts.loginSucceeded(authentication.getName());
+                            if ("true".equals(request.getParameter("interviewStart"))) {
+                                response.sendRedirect(request.getContextPath() + "/interview-start");
+                                return;
+                            }
+                            if ("true".equals(request.getParameter("writeNote"))) {
+                                response.sendRedirect(request.getContextPath() + "/write?resume=true");
+                                return;
+                            }
+                            if ("true".equals(request.getParameter("assistant"))) {
+                                response.sendRedirect(request.getContextPath() + "/notes?assistant=open");
+                                return;
+                            }
+                            String next = request.getParameter("next");
+                            if ("quest".equals(next) || "settings".equals(next)) {
+                                response.sendRedirect(request.getContextPath() + "/" + next);
+                                return;
+                            }
                             boolean owner = authentication.getAuthorities().stream()
                                     .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
                             response.sendRedirect(request.getContextPath() + (owner ? "/admin" : "/notes"));
                         })
                         .failureHandler((request, response, exception) -> {
                             attempts.loginFailed(request.getParameter("username"));
-                            response.sendRedirect(request.getContextPath() + "/login?error");
+                            String continuation = "true".equals(request.getParameter("interviewStart"))
+                                    ? "&interviewStart=true" : ("true".equals(request.getParameter("writeNote")) ? "&writeNote=true" : "");
+                            if (continuation.isEmpty() && "true".equals(request.getParameter("assistant"))) continuation = "&assistant=true";
+                            String next = request.getParameter("next");
+                            if (continuation.isEmpty() && ("quest".equals(next) || "settings".equals(next))) continuation = "&next=" + next;
+                            response.sendRedirect(request.getContextPath() + "/login?error" + continuation);
                         })
                         .permitAll()
                 )

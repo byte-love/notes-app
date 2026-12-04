@@ -41,7 +41,7 @@ public class RecommendService {
     }
 
     /** 广场上的一张卡片。count 是这条加它下面所有子孙的条数。 */
-    public record Card(ContentCard item, long count) {
+    public record Card(ContentCard item, long count, List<String> previewTitles) {
         public boolean isContainer() {
             return count > 1;
         }
@@ -95,13 +95,21 @@ public class RecommendService {
         Map<Long, Long> parentOf = effectiveParents(slots);
         Map<Long, List<Long>> childrenOf = childrenMap(slots, parentOf);
 
+        Map<Long, ContentCard> byId = new HashMap<>();
+        for (ContentCard item : pool) byId.put(item.getId(), item);
         List<Card> cards = new ArrayList<>();
         for (ContentCard item : pool) {
             boolean top = !parentOf.containsKey(item.getId());
             if (top && item.getVisibility() == Visibility.PUBLIC) {
                 Set<Long> seen = new HashSet<>();
                 collect(item.getId(), childrenOf, seen);
-                cards.add(new Card(item, seen.size()));
+                List<String> previewTitles = childrenOf.getOrDefault(item.getId(), List.of()).stream()
+                        .map(byId::get)
+                        .filter(child -> child.getVisibility() == Visibility.PUBLIC)
+                        .map(ContentCard::getTitle)
+                        .filter(title -> title != null && !title.isBlank() && !title.equals(item.getTitle()))
+                        .distinct().limit(2).toList();
+                cards.add(new Card(item, seen.size(), previewTitles));
             }
         }
         return cards;
@@ -138,6 +146,18 @@ public class RecommendService {
             }
         }
         return out;
+    }
+
+    public Map<Long, String> previews(List<ContentCard> readable, MarkdownRenderer markdown) {
+        Map<Long, String> titles = new HashMap<>();
+        for (ContentCard card : readable) titles.put(card.getId(), card.getTitle());
+        Map<Long, String> result = new HashMap<>();
+        if (!titles.isEmpty()) {
+            for (var row : items.findBodyPreviews(titles.keySet())) {
+                result.put(row.getId(), markdown.openingExcerpt(row.getOpening(), titles.get(row.getId())));
+            }
+        }
+        return result;
     }
 
     /** 广场的内容池：推荐内容，按目录顺序，不含正文。 */
@@ -216,7 +236,9 @@ public class RecommendService {
      * 根挂到顶层，父节点按 id 映射到新复制出来的节点。
      */
     @Transactional
-    public int copyTo(Long userId, Long sourceId) {
+    public int copyTo(VisibilityService.Viewer viewer, Long sourceId) {
+        Long userId = viewer.userId();
+        categories.lockImport(userId);
         // 已经加过就别再复制一份，重复点按钮不该长出一堆同样的内容
         if (items.countByOwnerIdAndCopiedFromId(userId, sourceId) > 0) {
             return 0;
@@ -224,6 +246,7 @@ public class RecommendService {
 
         ContentItem source = items.findById(sourceId)
                 .filter(ContentItem::isRecommended)
+                .filter(item -> item.getVisibility() != Visibility.PRIVATE || viewer.admin() || viewer.isSelf(item))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<ContentItem> pool = items.findByKindAndRecommendedTrueOrderBySortOrderAscIdAsc(source.getKind());
@@ -233,12 +256,13 @@ public class RecommendService {
 
         Map<Long, ContentItem> byId = new LinkedHashMap<>();
         for (ContentItem i : pool) {
-            if (keep.contains(i.getId())) {
+            if (keep.contains(i.getId()) && (i.getVisibility() != Visibility.PRIVATE || viewer.admin() || viewer.isSelf(i))) {
                 byId.put(i.getId(), i);
             }
         }
 
         Map<Long, Long> newIdOf = new HashMap<>();
+        Long categoryId = categories.importCategory(userId, source.getKind());
         int copied = 0;
         // 按「父在子前」的顺序处理，保证子节点拿到的新父 id 已经生成
         for (ContentItem src : inParentFirstOrder(source.getId(), byId)) {
@@ -246,6 +270,11 @@ public class RecommendService {
                     ? null
                     : newIdOf.get(src.getParentId());
 
+            var existing = items.findFirstByOwnerIdAndCopiedFromIdOrderByIdAsc(userId, src.getId());
+            if (existing.isPresent()) {
+                newIdOf.put(src.getId(), existing.get().getId());
+                continue;
+            }
             ContentItem copy = new ContentItem(userId, src.getKind(),
                     uniqueSlug(userId, src.getSlug()), src.getTitle(), src.getSummary(),
                     src.getBody(), src.getVisibility());
@@ -256,7 +285,9 @@ public class RecommendService {
             // 复制出来的先只属于自己，不进推荐栏
             copy.setRecommended(false);
             copy.setCopiedFromId(src.getId());
-            categories.attachDefault(copy);
+            copy.setCategoryId(categoryId);
+            copy.setFolder(src.isFolder());
+            if (src.currentStudySheet() != null) copy.attachStudySheet(src.currentStudySheet());
             ContentItem saved = items.save(copy);
             tags.copy(src.getId(), saved.getId());
             // 高亮也跟着走：原作者标在正文里的重点，复制过来还看得见

@@ -1,22 +1,23 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{fragments/layout :: head('管理 · byte-love')}"></head>
-<body>
+<body class="manage-body">
 <header th:replace="~{fragments/layout :: nav}"></header>
 
-<main class="wrap wide">
+<main class="wrap wide management manage-list">
     <div class="section-head">
-        <h1>管理</h1>
+        <h1>内容管理</h1>
         <a th:href="@{/admin/new}" class="btn-new">
             <svg class="plus" viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
             </svg>
-            新建
+            新建内容
         </a>
     </div>
 
     <div class="filters">
-        <div class="seg">
+        <div class="seg filter-group" role="group" aria-label="内容类型">
+            <span class="filter-label">内容类型</span>
             <a th:href="@{/admin(range=${filterRange},q=${filterQ})}"
                th:classappend="${filterKind == null} ? 'on'">全部</a>
             <a th:each="k : ${kinds}"
@@ -24,7 +25,8 @@
                th:classappend="${filterKind == k} ? 'on'" th:text="${k.label}">笔记</a>
         </div>
 
-        <div class="seg">
+        <div class="seg filter-group" role="group" aria-label="更新时间">
+            <span class="filter-label">更新时间</span>
             <a th:href="@{/admin(kind=${filterKind},q=${filterQ})}"
                th:classappend="${filterRange == null} ? 'on'">全部</a>
             <a th:href="@{/admin(kind=${filterKind},range=7,q=${filterQ})}"
@@ -38,7 +40,7 @@
                 <circle cx="7" cy="7" r="4.3" fill="none" stroke="currentColor" stroke-width="1.5"/>
                 <path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
             </svg>
-            <input type="search" name="q" th:value="${filterQ}" placeholder="搜索标题或 slug">
+            <input type="search" name="q" aria-label="搜索标题或 slug" th:value="${filterQ}" placeholder="搜索标题或 slug">
             <input type="hidden" name="kind" th:if="${filterKind != null}" th:value="${filterKind}">
             <input type="hidden" name="range" th:if="${filterRange != null}" th:value="${filterRange}">
         </form>

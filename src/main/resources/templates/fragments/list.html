@@ -26,7 +26,7 @@
                       th:attr="data-tone=${tagTone.of(t)}" th:text="${t}">标签</span>
             </p>
         </th:block>
-        <p class="item-summary" th:if="${i.summary != null and !lockedIds.contains(i.id)}"
+        <p class="item-summary" th:if="${i.summary != null and !lockedIds.contains(i.id) and #strings.trim(i.summary) != #strings.trim(i.title)}"
            th:text="${i.summary}">摘要</p>
         <!-- 补充笔记挂在卡片里，不单独占一张卡：这是它的附件行 -->
         <th:block th:with="atts=${cardAttachments == null ? null : cardAttachments.get(i.id)}">

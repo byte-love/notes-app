@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('知识考核 · byte-love')}"></head>
+<body><header th:replace="~{fragments/layout :: nav}"></header>
+<main class="wrap guest-quest">
+    <h1>知识考核</h1>
+    <section class="guest-trial">
+        <span class="guest-subject">示例关卡 · 网络与 Web</span>
+        <h2>Session 和 Token 有什么区别？</h2>
+        <p>先读原文，再填出关键词，提交后可以对照参考答案。</p>
+        <a class="primary-action" th:href="@{/guide/practice/quiz}">体验这道题 →</a>
+    </section>
+    <section class="guest-account-feature">
+        <h2>我的考核进度</h2>
+        <p>登录后可以用自己的笔记生成复习题，核对答案，或请 AI 分析易错选项。章节练习另有通关记录。</p>
+        <a th:href="@{/login(next=quest)}">登录</a>
+        <a th:if="${registerEnabled}" th:href="@{/register(next=quest)}">注册账号</a>
+    </section>
+</main><footer th:replace="~{fragments/layout :: foot}"></footer></body></html>

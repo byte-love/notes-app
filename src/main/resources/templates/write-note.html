@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head('手动写笔记 · byte-love')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav}"></header>
+<main class="wrap note-writer">
+    <a class="back-link" th:href="@{${mineHome}}">返回我的笔记</a>
+    <h1>手动写笔记</h1>
+    <form id="note-writer" class="stack" th:action="@{/admin/write}" method="post">
+        <input type="hidden" name="kind" th:value="${kind}">
+        <input type="hidden" name="category" th:value="${category}">
+        <label>标题<input name="title" type="text" required maxlength="200" th:value="${title}" autofocus></label>
+        <label>正文<textarea name="body" rows="12" required maxlength="200000" th:text="${body}"></textarea></label>
+        <p th:if="${error}" class="error" th:text="${error}"></p>
+        <button sec:authorize="isAuthenticated()" type="submit" class="btn-primary">保存到我的笔记</button>
+        <div sec:authorize="!isAuthenticated()">
+            <p>保存到个人书架需要账号。登录或注册后，可以接着写。</p>
+            <button type="submit" disabled class="btn-primary" th:attr="data-auth=@{/login(writeNote=true)}">登录后保存</button>
+            <button type="submit" disabled class="btn-ghost" th:attr="data-auth=@{/register(writeNote=true)}" th:if="${registerEnabled}">注册后保存</button>
+            <p role="status" id="draft-status"></p>
+            <noscript><a th:href="@{/login(writeNote=true)}">登录后开始写笔记</a></noscript>
+        </div>
+    </form>
+</main>
+<script defer th:src="${@uiAssets.url('js/write-note.js')}"></script>
+<footer th:replace="~{fragments/layout :: foot}"></footer>
+</body></html>

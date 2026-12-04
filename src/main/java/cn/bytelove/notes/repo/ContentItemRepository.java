@@ -16,6 +16,10 @@ import java.util.Optional;
 public interface ContentItemRepository
         extends JpaRepository<ContentItem, Long>, JpaSpecificationExecutor<ContentItem> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from ContentItem i where i.id = :id and i.ownerId = :owner")
+    Optional<ContentItem> lockOwnedNote(@Param("id") long id, @Param("owner") Long owner);
+
     /**
      * 列表 / 目录 / 广场用的查询：直接查出 {@link ContentCard}，不含正文。
      * <p>
@@ -40,10 +44,6 @@ public interface ContentItemRepository
     @Query(CARD_COLUMNS + "where i.ownerId = :ownerId and i.categoryId is null order by i.updatedAt desc, i.id")
     List<ContentCard> findCardsByOwnerUncategorized(@Param("ownerId") Long ownerId);
 
-    /** 推荐栏（游客看的内容池）。 */
-    @Query(CARD_COLUMNS + "where i.kind = :kind and i.recommended = true order by i.updatedAt desc, i.id")
-    List<ContentCard> findRecommendedCards(@Param("kind") ContentKind kind);
-
     /** 广场：推荐内容的完整集合，按目录顺序（分组页和卡片条数都按这个算）。 */
     @Query(CARD_COLUMNS + "where i.kind = :kind and i.recommended = true and i.supplementOfId is null "
             + "order by i.sortOrder asc, i.id asc")
@@ -57,6 +57,14 @@ public interface ContentItemRepository
 
     @Query(CARD_COLUMNS + "where i.recommended = true and i.supplementOfId is null order by i.sortOrder, i.id")
     List<ContentCard> findExploreCards();
+
+    interface BodyPreview {
+        Long getId();
+        String getOpening();
+    }
+
+    @Query("select i.id as id, substring(i.body, 1, 1800) as opening from ContentItem i where i.id in :ids")
+    List<BodyPreview> findBodyPreviews(@Param("ids") java.util.Collection<Long> ids);
 
     interface ExploreSlot {
         Long getId();
@@ -106,6 +114,8 @@ public interface ContentItemRepository
     long countByOwnerId(Long ownerId);
 
     long countByOwnerIdAndKind(Long ownerId, ContentKind kind);
+
+    Optional<ContentItem> findFirstByOwnerIdAndCopiedFromIdOrderByIdAsc(Long ownerId, Long copiedFromId);
 
     long countByOwnerIdAndCopiedFromId(Long ownerId, Long copiedFromId);
 

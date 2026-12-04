@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head('欢迎 · byte-love')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav}"></header>
+<main class="interview-shell guest-welcome">
+    <section th:if="${welcomeRole == null}">
+        <h1>你想以什么身份开始？</h1>
+        <p>选一个适合你的起点，注册前也能体验。</p>
+        <div class="guest-options">
+            <a th:href="@{/(role='student')}">我是学生</a>
+            <a th:href="@{/(role='developer')}">我是程序员</a>
+            <a th:href="@{/(role='other')}">其他身份</a>
+        </div>
+        <a class="action-link" th:href="@{/guide#practice-guides}">跳过，直接看用户指南</a>
+    </section>
+    <section th:if="${welcomeRole != null}">
+        <a class="action-link" th:href="@{/}"><span aria-hidden="true">←</span> 重新选择身份</a>
+        <h1 th:switch="${welcomeRole}">
+            <span th:case="'student'">今天想解一道题，还是复习一下？</span>
+            <span th:case="'developer'">今天想整理知识，还是准备面试？</span>
+            <span th:case="*">你想先体验哪个功能？</span>
+        </h1>
+        <div class="guest-options">
+            <a th:href="@{/guide/practice/ai}">AI 对话与收录<small>和鲸鱼娘解一道题，把解析存进笔记</small></a>
+            <a th:href="@{/guide/practice/quiz}">知识考核<small>选一节内容自测，再核对答案</small></a>
+            <a th:href="@{/guide/practice/plaza}">技术广场<small>把一篇公开笔记加入自己的空间</small></a>
+        </div>
+        <p th:if="${welcomeRole == 'developer'}"><a class="action-link" th:href="@{/interview-start}">体验一道技术面试题 →</a></p>
+        <a class="action-link" th:href="@{/guide}">查看用户指南</a>
+    </section>
+</main>
+<footer th:replace="~{fragments/layout :: foot}"></footer>
+</body>
+</html>

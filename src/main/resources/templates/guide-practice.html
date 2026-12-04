@@ -1,0 +1,34 @@
+<!doctype html><html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('功能练习 · 用户指南')}"></head>
+<body th:attr="data-practice=${lesson}">
+<link rel="stylesheet" th:href="${@uiAssets.url('css/guide-practice.css')}">
+<aside id="lesson-coach"><strong>功能练习</strong><span role="status" id="lesson-tip">正在准备案例…</span><div class="lesson-nav"><a class="action-link" th:href="@{/guide#practice-guides}">退出引导</a></div></aside>
+<div id="lesson-site" inert>
+<header th:replace="~{fragments/layout :: nav}"></header>
+<main class="lesson-library" data-view="home">
+    <header class="desk-heading"><h1>我的笔记</h1><span class="count">0 篇</span></header>
+    <section th:replace="~{list :: emptyShelf}"></section>
+</main>
+<th:block th:if="${lesson == 'plaza'}">
+<div data-view="plaza" hidden><main th:replace="~{explore :: main}"></main></div>
+<div data-view="group" hidden><main th:replace="~{explore-group :: main}"></main></div>
+<main data-view="library" class="wrap wide" hidden><h1>我的笔记</h1><ul class="item-list"><li th:replace="~{fragments/list :: card(${item}, ${basePath})}"></li></ul></main>
+</th:block>
+<main th:if="${lesson == 'plaza'}" data-view="note" class="doc-wrap" hidden><article class="doc"><h1 th:text="${item.title}"></h1>
+<div th:replace="~{detail :: div.markdown}"></div>
+</article></main>
+<section th:if="${lesson == 'ai'}" data-view="sheet" hidden><iframe title="数学练习 · 分数与方程" data-sheet th:attr="data-src=@{/guide/practice/sheet}"></iframe></section>
+<th:block th:if="${lesson == 'quiz'}">
+<div data-view="chapters" hidden><main th:replace="~{quest :: main}"></main></div>
+<div data-view="levels" th:with="current=${exampleChapter}" hidden><main th:replace="~{quest :: main}"></main></div>
+<div data-view="question" hidden><main th:replace="~{quest-item :: main}"></main></div>
+</th:block>
+</div>
+<th:block th:if="${lesson == 'ai'}"><th:block th:replace="~{fragments/layout :: assistantName}"></th:block></th:block>
+<template id="lesson-sheet-data" th:if="${lesson == 'ai'}" th:text="${sampleSheet}"></template>
+<template id="lesson-photo"><img th:src="@{/img/guide/practice-exam.png}" alt="数学练习 · 分数与方程"></template>
+<script th:if="${lesson == 'ai'}" th:data-exam-module="${@uiAssets.url('js/exam-photo.js')}" th:data-math-lib="@{/webjars/katex/0.18.11/dist/katex.min.js}" th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}" th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
+<script th:if="${lesson == 'ai'}" th:src="${@uiAssets.url('js/assistant.js')}" defer></script>
+<script th:if="${lesson == 'quiz'}" th:src="${@uiAssets.url('js/quest.js')}" defer></script>
+<script th:src="${@uiAssets.url('js/guide-practice.js')}" defer></script>
+</body></html>

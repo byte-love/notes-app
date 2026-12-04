@@ -5,9 +5,36 @@
 <header th:replace="~{fragments/layout :: nav}"></header>
 
 <main class="wrap quest-wrap">
+    <section class="review-panel" id="note-review" th:unless="${current != null}" th:data-base="@{/api/agent/review}">
+        <div class="review-header"><h1>知识考核</h1><p>用自己的笔记练一次</p></div>
+        <div class="review-entry" th:if="${!#lists.isEmpty(reviewNotes)}">
+            <span class="picker-label" id="picker-label">选择笔记</span>
+            <button type="button" id="review-note" class="picker-trigger" aria-haspopup="dialog" aria-controls="review-picker" aria-labelledby="picker-label picker-current" th:value="${reviewNotes[0].slug}">
+                <span class="picker-book" aria-hidden="true"></span>
+                <strong id="picker-current" th:text="${reviewNotes[0].title}"></strong>
+                <span class="picker-change" aria-hidden="true">更换</span>
+            </button>
+            <dialog id="review-picker" aria-labelledby="picker-heading">
+                <div class="picker-head"><h2 id="picker-heading">选择复习笔记</h2><button type="button" class="picker-close" aria-label="关闭选择器">×</button></div>
+                <div class="picker-search"><input type="search" placeholder="搜索笔记标题" aria-label="搜索笔记标题"></div>
+                <div class="picker-list" aria-label="可选笔记">
+                    <button th:each="n, it : ${reviewNotes}" type="button" class="picker-option" th:value="${n.slug}" th:attr="aria-pressed=${it.first}">
+                        <span class="picker-book" aria-hidden="true"></span><span class="picker-title" th:text="${n.title}"></span><span class="picker-mark" aria-hidden="true"></span>
+                    </button>
+                </div>
+                <p class="picker-empty" role="status" hidden>没有找到匹配的笔记</p>
+            </dialog>
+            <p class="review-hint">开始后，AI 会根据这篇笔记出题。阅读与完形保留原文和选项。</p>
+            <button type="button" class="review-action" id="review-start">开始复习</button>
+        </div>
+        <div class="review-entry" th:if="${#lists.isEmpty(reviewNotes)}"><p>先写下或收录一篇笔记，就可以用它出题。</p><a class="review-action" th:href="@{/write}">写第一篇笔记</a></div>
+        <p id="review-status" role="status" aria-live="polite"></p>
+        <div id="review-paper"></div>
+    </section>
+
     <div class="quest-head">
         <div>
-            <h1>知识考核</h1>
+            <h2>章节练习</h2>
             <p class="quest-sub" th:with="p=${point}">
                 <span th:text="|Lv.${p.level()} · 累计 ${p.xp()} XP|">Lv.1 · 累计 0 XP</span>
                 <span th:if="${p.streakDays() > 0}" th:text="|连续 ${p.streakDays()} 天|">连续 3 天</span>
@@ -37,7 +64,7 @@
             </span>
             <span class="quest-chapter-count" th:text="|已过 ${c.passed()}/${c.total()}|">已过 0/0</span>
         </a>
-        <p class="empty" th:if="${#lists.isEmpty(chapters)}">暂无内容</p>
+        <p class="empty" th:if="${#lists.isEmpty(chapters)}">加入带章节的八股笔记后，可以在这里练习。</p>
     </div>
 
     <!-- 某一章下面的关卡 -->
@@ -58,5 +85,6 @@
 </main>
 
 <footer th:replace="~{fragments/layout :: foot}"></footer>
+<script th:src="${@uiAssets.url('js/note-review.js')}" defer></script>
 </body>
 </html>

@@ -24,6 +24,17 @@
 
     <dependencies>
         <dependency>
+            <groupId>org.webjars.npm</groupId>
+            <artifactId>katex</artifactId>
+            <version>0.18.11</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.webjars.npm</groupId>
+                    <artifactId>commander</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>

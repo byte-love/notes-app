@@ -1,18 +1,19 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{fragments/layout :: head('更新日志管理 · byte-love')}"></head>
-<body>
+<body class="manage-body">
 <header th:replace="~{fragments/layout :: nav}"></header>
 
-<main class="wrap">
+<main class="wrap management manage-releases">
     <a th:href="@{/changelog}" class="back-link">返回</a>
 
     <div class="section-head">
-        <h1>更新日志</h1>
+        <h1>更新日志管理</h1>
         <a th:href="@{/changelog}" class="btn-quiet">看页面</a>
     </div>
 
-    <form th:action="@{/admin/changelog/new}" method="post" class="stack">
+    <form th:action="@{/admin/changelog/new}" method="post" class="stack manage-section">
+        <h2>新建发布记录</h2>
         <div class="field">
             <div class="field-label"><span>日期</span></div>
             <input type="date" name="releasedOn"

@@ -3,6 +3,7 @@ package cn.bytelove.notes.web;
 import cn.bytelove.notes.domain.ContentItem;
 import cn.bytelove.notes.domain.ContentKind;
 import cn.bytelove.notes.repo.ContentItemRepository;
+import cn.bytelove.notes.service.InterviewOnboarding;
 import cn.bytelove.notes.service.MarkdownRenderer;
 import cn.bytelove.notes.service.QuestDeckService;
 import cn.bytelove.notes.service.QuestService;
@@ -54,6 +55,10 @@ public class QuestController {
     public String index(@RequestParam(name = "chapter", required = false) String chapter,
                         Model model, Authentication auth) {
         Viewer viewer = viewers.current(auth);
+        if (!viewer.authenticated()) {
+            model.addAttribute("tabActive", "quest");
+            return "quest-guest";
+        }
         List<QuestService.Chapter> chapters = quests.chapters(viewer.userId());
 
         QuestService.Chapter current = null;
@@ -73,6 +78,7 @@ public class QuestController {
             passed += c.passed();
         }
 
+        model.addAttribute("reviewNotes", items.findCardsByOwner(viewer.userId()).stream().filter(i -> !i.isFolder()).toList());
         model.addAttribute("point", quests.point(viewer.userId()));
         model.addAttribute("chapters", chapters);
         model.addAttribute("current", current);
@@ -95,6 +101,10 @@ public class QuestController {
 
         model.addAttribute("item", item);
         model.addAttribute("deck", deck);
+        boolean starter = InterviewOnboarding.isStarterNote(item);
+        model.addAttribute("interviewStarter", starter);
+        model.addAttribute("starterExercise", starter && InterviewOnboarding.BODY.equals(item.getBody())
+                && deck.answers().equals(List.of("服务端", "验证签名")));
         model.addAttribute("html", markdown.toHtml(deck.text()));
         model.addAttribute("progress", quests.progressOf(viewer.userId(), item.getId()));
         model.addAttribute("point", quests.point(viewer.userId()));

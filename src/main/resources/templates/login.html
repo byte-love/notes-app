@@ -6,9 +6,17 @@
 
 <main class="login-main">
     <div class="login-card">
-        <h1>登录</h1>
+        <a th:if="${interviewStart}" class="back-link" th:href="@{/interview-start}">返回示例</a>
+        <div class="auth-heading">
+            <span class="assistant-name-mark" aria-hidden="true"></span>
+            <h1 th:text="${interviewStart ? '登录后保存笔记' : '登录'}">登录</h1>
+        </div>
 
         <form th:action="@{/login}" method="post" class="stack">
+            <input th:if="${nextModule != null}" type="hidden" name="next" th:value="${nextModule}">
+            <input th:if="${param.assistant != null}" type="hidden" name="assistant" value="true">
+            <input th:if="${param.writeNote != null}" type="hidden" name="writeNote" value="true">
+            <input th:if="${interviewStart}" type="hidden" name="interviewStart" value="true">
             <label>
                 用户名
                 <input type="text" name="username" autocomplete="username" required autofocus>
@@ -17,9 +25,13 @@
                 密码
                 <input type="password" name="password" autocomplete="current-password" required>
             </label>
-            <p class="error" th:if="${error}">账号或密码错误，或账号已被临时锁定</p>
-            <button type="submit">登录</button>
+            <p role="alert" class="error" th:if="${error}">账号或密码错误，或账号已被临时锁定</p>
+            <button type="submit" th:text="${interviewStart ? '登录并继续' : '登录'}">登录</button>
         </form>
+        <a th:if="${param.assistant == null and param.writeNote == null and !interviewStart and registerEnabled}" th:href="${nextModule != null} ? @{/register(next=${nextModule})} : @{/register}">没有账号？注册</a>
+        <a th:if="${param.assistant != null and registerEnabled}" th:href="@{/register(assistant=true)}">没有账号？注册后继续聊天</a>
+        <a th:if="${param.writeNote != null and registerEnabled}" th:href="@{/register(writeNote=true)}">没有账号？注册后继续写</a>
+        <a th:if="${interviewStart and registerEnabled}" th:href="@{/register(interviewStart=true)}" class="interview-auth-link">没有账号？注册</a>
     </div>
 </main>
 

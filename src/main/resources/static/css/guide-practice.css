@@ -1,0 +1,43 @@
+body[data-practice] [hidden] {display:none!important}
+#lesson-coach {position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:.9rem;padding:.65rem max(1rem,calc((100% - 1100px)/2));background:var(--doc-bg);border-bottom:1px solid var(--line);box-shadow:0 3px 14px #182a4212;}
+#lesson-coach strong {color:var(--fg);font-size:.9rem;}
+#lesson-tip {flex:1;font-size:.92rem;line-height:1.55;color:var(--fg-2);}
+.lesson-nav {display:flex;align-items:center;gap:.6rem;}
+.lesson-nav :is(a,button) {white-space:nowrap;}
+[data-lesson-blocked] {filter:grayscale(1)!important;opacity:.4!important;cursor:default!important}
+[data-lesson-target] {outline:2px solid var(--accent)!important;outline-offset:-2px!important;scroll-margin-block:calc(var(--coach-height,5rem) + 1rem);}
+[data-lesson-target]:focus-visible {box-shadow:0 0 0 2px var(--doc-bg),0 0 0 4px var(--accent);}
+[data-practice] :is(.ai-proposal-actions,.ai-msg) button[data-lesson-target],#lesson-resume {min-height:42px;padding:.4rem .7rem;border:1px solid var(--accent);border-radius:9px;background:var(--accent-soft);color:var(--fg);outline:0!important;}
+[data-practice] .ai-proposal-actions button[data-guide-write][data-lesson-target],#lesson-resume {background:var(--accent);color:white;}
+[data-practice] .ai-msg button {margin:.6rem .5rem 0 0;}
+#lesson-site .site-header {position:relative;top:auto;}
+body[data-practice] .ai-panel {bottom:.6rem;max-height:calc(100dvh - var(--coach-height,7rem) - 1.2rem);z-index:90;}
+body[data-practice] .ai-side,body[data-practice] .ai-handle,body[data-practice] .ai-foot:has(.ai-model:empty) {display:none;}
+body[data-practice] .ai-shell {grid-template-columns:minmax(0,1fr);}
+body[data-practice] .ai-panel img {max-width:5rem;max-height:4rem;object-fit:contain;}
+[data-sheet] {display:block;width:100%;height:calc(100dvh - var(--coach-height,7rem));border:0;}
+[data-sheet][data-lesson-target] {outline:0!important;}
+@media(max-width:680px) {
+ #lesson-coach {display:grid;grid-template-columns:1fr auto;gap:.3rem .6rem;padding:.5rem .8rem;}
+ #lesson-tip {grid-column:1/-1;grid-row:2;}
+ .lesson-nav {grid-area:1/2;}
+ body[data-practice] .ai-panel {width:calc(100% - 1rem);right:.5rem;}
+ .ai-proposal-actions .btn-quiet {flex:0 1 auto;}
+}
+
+.lesson-solution strong {display:block;width:fit-content;margin-top:.45rem;padding:.18rem .65rem;background:var(--accent-soft);color:var(--fg);border-radius:6px;font-variant-numeric:tabular-nums;}
+#lesson-site:has([data-view="sheet"]:not([hidden])) > .site-header {display:none;}
+
+.lesson-library {box-sizing:border-box;max-width:64rem;margin:0 auto;padding:clamp(1.2rem,4vw,3rem);}
+.lesson-library .desk-heading {justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:1rem;}
+.lesson-library .empty-shelf {background:linear-gradient(135deg,var(--accent-soft),var(--doc-bg) 70%);border:1px solid var(--line);border-radius:18px;padding:clamp(1rem,3vw,2rem);max-width:none;}
+.lesson-library .empty-shelf h2 {font-size:clamp(1.2rem,3vw,1.65rem);}
+.lesson-library .empty-shelf .shelf-start {max-width:none;}
+body[data-practice] .ai-proposal-editor :is(input,textarea,select)[data-lesson-target] {outline:0!important;box-shadow:none;}
+body[data-practice] .ai-proposal-editor :is(input,textarea,select):focus {border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
+@media(min-width:821px) {
+ #lesson-site:not(:has([data-view="sheet"]:not([hidden]))) {padding-left:202px;}
+ #lesson-site > .site-header {position:fixed;inset:var(--coach-height,4rem) auto 0 0;width:202px;background:var(--bg-2);border-right:1px solid var(--line);}
+}
+
+body[data-practice] .formula-field [data-lesson-target] {outline:0!important;box-shadow:none;}

@@ -4,33 +4,36 @@
 <body>
 <header th:replace="~{fragments/layout :: nav}"></header>
 
-<main class="wrap">
+<main class="wrap release-journal">
     <div class="section-head">
         <h1>更新日志</h1>
         <a sec:authorize="hasRole('ADMIN')" th:href="@{/admin/changelog}" class="btn-quiet">写一条</a>
     </div>
 
     <div class="cl-timeline">
-        <!-- 一天一张卡：同一天发的几个版本收在卡里，按版本分块（单版本的日子不显示版本行） -->
-        <article class="cl-item" th:each="d, st : ${days}">
-            <div class="cl-rail">
-                <span class="cl-dot"></span>
-                <time th:text="${#temporals.format(d.releasedOn(), 'yyyy-MM-dd')}">2026-10-29</time>
-                <span class="cl-versions">
-                    <span class="cl-version" th:each="r : ${d.releases()}"
-                          th:if="${r.version() != null}" th:text="${'v' + r.version()}">v4.1</span>
+        <th:block th:each="d, st : ${days}">
+        <h2 class="journal-month" th:if="${!st.first and (st.index == 1 or d.releasedOn().withDayOfMonth(1) != days[st.index - 1].releasedOn().withDayOfMonth(1))}"
+            th:text="${#temporals.format(d.releasedOn(), 'yyyy 年 M 月')}">历史版本</h2>
+        <article class="cl-card collapsed" th:classappend="${st.first} ? 'journal-feature' : 'journal-entry'"
+                 th:with="release=${d.releases().get(0)}" th:attr="data-key=${#temporals.format(d.releasedOn(), 'yyyyMMdd')}">
+            <button type="button" class="cl-card-head" aria-expanded="false" th:attr="aria-controls=|${'release-' + st.index}|">
+                <span class="journal-day" th:unless="${st.first}">
+                    <time th:datetime="${d.releasedOn()}" th:text="${#temporals.format(d.releasedOn(), 'dd')}">03</time><small>日</small>
                 </span>
-            </div>
-
-            <div class="cl-card" th:classappend="${!st.first} ? 'collapsed'"
-                 th:attr="data-key=${#temporals.format(d.releasedOn(), 'yyyyMMdd')}">
-                <button type="button" class="cl-card-head">
-                    <h2 th:text="${d.releases().get(0).title()}">这次更新叫什么</h2>
-                    <span class="cl-latest" th:if="${st.first}">当前版本</span>
-                    <span class="cl-caret" aria-hidden="true"></span>
-                </button>
-
-                <div class="cl-body">
+                <span class="journal-copy">
+                    <span class="journal-meta">
+                        <strong th:if="${st.first}" class="journal-current">当前版本</strong>
+                        <span class="journal-version" th:each="v : ${d.releases()}" th:if="${v.version() != null}" th:text="${'v' + v.version()}">v1.0</span>
+                        <time th:if="${st.first}" th:datetime="${d.releasedOn()}" th:text="${#temporals.format(d.releasedOn(), 'yyyy.MM.dd')}">日期</time>
+                    </span>
+                    <strong class="journal-title" th:text="${release.title()}">版本标题</strong>
+                    <span class="journal-excerpt" th:if="${!release.sections().isEmpty() and !release.sections().get(0).items().isEmpty()}"
+                          th:utext="${release.sections().get(0).items().get(0).html()}"></span>
+                </span>
+                <span class="journal-paper" th:if="${st.first}" aria-hidden="true"></span>
+                <span class="journal-toggle" aria-hidden="true"></span>
+            </button>
+            <div class="cl-body" th:id="|${'release-' + st.index}|">
                     <div class="cl-ver" th:each="r, rs : ${d.releases()}">
                         <!-- 第一版的信息已经在卡片头上，这里只列后面的版本 -->
                         <h3 class="cl-ver-head" th:if="${!rs.first}">
@@ -55,16 +58,16 @@
                             </th:block>
                         </section>
                     </div>
-                </div>
             </div>
         </article>
+        </th:block>
     </div>
 
     <p class="empty" th:if="${#lists.isEmpty(days)}">还没有更新记录</p>
 </main>
 
 <script>
-    // 卡片可折叠：最新一版默认展开，其余默认收起；手动切换后记在 localStorage
+    // 卡片可折叠：默认显示摘要；手动切换后记在 localStorage
     (() => {
         const cards = [...document.querySelectorAll('.cl-card[data-key]')];
         if (!cards.length) return;

@@ -6,25 +6,42 @@
 
 <main class="login-main">
     <div class="login-card">
-        <h1>注册</h1>
+        <a th:if="${interviewStart}" class="back-link" th:href="@{/interview-start}">返回示例</a>
+        <div class="auth-heading">
+            <span class="assistant-name-mark" aria-hidden="true"></span>
+            <h1 th:text="${interviewStart ? '保存这篇面试笔记' : '注册'}">注册</h1>
+        </div>
+        <div th:if="${interviewStart}" class="interview-auth-note">
+            <strong th:text="${sampleTitle}">Session 和 Token 有什么区别？</strong>
+            <p>这份笔记将保存到你的空间，仅你可见。</p>
+        </div>
 
         <form th:action="@{/register}" method="post" class="stack">
+            <input th:if="${nextModule != null}" type="hidden" name="next" th:value="${nextModule}">
+            <input th:if="${param.assistant != null}" type="hidden" name="assistant" value="true">
+            <input th:if="${param.writeNote != null}" type="hidden" name="writeNote" value="true">
+            <input th:if="${interviewStart}" type="hidden" name="interviewStart" value="true">
             <label>
                 用户名
                 <input type="text" name="username" th:value="${username}"
-                       autocomplete="username" required autofocus>
+                       aria-describedby="username-hint" autocomplete="username" required autofocus>
+                <small id="username-hint">3–32 位，可用字母、数字、下划线和连字符。</small>
             </label>
             <label>
                 密码
-                <input type="password" name="password" autocomplete="new-password" required>
+                <input type="password" name="password" autocomplete="new-password" required placeholder="至少 8 位">
             </label>
             <label>
                 确认密码
                 <input type="password" name="confirm" autocomplete="new-password" required>
             </label>
-            <p class="error" th:if="${error}" th:text="${error}">错误</p>
-            <button type="submit">注册</button>
+            <p role="alert" class="error" th:if="${error}" th:text="${error}">错误</p>
+            <button type="submit" th:text="${interviewStart ? '注册并保存' : '注册'}">注册</button>
         </form>
+        <a th:if="${param.assistant == null and param.writeNote == null and !interviewStart}" th:href="${nextModule != null} ? @{/login(next=${nextModule})} : @{/login}">已有账号？登录</a>
+        <a th:if="${param.assistant != null}" th:href="@{/login(assistant=true)}">已有账号？登录后继续聊天</a>
+        <a th:if="${param.writeNote != null}" th:href="@{/login(writeNote=true)}">已有账号？登录后继续写</a>
+        <a th:if="${interviewStart}" th:href="@{/login(interviewStart=true)}" class="interview-auth-link">已有账号？登录</a>
     </div>
 </main>
 

@@ -4,7 +4,7 @@
 <body>
 <header th:replace="~{fragments/layout :: nav}"></header>
 
-<main class="wrap wide" th:attr="data-area=${#strings.toLowerCase(root.kind.name())}">
+<main class="wrap wide group-reader" th:attr="data-area=${#strings.toLowerCase(root.kind.name())}">
     <a th:replace="~{fragments/layout :: back(@{/explore})}"></a>
 
     <div class="rec-head">
@@ -17,6 +17,7 @@
         <form sec:authorize="isAuthenticated()"
               th:if="${viewerId == null or root.ownerId != viewerId}"
               th:action="@{/explore/copy/{id}(id=${root.id})}" method="post" class="rec-action">
+            <input type="hidden" name="stayInGroup" value="true">
             <button type="submit" class="btn-new">全部加入</button>
         </form>
         <a sec:authorize="!isAuthenticated()" th:href="@{/login}" class="btn-new">全部加入</a>
@@ -29,9 +30,14 @@
                    th:href="${basePath + '/' + i.slug}" th:text="${i.title}">标题</a>
                 <span th:if="${lockedIds != null and lockedIds.contains(i.id)}"
                       class="rec-title locked" th:text="${i.title}">标题</span>
-                <p class="rec-summary" th:if="${i.summary != null}" th:text="${i.summary}">摘要</p>
+                <p class="rec-preview" th:if="${!lockedIds.contains(i.id)}"
+                   th:with="sample=${previews.get(i.id)}, caption=${!#strings.isEmpty(sample) ? sample : i.summary}"
+                   th:text="${!#strings.isEmpty(caption) and caption != i.title ? caption : (i.id == root.id and #lists.size(items) > 1 ? '分组目录' : '暂无正文预览')}">笔记预览</p>
+                <p class="rec-locked" th:if="${lockedIds.contains(i.id)}">登录后可查看内容</p>
             </div>
 
+            <div class="rec-foot">
+                <a th:unless="${lockedIds.contains(i.id)}" class="rec-read" th:href="${basePath + '/' + i.slug}">阅读全文 <span aria-hidden="true">↗</span></a>
             <!-- 行尾三种状态：你自己的内容 / 已经加到空间里（可移除）/ 还没加 -->
             <span sec:authorize="isAuthenticated()"
                   th:if="${viewerId != null and i.ownerId == viewerId}" class="rec-own">你的</span>
@@ -46,11 +52,13 @@
                 </form>
                 <form th:unless="${joinedIds.contains(i.id)}"
                       th:action="@{/explore/copy/{id}(id=${i.id})}" method="post" class="rec-action">
+                    <input type="hidden" name="stayInGroup" value="true">
                     <button type="submit" class="btn-small">加入</button>
                 </form>
             </div>
 
             <a sec:authorize="!isAuthenticated()" th:href="@{/login}" class="rec-action btn-small">加入</a>
+            </div>
         </li>
     </ul>
 </main>
