@@ -8794,3 +8794,10 @@ body .ML__keyboard {--keyboard-zindex:5000;}
 .picker-option[hidden] {display:none;}
 .picker-empty {padding:0 1rem .8rem;color:var(--fg-2);}
 @media(max-width:600px){#review-picker {inset:auto 0 0;width:100%;max-width:none;margin:0;max-height:min(80dvh,38rem);border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom);}}
+
+.contact-card .contact-intro {color:var(--fg-2);line-height:1.65;margin:1rem 0;}
+.contact-tabs {display:grid;grid-template-columns:1fr 1fr;gap:.25rem;padding:.25rem;background:var(--bg-2);border-radius:.8rem;}
+.contact-tabs a {padding:.62rem;text-align:center;color:var(--fg-2);border-radius:.62rem;font-weight:600;text-decoration:none;}
+.contact-tabs a[aria-current] {color:var(--accent);background:var(--doc-bg);box-shadow:0 1px 4px #18234324;}
+.contact-status {padding:.75rem 1rem;border-radius:.7rem;background:var(--bg-2);color:var(--fg-2);line-height:1.6;overflow-wrap:anywhere;}
+.contact-card form {margin-top:1rem;}
