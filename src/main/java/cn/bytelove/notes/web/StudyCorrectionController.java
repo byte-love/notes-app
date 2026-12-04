@@ -76,9 +76,16 @@ public class StudyCorrectionController {
             if (i == index && correction.figureData() != null) {
                 revision = figures.replace(id, index, correction.figureData());
             }
-            if (revision != null) ((ObjectNode) normalized.get(i)).put("figure", revision);
+            var row = (ObjectNode) normalized.get(i);
+            if (revision != null) {
+                row.put("figure", revision);
+                ExamMarkdown.resolveMissingFigure(row);
+            } else if (i == index && original.hasNonNull("figure") && row.path("stem").asText().contains("如图")) {
+                String review = row.path("review").asText();
+                row.put("review", review.isBlank() ? "缺少题图。" : review);
+            }
         }
-        item.setBody(ExamMarkdown.revisedBody(item.getBody(), exam, index));
+        item.setBody(ExamMarkdown.revisedBody(item.getBody(), ExamPhoto.parse(stored), index));
         item.attachStudySheet(mapper.writeValueAsString(stored));
         tags.retag(item.getId(), item.getTitle(), item.getBody());
     }

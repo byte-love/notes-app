@@ -7348,6 +7348,18 @@ html[data-theme='dark'] .cl-latest {
     align-self: flex-start;
 }
 
+.ai-web-sources {
+    align-self: flex-start;
+    max-width: 100%;
+    padding: .45rem .7rem;
+    border: 1px solid var(--line);
+    border-radius: .6rem;
+    background: var(--bg-2);
+    font-size: .85rem;
+}
+.ai-web-sources summary { cursor: pointer; font-weight: 600; }
+.ai-web-sources a { display: block; padding: .45rem 0; overflow-wrap: anywhere; }
+
 .ai-msg.error {
     padding: 0 0.2rem;
     background: none;

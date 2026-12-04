@@ -896,12 +896,35 @@
         ? '我是站内助手：可以解释这篇里的句子、把内容整理成新笔记、改这篇，或者搜以前的笔记。直接说就行。'
         : '我是站内助手：可以解释笔记里的句子、整理成新笔记、搜以前的笔记。直接说就行。');
 
+    const replySources = new WeakMap();
+    function renderReply(el, value) {
+        replySources.set(el, value);
+        const parts = document.createDocumentFragment();
+        const prose = (tag, content) => {
+            const part = document.createElement(tag);
+            if (tag !== 'code') part.className = 'exam-text';
+            part.textContent = content;
+            parts.append(part);
+        };
+        let last = 0;
+        for (const match of value.matchAll(/\x60\x60\x60[^\n\x60]*\n([\s\S]*?)\x60\x60\x60|\x60([^\n\x60]+)\x60|\*\*([^\n]+?)\*\*/g)) {
+            if (match.index > last) prose('span', value.slice(last, match.index));
+            prose(match[3] === undefined ? 'code' : 'strong', match[1] ?? match[2] ?? match[3]);
+            last = match.index + match[0].length;
+        }
+        if (last < value.length) prose('span', value.slice(last));
+        el.replaceChildren(parts);
+        if (/[$\\]|\d\/\d/.test(value)) QuestionFields.typesetPreview(el);
+    }
+
     const append = (cls, text, follow = true) => {
         const line = document.createElement('div');
         line.className = 'ai-row ' + cls;
         const el = document.createElement('div');
         el.className = 'ai-msg ' + cls;
-        el.textContent = text;
+        if (cls === 'assistant' && text) renderReply(el, text);
+        else el.textContent = text;
+        const sourceText = () => replySources.get(el) ?? el.textContent;
         const acts = document.createElement('div');
         acts.className = 'ai-acts';
 
@@ -913,7 +936,7 @@
         copy.addEventListener('click', () => {
             const fallback = () => {
                 const ta = document.createElement('textarea');
-                ta.value = el.textContent;
+                ta.value = sourceText();
                 ta.style.position = 'fixed';
                 ta.style.opacity = '0';
                 document.body.appendChild(ta);
@@ -924,7 +947,7 @@
                 ta.remove();
             };
             if (window.isSecureContext && navigator.clipboard) {
-                navigator.clipboard.writeText(el.textContent).catch(fallback);
+                navigator.clipboard.writeText(sourceText()).catch(fallback);
             } else {
                 fallback();
             }
@@ -942,7 +965,7 @@
         quoteBtn.setAttribute('aria-label', '引用');
         quoteBtn.innerHTML = iconQuote;
         quoteBtn.addEventListener('click', () => {
-            quote = { text: el.textContent.slice(0, 800) };
+            quote = { text: sourceText().slice(0, 800) };
             renderQuote();
             input.focus();
         });
@@ -953,6 +976,25 @@
         if (follow) msgs.scrollTop = msgs.scrollHeight;
         return el;
     };
+
+    function appendSources(bubble, sources) {
+        if (!Array.isArray(sources) || !sources.length) return;
+        const section = document.createElement('details');
+        section.className = 'ai-web-sources';
+        const summary = document.createElement('summary');
+        summary.textContent = '网页来源（' + sources.length + '）';
+        section.append(summary);
+        for (const source of sources) {
+            if (!/^https?:\/\//i.test(source.url)) continue;
+            const link = document.createElement('a');
+            link.href = source.url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = '[' + source.id + '] ' + source.title;
+            section.append(link);
+        }
+        bubble.after(section);
+    }
 
     const greeting = () => {
         if (chat.messages.length) return;
@@ -1064,7 +1106,7 @@
             if (m.role === 'user') {
                 renderUserContent(m.content);
             } else if (m.role === 'assistant') {
-                append('assistant', m.content || '');
+                appendSources(append('assistant', m.content || ''), m.sources);
             }
         });
         chat.pending.forEach(renderProposal);
@@ -1369,9 +1411,10 @@
                 throw new Error((data && data.error) || '请求失败');
             }
             const reply = (data && data.reply) || '';
-            target.messages.push({ role: 'assistant', content: reply });
-            if (bubble) bubble.textContent = reply;
-            else if (reply) append('assistant', reply);
+            target.messages.push({ role: 'assistant', content: reply, sources: data.sources });
+            if (bubble) renderReply(bubble, reply);
+            else if (reply) bubble = append('assistant', reply);
+            if (bubble) appendSources(bubble, data.sources);
             ((data && data.proposals) || []).forEach((p) => {
                 if (!target.pending.some((x) => x.id === p.id)) target.pending.push(p);
                 renderProposal(p);

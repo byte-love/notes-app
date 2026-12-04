@@ -2,6 +2,8 @@ package cn.bytelove.notes.service;
 
 import cn.bytelove.notes.domain.ContentItem;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -19,7 +21,45 @@ public final class ExamMarkdown {
 
     public static String reader(ContentItem item, ObjectMapper mapper) {
         String stored = item.currentStudySheet();
-        return stored != null ? stored : convert(item.getTitle(), item.getBody(), mapper);
+        if (stored == null) return convert(item.getTitle(), item.getBody(), mapper);
+        if (!stored.contains("\"figure\"")) return stored;
+        try {
+            var sheet = mapper.readTree(stored);
+            for (var question : sheet.path("questions")) {
+                if (question instanceof ObjectNode row) resolveMissingFigure(row);
+            }
+            return sheet.toString();
+        } catch (JsonProcessingException invalid) {
+            return stored;
+        }
+    }
+
+    // Older sheets keep missing-image notes as free text. Only resolve the image-specific
+    // clauses, leaving independent doubts about numbers, symbols or answers in the review.
+    private static final Pattern MISSING_FIGURE = Pattern.compile(
+            "(?:未附|未提供|没有提供|缺少|缺失|缺|未上传|未拍到|没有)(?:原题|原卷|原|对应|几何|题目|题)?(?:配图|附图|图形|图片|示意图|图)"
+            + "|(?:配图|附图|图形|图片|示意图|原图|题图)(?:未附|未提供|缺失|缺少|未上传|未拍到)");
+    public static void resolveMissingFigure(ObjectNode row) {
+        String review = row.path("review").asText("");
+        if (!row.hasNonNull("figure") || !MISSING_FIGURE.matcher(review).find()) return;
+        var remaining = new ArrayList<String>();
+        for (String sentence : review.split("(?<=[。；;！!\n])")) {
+            if (!MISSING_FIGURE.matcher(sentence).find()) {
+                remaining.add(sentence);
+                continue;
+            }
+            for (String clause : sentence.split("[，,]")) {
+                if (!MISSING_FIGURE.matcher(clause).find()
+                        && !clause.matches(".*(?:原题附有图形|原题有图|按.{0,160}(?:通常情形|情形叙述)|请补.{0,6}图).*")) {
+                    remaining.add(clause.strip().replaceFirst("[。；;]?$", "。"));
+                }
+            }
+        }
+        String result = String.join("", remaining).strip();
+        if (result.isEmpty() && (row.path("answer").asText("").isBlank() || row.path("steps").isEmpty() || row.path("concepts").isEmpty())) {
+            result = "题图已补充，请核对尚未补全的解析。";
+        }
+        row.put("review", result);
     }
 
     public static String convert(String title, String body, ObjectMapper mapper) {
