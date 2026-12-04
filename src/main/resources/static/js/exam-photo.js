@@ -13,7 +13,7 @@ export function article(q, i) {
         node('ol', {class: 'steps'}, ...q.steps.map(step => node('li', {}, text('p', step)))));
     if (q.answer) solution.push(box('answer', node('span', {}, '答案'), text('strong', q.answer)));
     return node('article', {class: 'question', id},
-        box('question-hero exam-hero', box('exam-stem', box('kicker', node('span', {}, number(q)), q.concepts.join(' · ')),
+        box('question-hero exam-hero', box('exam-stem', box('kicker', node('span', {}, number(q)), text('span', q.concepts.join(' · '))),
             node('h2', {tabindex: '-1'}, q.topic), text('p', q.stem))),
         ...(q.review ? [node('aside', {class: 'note review', id: id + '-review', tabindex: '-1'},
             node('b', {}, '待核原卷'), text('p', q.review))] : []),

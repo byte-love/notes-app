@@ -8,6 +8,7 @@ import cn.bytelove.notes.repo.ContentItemRepository;
 import cn.bytelove.notes.service.CategoryService;
 import cn.bytelove.notes.service.ExploreSearchService;
 import cn.bytelove.notes.service.ExamPhoto;
+import cn.bytelove.notes.service.ExamMarkdown;
 import cn.bytelove.notes.service.NoteReview;
 import cn.bytelove.notes.service.PhotoJobs;
 import cn.bytelove.notes.service.ChatStream;
@@ -72,8 +73,8 @@ public class AgentController {
 
     private static final String SYSTEM = """
             你是笔记站的站内助手，只服务当前登录用户。
-            需要找资料时调用 search_notes / read_note；要新建或修改笔记时调用 create_note / update_note。
-            用户要求收录一道文字题的解答时，使用 create_solved_note 整理题干、关键步骤、答案和知识点，数学公式可用 $...$。普通笔记仍用 create_note。
+            需要找资料时调用 search_notes / read_note；修改已有笔记时调用 update_note。
+            用户要求收录一道文字题的解答时，使用 create_solved_note 整理题干、关键步骤、答案和知识点，数学公式可用 $...$。收录多道题、试卷或习题集时使用 create_exam_note，把每道题单独放入 questions，逐字保留题干、选项、公式和已有解答。普通笔记仍用 create_note。
             写笔记工具只生成待用户确认的建议，不要声称已经写入，也不要在回复里重复整篇正文。
             用户可能发图片，直接看图回答。
             「我的笔记」的分区（页签）用 list_categories 看；新建笔记时能对上现有分类就在 create_note 里传 category。
@@ -633,6 +634,7 @@ public class AgentController {
             case "search_notes" -> search(args, userId);
             case "read_note" -> read(args, userId);
             case "create_note" -> create(args, userId, made, null);
+            case "create_exam_note" -> examNote(args, userId, made);
             case "create_solved_note" -> solvedNote(args, userId, made);
             case "update_note" -> update(args, userId, made);
             case "list_categories" -> Map.of("categories", categories.view(userId));
@@ -698,8 +700,13 @@ public class AgentController {
         var question = sheet.putArray("questions").addObject();
         question.put("number", "1").put("topic", args.path("topic").asText()).put("review", "");
         for (String field : List.of("stem", "steps", "answer", "concepts")) question.set(field, args.path(field));
+        sheet.put("category", args.path("category").asText(""));
+        return examNote(sheet, userId, made);
+    }
+
+    private Map<String, Object> examNote(JsonNode args, long userId, List<Map<String, Object>> made) {
         try {
-            ExamPhoto exam = ExamPhoto.parse(sheet);
+            ExamPhoto exam = ExamPhoto.parse(args);
             var note = mapper.createObjectNode().put("title", exam.title()).put("body", exam.markdown())
                     .put("kind", "NOTE").put("visibility", "PRIVATE").put("category", args.path("category").asText(""));
             return create(note, userId, made, mapper.valueToTree(exam).toString());
@@ -718,6 +725,7 @@ public class AgentController {
             return Map.of("error", e.getReason() == null ? "参数不合法" : e.getReason());
         }
         String kind = kindOf(args.path("kind").asText("")).name();
+        if (sheet == null && kind.equals("NOTE")) sheet = ExamMarkdown.convert(title, body, mapper);
         String visibility = visibilityOf(args.path("visibility").asText("")).name();
         String summary = args.path("summary").asText("");
         // 分类是页签：能对上就用用户现有的，对不上留空走该 kind 的默认分类
@@ -973,6 +981,12 @@ public class AgentController {
                 Map.of("slug", Map.of("type", "string")), List.of("slug")));
         var text = Map.of("type", "string");
         var lines = Map.of("type", "array", "items", text);
+        var question = Map.of("type", "object", "properties",
+                Map.of("number", text, "topic", text, "stem", text, "steps", lines, "answer", text, "concepts", lines, "review", text),
+                "required", List.of("number", "topic", "stem", "steps", "answer", "concepts", "review"));
+        defs.add(fn("create_exam_note", "将试卷或一组题目按原顺序收录为分题阅读稿，每道题保留原题号、选项、公式和解析；review 填待核内容，没有则填空字符串。",
+                Map.of("title", text, "questions", Map.of("type", "array", "items", question), "category", text),
+                List.of("title", "questions")));
         defs.add(fn("create_solved_note", "将一道文字题和解答整理成可编辑的私有笔记草稿，用户确认后收录。topic 是题型，stem 是完整题干，steps 按解题顺序填写，concepts 为知识点。",
                 Map.of("title", text, "topic", text, "stem", text, "steps", lines,
                         "answer", text, "concepts", lines, "category", text),

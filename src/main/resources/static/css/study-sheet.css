@@ -417,7 +417,7 @@ a,button,label,input {
     font-weight: 535;
 }
 
-.kicker span {
+.kicker > span:first-child {
     color: #fff;
     background: #2d51ae;
     padding: 2px 9px;

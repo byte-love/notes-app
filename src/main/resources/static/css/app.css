@@ -8529,18 +8529,19 @@ button.ai-rename:hover {text-decoration:underline;}
 }
 .practice-quiz .practice-art i {transform:rotate(7deg); box-shadow:none; border-top:6px solid currentColor;}
 .practice-copy {display:grid; gap:.36rem; padding:1rem .95rem 1.15rem; min-width:0;}
-.guide .practice-copy strong {font-size:1.02rem; line-height:1.4; padding-right:1.1rem; color:var(--fg);}
+.practice-copy strong {padding-inline-end:1.8rem;}
+.guide .practice-copy strong {font-size:1.02rem; line-height:1.4; padding-right:1.8rem; color:var(--fg);}
 .practice-copy > span {line-height:1.6; color:var(--fg-2); font-size:.86rem;}
 .practice-arrow {position:absolute; top:calc(6.4rem + .85rem); right:.82rem; color:var(--fg-2);}
 @media (max-width:650px) {
     .practice-cards {grid-template-columns:1fr;}
-    .practice-card {display:grid; grid-template-columns:5.7rem minmax(0,1fr) 1.2rem; align-items:center;}
+    .practice-card {display:grid; grid-template-columns:5.7rem minmax(0,1fr) auto; padding-inline-end:.7rem; align-items:center;}
     .practice-art {align-self:stretch; height:auto; min-height:5.9rem;}
     .practice-ai .practice-art i,.practice-ai .practice-art b {font-size:.78rem; padding:.36rem .45rem;}
     .practice-ai .practice-art i {left:10%; top:23%;}
     .practice-ai .practice-art b {left:34%; top:51%;}
     .practice-copy {padding:.75rem .7rem;}
-    .guide .practice-copy strong {padding:0;}
+    .practice-copy strong,.guide .practice-copy strong {padding:0;}
     .practice-arrow {position:static;}
 }
 

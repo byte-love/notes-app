@@ -2,6 +2,7 @@ package cn.bytelove.notes.web;
 
 import cn.bytelove.notes.repo.ContentItemRepository;
 import cn.bytelove.notes.service.ExamPhoto;
+import cn.bytelove.notes.service.ExamMarkdown;
 import cn.bytelove.notes.service.QuestionFigures;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.UUID;
@@ -52,7 +53,7 @@ public class StudyCorrectionController {
                         Authentication auth) throws JsonProcessingException {
         var item = items.lockOwnedNote(id, viewers.current(auth).userId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        String current = item.currentStudySheet();
+        String current = ExamMarkdown.reader(item, mapper);
         if (current == null) throw new ResponseStatusException(HttpStatus.CONFLICT);
         JsonNode sheet = mapper.readTree(current);
         if (sheet.path("version").asInt() != 2 || !(sheet.get("questions") instanceof ArrayNode rows)
@@ -77,7 +78,7 @@ public class StudyCorrectionController {
             }
             if (revision != null) ((ObjectNode) normalized.get(i)).put("figure", revision);
         }
-        item.setBody(exam.markdown());
+        item.setBody(ExamMarkdown.revisedBody(item.getBody(), exam, index));
         item.attachStudySheet(mapper.writeValueAsString(stored));
         tags.retag(item.getId(), item.getTitle(), item.getBody());
     }
