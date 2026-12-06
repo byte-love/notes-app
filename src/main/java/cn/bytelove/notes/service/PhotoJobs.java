@@ -40,18 +40,27 @@ public class PhotoJobs {
         }
     }
 
-    public synchronized String start(long owner, Work work) {
+    public synchronized String start(long owner, String requestId, Work work) {
         long now = System.currentTimeMillis();
         jobs.values().removeIf(job -> {
             if (now - job.created < Duration.ofMinutes(15).toMillis()) return false;
             job.result.cancel(true);
             return true;
         });
+        String id;
+        try { id = requestId == null ? UUID.randomUUID().toString() : UUID.fromString(requestId).toString(); }
+        catch (IllegalArgumentException badId) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "图片任务编号无效");
+        }
+        Job same = jobs.get(id);
+        if (same != null) {
+            if (same.owner != owner) throw new ResponseStatusException(HttpStatus.CONFLICT, "图片任务编号无效");
+            return id;
+        }
         if (jobs.values().stream().filter(j -> !j.result.isDone()).count() >= 8
                 || jobs.values().stream().anyMatch(j -> j.owner == owner && !j.result.isDone())) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "还有图片正在解析，请稍后再试");
         }
-        String id = UUID.randomUUID().toString();
         var snapshot = new Snapshot();
         jobs.put(id, new Job(owner, now, workers.submit(() -> work.run(snapshot::update)), snapshot));
         return id;

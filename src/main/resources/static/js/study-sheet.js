@@ -7,7 +7,7 @@
     const svg = 'http://www.w3.org/2000/svg';
     const math = 'http://www.w3.org/1998/Math/MathML';
     const words = value => new Set(value.split(' '));
-    const htmlTags = words('a article aside b caption details div em figcaption figure footer h1 h2 h3 h4 i input label li nav ol p section small span strong summary table tbody td th thead tr');
+    const htmlTags = words('a article aside b caption details div em figcaption figure footer h1 h2 h3 h4 i input label li nav ol p section small span strong summary table tbody td th thead tr ul');
     const svgTags = words('a circle defs g marker path rect svg symbol text use');
     const mathTags = words('annotation math mfrac mi mn mo mover mphantom mrow mspace msqrt mstyle msub msup mtext semantics');
     const attributes = words('aria-current aria-hidden aria-label aria-labelledby class data-method hidden role scope title');
@@ -169,18 +169,28 @@
         });
     }
     function coverSolutions() {
-        for (const solution of root.querySelectorAll('.question .solution')) {
-            if (!solution.children.length) continue;
+        function wrap(solution, label) {
             const disclosure = document.createElement('details');
             disclosure.className = 'solution-cover';
             const summary = document.createElement('summary');
-            summary.textContent = '查看答案与解题过程';
+            summary.textContent = '查看' + label;
             disclosure.addEventListener('toggle', () => {
-                summary.textContent = disclosure.open ? '收起答案与解题过程' : '查看答案与解题过程';
+                summary.textContent = (disclosure.open ? '收起' : '查看') + label;
             });
             solution.before(disclosure);
             disclosure.append(summary, solution);
             if (location.hash && solution.contains(document.getElementById(location.hash.slice(1)))) disclosure.open = true;
+        }
+        for (const solution of root.querySelectorAll('.question .solution')) {
+            if (!solution.children.length) continue;
+            const answer = solution.querySelector(':scope > .answer');
+            if (answer && solution.children.length > 1) {
+                const answerSection = solution.cloneNode(false);
+                solution.after(answerSection);
+                answerSection.append(answer);
+                wrap(solution, '解题思路');
+                wrap(answerSection, '答案');
+            } else wrap(solution, answer ? '答案' : '解题思路');
         }
     }
 
@@ -243,7 +253,7 @@
             figureAction = '';
             previewFigure(null);
         };
-        function openEditor(i) {
+        function openEditor(i, options = false) {
             index = i;
             picker.value = '';
             figureAction = null;
@@ -251,6 +261,7 @@
             status.textContent = '';
             QuestionFields.render(fields, sheet.questions[i]);
             dialog.showModal();
+            if (options) fields.querySelector('.choice-photo-button')?.focus();
         }
         root.querySelectorAll('.question').forEach((article, i) => {
             const button = document.createElement('button');
@@ -264,6 +275,14 @@
             meta.before(toolbar);
             toolbar.append(meta, button);
             const stem = article.querySelector('.exam-stem');
+            if (QuestionFields.needsOptions(sheet.questions[i])) {
+                const supplement = document.createElement('button');
+                supplement.type = 'button';
+                supplement.className = 'choice-photo-button';
+                supplement.textContent = '补拍选项';
+                supplement.onclick = () => openEditor(i, true);
+                stem.append(supplement);
+            }
             if (sheet.questions[i].figure) {
                 const img = document.createElement('img');
                 img.className = 'question-figure';
@@ -320,6 +339,7 @@
     async function load() {
         const sample = data.hasAttribute('data-guide') && window.frameElement?.dataset.previewSheet;
         const sheet = JSON.parse(sample || data.content.textContent);
+        const sourceBase = data.dataset.sourceBase;
         data.remove();
         if (sheet.version === 2) {
             const exam = await import(assets.examModule);
@@ -332,6 +352,32 @@
                 root.replaceChildren(card);
             } else {
                 start(exam.prepare(sheet), exam, sheet.questions);
+            }
+            if (sourceBase && sheet.sourcePageCount > 0) {
+                const photos = document.createElement('details');
+                photos.className = 'study-original-pages';
+                const summary = document.createElement('summary');
+                summary.textContent = '原卷照片（' + sheet.sourcePageCount + ' 张）';
+                photos.append(summary);
+                const sourceLinkFor = (page, label) => {
+                    const link = document.createElement('a');
+                    link.className = 'source-link';
+                    link.href = sourceBase + page;
+                    link.target = '_blank';
+                    link.rel = 'noopener';
+                    link.textContent = label;
+                    return link;
+                };
+                for (let page = 1; page <= sheet.sourcePageCount; page++) {
+                    photos.append(sourceLinkFor(page, '第 ' + page + ' 张'));
+                }
+                root.prepend(photos);
+                sheet.questions.forEach((question, index) => {
+                    const page = question.sourcePage;
+                    if (!page || page > sheet.sourcePageCount) return;
+                    document.querySelector('#q' + (index + 1) + ' .exam-stem')
+                        ?.append(sourceLinkFor(page, '对照原卷第 ' + page + ' 张'));
+                });
             }
             coverSolutions();
             const dialog = document.getElementById('correct-question');

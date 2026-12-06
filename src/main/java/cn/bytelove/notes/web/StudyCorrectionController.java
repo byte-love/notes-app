@@ -4,6 +4,7 @@ import cn.bytelove.notes.repo.ContentItemRepository;
 import cn.bytelove.notes.service.ExamPhoto;
 import cn.bytelove.notes.service.ExamMarkdown;
 import cn.bytelove.notes.service.QuestionFigures;
+import cn.bytelove.notes.service.StudySourcePages;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
@@ -29,16 +30,24 @@ public class StudyCorrectionController {
     private final TagService tags;
 
     private final QuestionFigures figures;
+    private final StudySourcePages sources;
 
-    public StudyCorrectionController(ContentItemRepository items, ViewerService viewers, ObjectMapper mapper, TagService tags, QuestionFigures figures) {
+    public StudyCorrectionController(ContentItemRepository items, ViewerService viewers, ObjectMapper mapper, TagService tags,
+                                     QuestionFigures figures, StudySourcePages sources) {
         this.items = items;
         this.viewers = viewers;
         this.mapper = mapper;
         this.tags = tags;
         this.figures = figures;
+        this.sources = sources;
     }
 
     public record Correction(JsonNode original, JsonNode edited, String figureData) {}
+
+    @GetMapping("/study/source/{id}/{page}")
+    public ResponseEntity<byte[]> source(@PathVariable long id, @PathVariable int page, Authentication auth) {
+        return sources.read(id, page, viewers.current(auth).userId()).response();
+    }
 
     @GetMapping("/admin/{id}/study/questions/{index}/figure/{revision}")
     public ResponseEntity<byte[]> figure(@PathVariable long id, @PathVariable int index, @PathVariable UUID revision, Authentication auth) {

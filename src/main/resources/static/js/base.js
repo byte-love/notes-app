@@ -71,7 +71,95 @@ window.App = (() => {
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
 
-    return { root, csrf, post, saveBody, refreshCsrf, esc };
+    function waitProgress(initial, waitingText, began = Date.now()) {
+        const element = document.createElement('div');
+        element.className = 'wait-progress';
+        const header = document.createElement('div');
+        header.className = 'wait-progress-head';
+        const stage = document.createElement('strong');
+        stage.setAttribute('role', 'status');
+        stage.textContent = initial;
+        const elapsed = document.createElement('span');
+        elapsed.setAttribute('role', 'timer');
+        header.append(stage, elapsed);
+        const bar = document.createElement('progress');
+        bar.setAttribute('aria-label', '识别进行中');
+        const hint = document.createElement('p');
+        hint.className = 'wait-progress-hint';
+        hint.hidden = true;
+        hint.textContent = waitingText;
+        element.append(header, bar, hint);
+        const started = performance.now() - Math.max(0, Date.now() - began);
+        const tick = () => {
+            const seconds = Math.floor((performance.now() - started) / 1000);
+            const minutes = Math.floor(seconds / 60);
+            elapsed.textContent = '已用时 ' + (minutes ? minutes + ' 分 ' : '') + seconds % 60 + ' 秒';
+            hint.hidden = seconds < 12;
+        };
+        tick();
+        const timer = setInterval(tick, 1000);
+        return {element, setStage: value => { stage.textContent = value; }, stop: () => clearInterval(timer)};
+    }
+
+    function photoRequestId() {
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        bytes[6] = (bytes[6] & 15) | 64;
+        bytes[8] = (bytes[8] & 63) | 128;
+        const hex = [...bytes].map(value => value.toString(16).padStart(2, '0')).join('');
+        return [hex.slice(0,8), hex.slice(8,12), hex.slice(12,16), hex.slice(16,20), hex.slice(20)].join('-');
+    }
+
+    async function photoJob({url, headers, payload, task, signal, stage, partial, save}) {
+        const pause = ms => new Promise((resolve, reject) => {
+            signal.throwIfAborted();
+            const abort = () => { clearTimeout(timer); reject(signal.reason); };
+            const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, ms);
+            signal.addEventListener('abort', abort, {once:true});
+        });
+        let failures = 0;
+        async function read(path, options) {
+            while (true) {
+                try {
+                    const response = await fetch(path, {...options, signal, cache:'no-store'});
+                    if (response.redirected || [401, 403].includes(response.status)) {
+                        throw Object.assign(new Error('登录状态已变化，请重新登录后继续识别。'), {paused:true, stopRetry:true});
+                    }
+                    if (!response.ok && response.status !== 429 && response.status < 500 && response.status !== 408) {
+                        const error = await response.json().catch(() => ({}));
+                        throw Object.assign(new Error(error.errorMessage || error.message || error.error || '图片任务已结束，可用原照片重试。'), {stopRetry:true});
+                    }
+                    if (!response.ok) throw new Error('连接暂不稳定');
+                    const data = await response.json();
+                    if (failures) stage('连接已恢复，正在读取识别结果…');
+                    failures = 0;
+                    return data;
+                } catch (error) {
+                    if (signal.aborted || error.stopRetry) throw error;
+                    if (++failures > 4) throw Object.assign(new Error('暂时无法连接。恢复网络后可以继续识别。'), {paused:true});
+                    stage('连接不稳定，正在自动重试…');
+                    await pause(Math.min(4000, 500 * 2 ** failures));
+                }
+            }
+        }
+        if (!task.jobId) {
+            const data = await read(url + '?progressive=true&requestId=' + encodeURIComponent(task.requestId), {
+                method:'POST', credentials:'same-origin', headers, body:JSON.stringify(payload)
+            });
+            if (!data.jobId) return data;
+            task.jobId = data.jobId;
+            save();
+        }
+        stage('正在识别图片…');
+        while (true) {
+            await pause(1100);
+            const data = await read(url + '/' + encodeURIComponent(task.jobId), {credentials:'same-origin'});
+            if (!data.pending) return data;
+            if (data.partial) partial(data.partial);
+            else if (data.status) stage(data.status);
+        }
+    }
+
+    return { root, csrf, post, saveBody, refreshCsrf, esc, waitProgress, photoJob, photoRequestId };
 })();
 
 // 仍由浏览器负责跳转、历史与打开新标签，只提示当前窗口已经收到点击。

@@ -22,14 +22,16 @@ public final class ExamMarkdown {
     public static String reader(ContentItem item, ObjectMapper mapper) {
         String stored = item.currentStudySheet();
         if (stored == null) return convert(item.getTitle(), item.getBody(), mapper);
-        if (!stored.contains("\"figure\"")) return stored;
         try {
             var sheet = mapper.readTree(stored);
             for (var question : sheet.path("questions")) {
-                if (question instanceof ObjectNode row) resolveMissingFigure(row);
+                if (question instanceof ObjectNode row) {
+                    ExamPhoto.resolveChoices(row, sheet.path("title").asText());
+                    resolveMissingFigure(row);
+                }
             }
             return sheet.toString();
-        } catch (JsonProcessingException invalid) {
+        } catch (JsonProcessingException | IllegalArgumentException invalid) {
             return stored;
         }
     }
@@ -68,8 +70,7 @@ public final class ExamMarkdown {
         var exam = new ExamPhoto(2, title, parts.stream().map(Part::question).toList(), null);
         var node = mapper.valueToTree(exam);
         try {
-            ExamPhoto.parse(node);
-            return node.toString();
+            return mapper.valueToTree(ExamPhoto.parse(node)).toString();
         } catch (IllegalArgumentException invalid) {
             return null;
         }
@@ -82,7 +83,7 @@ public final class ExamMarkdown {
         var q = exam.questions().get(index);
         if (q.equals(part.question())) return body;
         var block = new StringBuilder("## 第 ").append(q.number()).append(" 题　").append(q.topic())
-                .append("\n\n").append(q.stem()).append("\n\n**解题过程**\n\n");
+                .append("\n\n").append(q.stemWithOptions()).append("\n\n**解题过程**\n\n");
         for (int i = 0; i < q.steps().size(); i++) block.append(i + 1).append(". ").append(q.steps().get(i)).append('\n');
         block.append("\n**答案**：").append(q.answer()).append("\n\n**知识点**：").append(String.join("、", q.concepts()));
         if (!q.review().isBlank()) block.append("\n\n> 待核原卷　").append(q.review());

@@ -5,9 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
     <meta th:if="${guideReader != true}" name="_csrf" th:content="${_csrf.token}">
+    <meta th:if="${guideReader != true}" name="user-name" th:content="${#authentication.name}">
     <title th:text="${item.title + ' · byte-love'}">试卷解析</title>
     <link rel="stylesheet" th:href="${@uiAssets.url('css/study-sheet.css')}">
-<script th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}" th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
+<script th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}" th:data-option-url="@{/api/agent/exam-options}" th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
     <script defer th:src="${@uiAssets.url('js/study-sheet.js')}"
             th:attr="data-exam-module=${@uiAssets.url('js/exam-photo.js')},data-math-lib=@{/webjars/katex/0.18.11/dist/katex.min.js}"></script>
 </head>
@@ -41,5 +42,6 @@
         <div class="question-actions"><button type="button" data-cancel>取消</button><button type="submit">保存修改</button></div>
     </form>
 </dialog>
-<template id="study-data" th:attr="data-guide=${guideReader == true} ? 'true' : null" th:text="${studySheet}"></template>
+<template id="study-data" th:attr="data-guide=${guideReader == true} ? 'true' : null,
+    data-source-base=${guideReader == true or item.copiedFromId != null} ? null : @{/study/source/{id}/(id=${item.id})}" th:text="${studySheet}"></template>
 </body></html>

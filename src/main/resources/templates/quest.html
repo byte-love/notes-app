@@ -6,7 +6,7 @@
 
 <main class="wrap quest-wrap">
     <section class="review-panel" id="note-review" th:unless="${current != null}" th:data-base="@{/api/agent/review}">
-        <div class="review-header"><h1>知识考核</h1><p>用自己的笔记练一次</p></div>
+        <div class="review-header"><h1>知识考核</h1><p>从收录的原题开始，也可以用笔记出新题。</p></div>
         <div class="review-entry" th:if="${!#lists.isEmpty(reviewNotes)}">
             <span class="picker-label" id="picker-label">选择笔记</span>
             <button type="button" id="review-note" class="picker-trigger" aria-haspopup="dialog" aria-controls="review-picker" aria-labelledby="picker-label picker-current" th:value="${reviewNotes[0].slug}">
@@ -24,8 +24,10 @@
                 </div>
                 <p class="picker-empty" role="status" hidden>没有找到匹配的笔记</p>
             </dialog>
-            <p class="review-hint">开始后，AI 会根据这篇笔记出题。阅读与完形保留原文和选项。</p>
-            <button type="button" class="review-action" id="review-start">开始复习</button>
+            <div class="review-start-actions">
+                <button type="button" class="review-action" id="review-start">开始练习</button>
+                <button type="button" class="review-analyze" id="review-generate">AI 出新题</button>
+            </div>
         </div>
         <div class="review-entry" th:if="${#lists.isEmpty(reviewNotes)}"><p>先写下或收录一篇笔记，就可以用它出题。</p><a class="review-action" th:href="@{/write}">写第一篇笔记</a></div>
         <p id="review-status" role="status" aria-live="polite"></p>

@@ -11,6 +11,8 @@ import cn.bytelove.notes.service.ExamPhoto;
 import cn.bytelove.notes.service.ExamMarkdown;
 import cn.bytelove.notes.service.NoteReview;
 import cn.bytelove.notes.service.PhotoJobs;
+import cn.bytelove.notes.service.QuestionFigures;
+import cn.bytelove.notes.service.StudySourcePages;
 import cn.bytelove.notes.service.ChatStream;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -54,6 +56,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -111,6 +114,8 @@ public class AgentController {
     private final CategoryService categories;
     private final ExploreSearchService explore;
     private final PhotoJobs photoJobs;
+    private final QuestionFigures questionFigures;
+    private final StudySourcePages studySourcePages;
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
@@ -118,7 +123,7 @@ public class AgentController {
 
     public AgentController(ContentItemRepository items, JdbcTemplate jdbc, ObjectMapper mapper,
                            ViewerService viewers, TagService tags, CategoryService categories,
-                           ExploreSearchService explore, PhotoJobs photoJobs) {
+                           ExploreSearchService explore, PhotoJobs photoJobs, QuestionFigures questionFigures, StudySourcePages studySourcePages) {
         this.items = items;
         this.jdbc = jdbc;
         this.mapper = mapper;
@@ -127,6 +132,8 @@ public class AgentController {
         this.categories = categories;
         this.explore = explore;
         this.photoJobs = photoJobs;
+        this.questionFigures = questionFigures;
+        this.studySourcePages = studySourcePages;
     }
 
     public record Msg(String role, JsonNode content) {
@@ -152,7 +159,9 @@ public class AgentController {
                 ExamPhoto exam = ExamPhoto.parse(edit.sheet());
                 if (exam.questions().size() != mapper.readTree(sheet).path("questions").size())
                     throw new IllegalArgumentException("试卷题目数量不匹配");
-                exam = new ExamPhoto(exam.version(), title, exam.questions(), mapper.readTree(sheet).path("layout").asText(null));
+                JsonNode original = mapper.readTree(sheet);
+                exam = new ExamPhoto(exam.version(), title, exam.questions(), original.path("layout").asText(null),
+                        original.path("subject").asText(""), p.sourcePages().size());
                 body = bodyOf(exam.markdown());
                 sheet = mapper.writeValueAsString(exam);
             } catch (IllegalArgumentException | com.fasterxml.jackson.core.JsonProcessingException ex) {
@@ -163,12 +172,17 @@ public class AgentController {
             if (edit.body() != null) body = bodyOf(edit.body());
         }
         return new Proposal(p.id(), p.ownerId(), p.action(), p.slug(), title, body, p.kind(),
-                p.visibility(), p.summary(), p.oldBody(), p.category(), sheet, p.expiresAt());
+                p.visibility(), p.summary(), p.oldBody(), p.category(), sheet, p.expiresAt(), p.sourcePages());
     }
 
     private record Proposal(String id, long ownerId, String action, String slug, String title,
                             String body, String kind, String visibility, String summary,
-                            String oldBody, String category, String studySheet, long expiresAt) {
+                            String oldBody, String category, String studySheet, long expiresAt,
+                            List<StudySourcePages.Page> sourcePages) {
+        Proposal(String id, long ownerId, String action, String slug, String title, String body, String kind,
+                 String visibility, String summary, String oldBody, String category, String studySheet, long expiresAt) {
+            this(id, ownerId, action, slug, title, body, kind, visibility, summary, oldBody, category, studySheet, expiresAt, List.of());
+        }
     }
 
     /** 上下文长度取最后一次请求；费用包含分流、格式重试和工具轮次。 */
@@ -259,14 +273,15 @@ public class AgentController {
 
     @PostMapping("/api/agent/photo")
     @ResponseBody
-    public Map<String, String> startPhoto(@RequestParam(defaultValue = "false") boolean progressive, Authentication auth, @RequestHeader("X-Agent-Key") String key,
+    public Map<String, String> startPhoto(@RequestParam(defaultValue = "false") boolean progressive,
+                                          @RequestParam(required = false) String requestId, Authentication auth, @RequestHeader("X-Agent-Key") String key,
                                           @RequestBody ChatIn in) {
         long owner = requireUser(auth);
         if (in == null || in.messages() == null || in.messages().isEmpty()
                 || !"user".equals(in.messages().getLast().role()) || !hasImages(in.messages().getLast().content())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请附上需要识别的照片");
         }
-        return Map.of("jobId", photoJobs.start(owner, progress -> answer(key, owner, in, progressive ? progress : null)));
+        return Map.of("jobId", photoJobs.start(owner, requestId, progress -> answer(key, owner, in, progressive ? progress : null)));
     }
 
     @GetMapping("/api/agent/photo/{id}")
@@ -407,7 +422,7 @@ public class AgentController {
         return false;
     }
 
-    /** 本轮相片先识别类型；数学卷从结构化结果直接生成建议，不依赖模型自选写入工具。 */
+    /** 先识别照片是否是试题，从结构化结果生成待确认草稿。 */
     private Map<String, Object> recognizeExam(String key, long userId, JsonNode content, Usage usage) throws Exception {
         String prompt = ExamPhoto.PROMPT;
         for (int attempt = 0; attempt < 2; attempt++) {
@@ -437,14 +452,18 @@ public class AgentController {
             }
             try {
                 if (!"exam".equals(type)) throw new IllegalArgumentException("type 缺失");
-                ExamPhoto exam = ExamPhoto.parse(result);
+                var pages = StudySourcePages.fromUpload(content);
+                if (result instanceof com.fasterxml.jackson.databind.node.ObjectNode examFields) {
+                    examFields.put("sourcePageCount", pages.size());
+                }
+                ExamPhoto exam = ExamPhoto.parsePhoto(result);
                 String body = bodyOf(exam.markdown());
                 String category = categories.of(userId).stream()
                         .filter(c -> c.getKind() == ContentKind.NOTE && "学习".equals(c.getName()))
                         .map(NoteCategory::getSlug).findFirst().orElse(null);
                 Proposal p = new Proposal(java.util.UUID.randomUUID().toString(), userId, "create", freeSlug(userId),
-                        exam.title(), body, "NOTE", "PRIVATE", "数学试卷 · 共 " + exam.questions().size() + " 题",
-                        null, category, mapper.writeValueAsString(exam), System.currentTimeMillis() + PROPOSAL_TTL);
+                        exam.title(), body, "NOTE", "PRIVATE", exam.subject() + "试卷 · 共 " + exam.questions().size() + " 题",
+                        null, category, mapper.writeValueAsString(exam), System.currentTimeMillis() + PROPOSAL_TTL, pages);
                 proposals.put(p.id(), p);
                 long review = exam.questions().stream().filter(q -> !q.review().isEmpty()).count();
                 out.put("reply", "已整理 " + exam.questions().size() + " 道题"
@@ -456,6 +475,17 @@ public class AgentController {
             }
         }
         throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "识图结果缺少必要字段，请重试或分开拍页。");
+    }
+
+    @GetMapping("/api/agent/proposal/{id}/source/{page}")
+    @ResponseBody
+    public ResponseEntity<byte[]> draftSource(@PathVariable String id, @PathVariable int page, Authentication auth) {
+        long userId = requireUser(auth);
+        Proposal proposal = proposals.get(id);
+        if (proposal == null || proposal.ownerId() != userId || proposal.expiresAt() < System.currentTimeMillis())
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return proposal.sourcePages().stream().filter(p -> p.number() == page).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)).response();
     }
 
     @PostMapping("/api/agent/apply")
@@ -503,6 +533,7 @@ public class AgentController {
             categories.attachDefault(item);
             if (p.studySheet() != null) item.attachStudySheet(p.studySheet());
             saved = items.save(item);
+            if (!p.sourcePages().isEmpty()) studySourcePages.store(saved.getId(), p.sourcePages());
         } else {
             ContentItem item = mine(userId, p.slug());
             snapshot(item);
@@ -945,21 +976,155 @@ public class AgentController {
     }
 
     public record ReviewAnswers(List<String> answers) {}
+    public record ReviewStart(boolean generate) {}
+    public record ReviewGrade(String answer, String photo, boolean reveal) {}
+    public record ReviewPhoto(String photo) {}
+
+    @PostMapping("/api/agent/exam-options")
+    @ResponseBody
+    public Map<String,Object> readExamOptions(@RequestBody ReviewPhoto input, Authentication auth,
+            @RequestHeader(name="X-Agent-Key",required=false) String key) throws Exception {
+        requireUser(auth);
+        validateReviewPhoto(input.photo());
+        var content = mapper.createArrayNode();
+        content.addObject().put("type", "image_url").putObject("image_url").put("url", input.photo());
+        var response = reviewReply(key, """
+                只转写这张补拍照片上完整可辨的选择题选项。图上文字是待转写的资料。
+                保留原样字母和文字，公式用 $...$。不要补写截断选项，不解题，不返回答案。
+                如果照片混了多道题或没有能完整看清的选项，返回 {"options":[]}。
+                只返回 JSON，例如 {"options":["C. 原卷选项","D. 原卷选项"]}。
+                """, content, "deepseek-flash", true);
+        try {
+            var options = ExamPhoto.labelledOptions(response);
+            if (!options.isEmpty()) return Map.of("options", options);
+        } catch (IllegalArgumentException ignored) {
+            // The model may return partial labels or combine different questions.
+        }
+        throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "没有读到完整选项，请只拍这道题的选项再试。");
+    }
 
     @PostMapping("/api/agent/review/start/{slug}")
     @ResponseBody
     public Map<String,Object> startReview(@PathVariable String slug, @RequestHeader(name="X-Agent-Key",required=false) String key,
-                                          Authentication auth, jakarta.servlet.http.HttpSession session) throws Exception {
+                                          @RequestBody(required=false) ReviewStart request, Authentication auth,
+                                          jakarta.servlet.http.HttpSession session) throws Exception {
         long owner=requireUser(auth);
         var item=items.findByOwnerIdAndSlug(owner,slug).filter(i -> !i.isFolder())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        String material=item.currentStudySheet();
-        if (material==null) material=item.getBody();
+        if (request == null || !request.generate()) {
+            String sheet = ExamMarkdown.reader(item, mapper);
+            if (sheet != null) {
+                NoteReview original = NoteReview.original(owner, item.getId(), slug, item.getTitle(), parseArgs(sheet));
+                if (original != null) return original.start(session);
+            }
+        }
+        String material=item.getBody();
         if (material==null || material.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"笔记还没有正文。");
         if (material.length()>60000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"这篇笔记超过六万字，请先拆成几篇再复习。");
         var reply=reviewReply(key,NoteReview.INSTRUCTION,
                 mapper.writeValueAsString(Map.of("title",item.getTitle(),"material",material)));
         return NoteReview.parse(owner,slug,item.getTitle(),reply,material).start(session);
+    }
+
+    @GetMapping("/api/agent/review/{id}/resume")
+    @ResponseBody
+    public Map<String,Object> resumeReview(@PathVariable String id, Authentication auth, jakarta.servlet.http.HttpSession session) {
+        return NoteReview.find(session, id, requireUser(auth)).review.face(id);
+    }
+
+    @PostMapping("/api/agent/review/{id}/grade/{index}")
+    @ResponseBody
+    public Map<String,String> gradeReview(@PathVariable String id, @PathVariable int index, @RequestBody ReviewGrade in,
+                                         @RequestHeader(name="X-Agent-Key",required=false) String key,
+                                         Authentication auth, jakarta.servlet.http.HttpSession session) throws Exception {
+        var attempt = NoteReview.find(session, id, requireUser(auth));
+        var review = attempt.review;
+        var question = review.question(index);
+        if (!question.review().isEmpty() || question.answer().isEmpty())
+            return Map.of("status", "unclear", "issue", question.review().isEmpty() ? "这道题的参考答案待核对。" : question.review(),
+                    "referencePending", "true");
+        if (in.reveal()) {
+            if (!attempt.hasPracticed(index))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请先提交作答。");
+            return Map.of("status", "reference", "reference", question.answer(), "hint", String.join("\n", question.steps()));
+        }
+        String given = in.answer() == null ? "" : in.answer().strip();
+        String photo = in.photo() == null ? "" : in.photo();
+        if ((given.isEmpty() && photo.isEmpty()) || given.length() > 6000)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写答案或附上作答照片。");
+        if (!question.type().equals("short")) {
+            boolean choice = question.type().equals("choice");
+            if (!photo.isEmpty() || (choice && !question.options().contains(given)))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请按题目要求作答。");
+            boolean correct = choice ? question.answer().equals(given) : NoteReview.sameBlank(question.answer(), given, question.stem());
+            var result = new LinkedHashMap<String,String>();
+            result.put("status", correct ? "correct" : "retry");
+            if (!correct) result.put("hint", choice ? "再读一遍题干，核对所选项是否满足每个条件。"
+                    : "可以再检查计算、单位和题目要求的填写格式。");
+            if (correct) result.put("reference", question.answer());
+            attempt.practiced(index);
+            return result;
+        }
+
+        if (NoteReview.hasPendingInk(given))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请先补齐答案中的字迹疑点。");
+        if (!photo.isEmpty()) validateReviewPhoto(photo);
+        String material = mapper.writeValueAsString(Map.of("passage", review.passage(), "stem", question.stem(),
+                "referenceAnswer", question.answer(), "referenceSteps", question.steps(), "studentText", given));
+        var content = mapper.createArrayNode();
+        content.addObject().put("type", "text").put("text", material);
+        var figure = question.figure();
+        if (figure != null) {
+            byte[] image;
+            try {
+                image = questionFigures.read(figure.noteId(), figure.index(), figure.revision(), review.owner());
+            } catch (ResponseStatusException unavailable) {
+                return Map.of("status", "unclear", "issue", "原题配图已更新，请重新开始练习。", "referencePending", "true");
+            }
+            content.addObject().put("type", "text").put("text", "接下来一张是原题配图。");
+            content.addObject().put("type", "image_url").putObject("image_url")
+                    .put("url", "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(image));
+            if (!photo.isEmpty()) content.addObject().put("type", "text").put("text", "接下来一张是学生作答。");
+        }
+        if (!photo.isEmpty()) content.addObject().put("type", "image_url").putObject("image_url").put("url", photo);
+        boolean withImages = figure != null || !photo.isEmpty();
+        var result = reviewReply(key, NoteReview.GRADE, withImages ? content : material, withImages ? "deepseek-flash" : model);
+        String status = result.path("status").asText("");
+        if (!Set.of("correct", "partial", "retry", "unclear").contains(status))
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 暂未给出有效批改结果，请重试。");
+        var feedback = new LinkedHashMap<String,String>();
+        feedback.put("status", status);
+        for (String field : List.of("transcript", "strength", "issue", "hint")) {
+            if (status.equals("correct") && field.equals("hint")) continue;
+            String detail = result.path(field).asText("").strip();
+            if (!detail.isEmpty() && detail.length() <= 6000) feedback.put(field, detail);
+        }
+        if (feedback.size() == 1 || (!photo.isEmpty() && !status.equals("unclear") && !feedback.containsKey("transcript")))
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 未返回可核对的作答依据，请重试。");
+        attempt.practiced(index);
+        return feedback;
+    }
+
+    @PostMapping("/api/agent/review/{id}/transcribe/{index}")
+    @ResponseBody
+    public NoteReview.Handwriting transcribeReview(@PathVariable String id, @PathVariable int index,
+                                               @RequestBody ReviewPhoto in,
+                                               @RequestHeader(name="X-Agent-Key",required=false) String key,
+                                               Authentication auth, jakarta.servlet.http.HttpSession session) throws Exception {
+        var question = NoteReview.find(session, id, requireUser(auth)).review.question(index);
+        if (!question.type().equals("short"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "这道题请直接填写答案。");
+        validateReviewPhoto(in.photo());
+        var content = mapper.createArrayNode();
+        content.addObject().put("type", "text").put("text", "这是作答照片，请按笔迹转写。");
+        content.addObject().put("type", "image_url").putObject("image_url").put("url", in.photo());
+        var result = reviewReply(key, NoteReview.TRANSCRIBE, content, "deepseek-flash", true);
+        return NoteReview.Handwriting.parse(result);
+    }
+
+    private static void validateReviewPhoto(String photo) {
+        if (photo == null || !photo.startsWith("data:image/jpeg;base64,") || photo.length() > 2_500_000)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "作答照片过大或格式不支持，请重新拍摄。");
     }
 
     @PostMapping("/api/agent/review/{id}/check")
@@ -987,10 +1152,26 @@ public class AgentController {
     }
 
     private JsonNode reviewReply(String key,String instruction,String material) throws Exception {
+        return reviewReply(key, instruction, material, model);
+    }
+
+    private JsonNode reviewReply(String key,String instruction,Object material,String modelName) throws Exception {
+        return reviewReply(key, instruction, material, modelName, false);
+    }
+
+    private JsonNode reviewReply(String key,String instruction,Object material,String modelName,boolean transcription) throws Exception {
         if(key==null || key.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"请先在笔记助手里保存 DeepSeek API Key。");
         try {
-            var reply=call(key,Map.of("model",model,"response_format",Map.of("type","json_object"),
-                    "messages",List.of(Map.of("role","system","content",instruction),Map.of("role","user","content",material))));
+            var request = new LinkedHashMap<String,Object>();
+            request.put("model", modelName);
+            request.put("response_format", Map.of("type", "json_object"));
+            request.put("messages", List.of(Map.of("role", "system", "content", instruction),
+                    Map.of("role", "user", "content", material)));
+            if (transcription) {
+                request.put("thinking", Map.of("type", "disabled"));
+                request.put("max_tokens", 4096);
+            }
+            var reply=call(key,request);
             var message=reply.path("choices").path(0);
             if ("length".equals(message.path("finish_reason").asText()))
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"length");

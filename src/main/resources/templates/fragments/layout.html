@@ -174,7 +174,7 @@
     </dialog>
 </div>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/study-timer.js')}" defer></script>
-<script sec:authorize="isAuthenticated()" th:data-exam-module="${@uiAssets.url('js/exam-photo.js')}" th:data-math-lib="@{/webjars/katex/0.18.11/dist/katex.min.js}" th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}" th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
+<script sec:authorize="isAuthenticated()" th:data-exam-module="${@uiAssets.url('js/exam-photo.js')}" th:data-math-lib="@{/webjars/katex/0.18.11/dist/katex.min.js}" th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}" th:data-option-url="@{/api/agent/exam-options}" th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/assistant.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/csrf.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/confirm.js')}" defer></script>

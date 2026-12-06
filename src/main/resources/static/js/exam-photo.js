@@ -12,11 +12,15 @@ export function article(q, i) {
     if (q.steps.length) solution.push(node('h3', {}, '解题过程'),
         node('ol', {class: 'steps'}, ...q.steps.map(step => node('li', {}, text('p', step)))));
     if (q.answer) solution.push(box('answer', node('span', {}, '答案'), text('strong', q.answer)));
+    const options = (q.options || []).map(option => node('li', {},
+        node('strong', {class:'exam-option-letter'}, option.slice(0,1)), text('span', option.slice(2).trim())));
     return node('article', {class: 'question', id},
         box('question-hero exam-hero', box('exam-stem', box('kicker', node('span', {}, number(q)), text('span', q.concepts.join(' · '))),
-            node('h2', {tabindex: '-1'}, q.topic), text('p', q.stem))),
+            node('h2', {tabindex: '-1'}, q.topic), text('p', q.stem),
+            ...(options.length ? [node('ul', {class:'exam-options', 'aria-label':'题目选项'}, ...options)] : []))),
         ...(q.review ? [node('aside', {class: 'note review', id: id + '-review', tabindex: '-1'},
             node('b', {}, '待核原卷'), text('p', q.review))] : []),
+        ...(q.studentWork ? [node('aside', {class: 'note'}, node('b', {}, '照片中的作答'), text('p', q.studentWork))] : []),
         ...(solution.length ? [box('solution', ...solution)] : []));
 }
 
@@ -38,7 +42,8 @@ export function prepare(exam) {
     for (const m of methods) m.description = '关联 ' + m.links.length + ' 道题';
     const firstMap = methods.length ? 'map-' + methods[0].id : 'q1';
     const head = box('page-head', box('exam-heading', node('h1', {}, exam.title),
-        node('p', {class: 'page-sub'}, '共 ' + qs.length + ' 题' + (reviews.length ? '　·　' + reviews.length + ' 题待核原卷' : ''))),
+        node('p', {class: 'page-sub'}, (exam.subject ? exam.subject + '　·　' : '') + '共 ' + qs.length + ' 题'
+            + (reviews.length ? '　·　' + reviews.length + ' 题待核原卷' : ''))),
         node('nav', {class: 'view-switch', 'aria-label': '阅读视图'}, link('q1', '题目解析', {id: 'reading-tab'}),
             link(firstMap, '知识图谱', {id: 'map-tab', ...(methods.length ? {} : {hidden: ''})})));
     const rail = node('aside', {class: 'rail'}, node('h2', {class: 'rail-title'}, '本页题目'),
@@ -156,7 +161,7 @@ export function typeset(root, katex, plainFractions = false) {
                 katex.render(expression, span, {output: 'mathml', displayMode: display, trust: false, maxSize: 12});
                 parts.push(span);
             } catch {
-                parts.push(raw);
+                parts.push(el.dataset.formulaFallback || raw);
             }
             last = match.index + raw.length;
         }
