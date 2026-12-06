@@ -11,7 +11,7 @@
     <!-- 术语解释的编辑入口：管理员才有，浮窗里点一下就能改 / 删 / 新增 -->
     <meta name="glossary-endpoint" th:if="${glossaryAdmin}" th:content="@{/glossary}">
     <title th:text="${pageTitle}">notes</title>
-    <link rel="icon" th:href="@{/img/assistant-looks/whale-tab.png(v=1)}" type="image/png" sizes="96x96">
+    <link th:fragment="tabIcon" rel="icon" th:href="@{/img/assistant-looks/whale-tab.png(v=1)}" type="image/png" sizes="96x96">
     <script th:inline="javascript">
         (() => {
             try {
@@ -140,6 +140,7 @@
                 </div>
                 <label for="assistant-name-input">你想怎么称呼我？</label>
                 <input id="assistant-name-input" name="nickname" maxlength="24" placeholder="输入你喜欢的名字（如：大肥鱼）" required autofocus autocomplete="off">
+                <p data-name-error role="alert" hidden></p>
                 <div class="guest-assistant-actions">
                     <button type="submit" class="primary-action">用这个名字</button>
                     <button type="button" class="btn-quiet" data-default>就叫笔记助手</button>
@@ -173,7 +174,7 @@
     </dialog>
 </div>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/study-timer.js')}" defer></script>
-<script sec:authorize="isAuthenticated()" th:data-exam-module="${@uiAssets.url('js/exam-photo.js')}" th:data-math-lib="@{/webjars/katex/0.18.11/dist/katex.min.js}" th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}" th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
+<script sec:authorize="isAuthenticated()" th:data-exam-module="${@uiAssets.url('js/exam-photo.js')}" th:data-math-lib="@{/webjars/katex/0.18.11/dist/katex.min.js}" th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}" th:data-option-url="@{/api/agent/exam-options}" th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/assistant.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/csrf.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/confirm.js')}" defer></script>

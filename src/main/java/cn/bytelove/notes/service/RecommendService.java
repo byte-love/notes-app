@@ -30,14 +30,16 @@ public class RecommendService {
     private final HighlightService highlights;
     private final TrashService trash;
     private final CategoryService categories;
+    private final QuestionFigures figures;
 
     public RecommendService(ContentItemRepository items, TagService tags, HighlightService highlights,
-                            TrashService trash, CategoryService categories) {
+                            TrashService trash, CategoryService categories, QuestionFigures figures) {
         this.items = items;
         this.tags = tags;
         this.highlights = highlights;
         this.trash = trash;
         this.categories = categories;
+        this.figures = figures;
     }
 
     /** 广场上的一张卡片。count 是这条加它下面所有子孙的条数。 */
@@ -289,6 +291,7 @@ public class RecommendService {
             copy.setFolder(src.isFolder());
             if (src.currentStudySheet() != null) copy.attachStudySheet(src.currentStudySheet());
             ContentItem saved = items.save(copy);
+            if (src.currentStudySheet() != null) figures.copy(src.getId(), saved.getId());
             tags.copy(src.getId(), saved.getId());
             // 高亮也跟着走：原作者标在正文里的重点，复制过来还看得见
             highlights.copy(src.getId(), saved.getId(), src.getOwnerId(), userId);

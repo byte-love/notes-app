@@ -135,7 +135,7 @@
             <p th:if="${emailNotice}" role="status" class="contact-status" th:text="${emailNotice}"></p>
             <p th:if="${emailProblem}" role="alert" class="error" th:text="${emailProblem}"></p>
             <p th:if="${boundEmail}">已绑定邮箱 <strong th:text="${boundEmail}"></strong></p>
-            <a class="action-link" th:href="@{/account/contacts}">绑定邮箱</a>
+            <a class="action-link" th:href="@{/account/contacts}" th:text="${@contactCodes.available(T(cn.bytelove.notes.service.ContactChannel).PHONE) ? '绑定邮箱或手机号' : '绑定邮箱'}">绑定邮箱</a>
             <details th:if="${boundEmail}" class="email-unbind" th:attr="open=${emailProblem != null ? 'open' : null}">
                 <summary>解绑邮箱</summary>
                 <form class="stack" method="post" th:action="@{/account/contacts/email/unbind}">

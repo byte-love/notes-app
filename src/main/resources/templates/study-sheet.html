@@ -5,9 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
     <meta th:if="${guideReader != true}" name="_csrf" th:content="${_csrf.token}">
+    <meta th:if="${guideReader != true}" name="user-name" th:content="${#authentication.name}">
     <title th:text="${item.title + ' · byte-love'}">试卷解析</title>
+    <link th:replace="~{fragments/layout :: tabIcon}">
     <link rel="stylesheet" th:href="${@uiAssets.url('css/study-sheet.css')}">
-<script th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}" th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
+<script th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}" th:data-option-url="@{/api/agent/exam-options}" th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
     <script defer th:src="${@uiAssets.url('js/study-sheet.js')}"
             th:attr="data-exam-module=${@uiAssets.url('js/exam-photo.js')},data-math-lib=@{/webjars/katex/0.18.11/dist/katex.min.js}"></script>
 </head>
@@ -29,10 +31,18 @@
         th:attr="data-save=@{/admin/{id}/study/questions/(id=${item.id})},data-edit=@{/admin/{id}/edit(id=${item.id})}">
     <form>
         <h2>修改这道题</h2>
+        <fieldset class="figure-editor">
+            <legend>题目配图</legend>
+            <img class="figure-preview" alt="待保存的题图" hidden>
+            <label class="figure-picker">选择图片<input type="file" accept="image/jpeg,image/png,image/webp"></label>
+            <button type="button" class="figure-remove" hidden>移除题图</button>
+            <small>可选原卷照片或裁好的截图（JPG、PNG、WebP）。</small>
+        </fieldset>
         <div class="question-fields"></div>
         <p role="alert"></p>
         <div class="question-actions"><button type="button" data-cancel>取消</button><button type="submit">保存修改</button></div>
     </form>
 </dialog>
-<template id="study-data" th:attr="data-guide=${guideReader == true} ? 'true' : null" th:text="${studySheet}"></template>
+<template id="study-data" th:attr="data-guide=${guideReader == true} ? 'true' : null,
+    data-source-base=${guideReader == true or item.copiedFromId != null} ? null : @{/study/source/{id}/(id=${item.id})}" th:text="${studySheet}"></template>
 </body></html>

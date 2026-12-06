@@ -16,7 +16,7 @@
         </div>
     </div>
 
-    <a class="action-link" th:href="@{/account/contacts}">绑定邮箱</a>
+    <a class="action-link" th:href="@{/account/contacts}" th:text="${@contactCodes.available(T(cn.bytelove.notes.service.ContactChannel).PHONE) ? '绑定邮箱或手机号' : '绑定邮箱'}">绑定邮箱</a>
 
     <ul class="me-stats">
         <li><a th:href="@{/notes}"><strong th:text="${noteCount}">0</strong><span>闪念</span></a></li>

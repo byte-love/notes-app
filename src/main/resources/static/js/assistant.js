@@ -1,4 +1,4 @@
-// 站内助手：鲸鱼娘入口与可拖动、缩放的对话窗。会话、key、模型选择按账号保存在本机。
+// 站内助手：笔记助手入口与可拖动、缩放的对话窗。会话、key、模型选择按账号保存在本机。
 (() => {
     const meta = (name) => (document.querySelector('meta[name="' + name + '"]') || {}).content || '';
     const user = document.body.dataset.practice === 'ai' ? 'guide-demo' : meta('user-name');
@@ -9,6 +9,8 @@
     const ACTIVE = 'agent-active:' + user;
     const GEO = 'agent-geo:' + user;
     const MODEL_KEY = 'agent-model:' + user;
+    const BUBBLE_KEY = 'agent-bubbles:' + user;
+    const bubbleThemes = { tide: '海盐蓝', journal: '方格手帐', jade: '青瓷' };
     const LOOK_KEY = 'agent-appearance:' + user;
 
     const MODELS = {
@@ -49,7 +51,10 @@
     const writeRaw = (key, value) => {
         try {
             localStorage.setItem(key, value);
-        } catch (e) {}
+            return true;
+        } catch (e) {
+            return false;
+        }
     };
 
     const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -185,7 +190,7 @@
         return blocks;
     };
 
-    /* ---------- 鲸鱼娘入口 ---------- */
+    /* ---------- 笔记助手入口 ---------- */
     const whaleArt = App.root + '/img/assistant-looks/';
     // /img 使用长期缓存，更新导出的素材时一起递增版本。
     const artVersion = '?v=1';
@@ -223,9 +228,18 @@
     const iconCopy = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5h10"/></svg>';
     const iconQuote = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17V7h10M7 7l4 4M7 7l4-4"/></svg>';
     const iconCheck = svg('M5 12l4 4 10-10');
+    const iconCamera = svg('M3 7h4l2-3h6l2 3h4v13H3zM15 13.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z');
+    const iconGallery = svg('M3 4h18v16H3zM3 16l5-5 4 4 3-3 6 5M16 8h.01');
+    const iconFolder = svg('M3 6h7l2 3h9v11H3z');
 
     const panel = document.createElement('section');
     panel.className = 'ai-panel';
+    // iPad 的桌面模式会报告 Macintosh，触屏 Windows 电脑仍使用文件选择入口。
+    const userAgent = navigator.userAgent;
+    const mobileDevice = navigator.userAgentData?.mobile
+        || /Android|iPhone|iPad|iPod/i.test(userAgent)
+        || (/Macintosh/.test(userAgent) && navigator.maxTouchPoints > 1);
+    panel.classList.toggle('ai-mobile', mobileDevice);
     panel.id = 'ai-assistant-panel';
     panel.hidden = true;
     panel.innerHTML = `
@@ -242,7 +256,17 @@
             <span class="ai-title">AI 助手</span>
             <span class="ai-ctx" hidden></span>
             <button type="button" class="ai-icon ai-key" aria-label="API Key">${iconKey}</button>
+            <button type="button" class="ai-bubble-toggle" aria-controls="ai-bubble-picker" aria-expanded="false">
+                ${svg('M4 4h16v12H9l-5 4zM8 8h8M8 12h4')}气泡
+            </button>
             <button type="button" class="ai-x" aria-label="关闭">×</button>
+        </div>
+        <div class="ai-bubble-picker" id="ai-bubble-picker" role="group" aria-label="聊天气泡样式" hidden>
+            ${Object.entries(bubbleThemes).map(([id, label]) => `
+                <button type="button" data-bubble="${id}" aria-pressed="false">
+                    <span class="ai-bubble-sample" aria-hidden="true"><i></i><i></i></span>
+                    <span>${label}</span>
+                </button>`).join('')}
         </div>
         <div class="ai-shell">
             <aside class="ai-side">
@@ -257,35 +281,74 @@
                 </div>
                 <div class="ai-keybox">
                     <div class="ai-keyrow">
-                        <label>DeepSeek API Key</label>
+                        <label for="ai-deepseek-key">DeepSeek API Key</label>
                         <a class="action-link" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">获取</a>
                     </div>
-                    <p class="ai-keytip">还没有 Key？点「获取」打开 DeepSeek 开放平台，登录后进 API keys 新建一个，
-                        把生成的那串 Key 粘到下面保存就行。</p>
-                    <input type="password" autocomplete="off" spellcheck="false">
-                    <button type="button" class="btn-quiet ai-keysave">保存</button>
+                    <p id="ai-key-tip" class="ai-keytip"></p>
+                    <input id="ai-deepseek-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="ai-key-tip">
+                    <div class="ai-key-actions">
+                        <button type="button" class="btn-quiet ai-keysave">保存</button>
+                        <button type="button" class="btn-quiet ai-keyclear" hidden>清除本机 Key</button>
+                    </div>
+                    <p class="ai-key-status" role="status" hidden></p>
                 </div>
                 <div class="ai-attach" hidden></div>
                 <div class="ai-foot">
                     <div class="ai-foot-row">
-                        <select class="ai-model"></select>
+                        <select class="ai-model" aria-label="对话模型"></select>
                         <span class="ai-usage"></span>
                     </div>
-                    <span class="ai-hint"></span>
+                    <details class="ai-model-info"><summary>模型与计费说明</summary><span class="ai-hint"></span></details>
                 </div>
                 <div class="ai-quotebar" hidden>
                     <span class="ai-quote-text"></span>
                     <button type="button" class="ai-quote-x" aria-label="取消引用">×</button>
                 </div>
                 <div class="ai-compose">
-                    <textarea rows="3"></textarea>
-                    <button type="button" class="btn-quiet ai-file" aria-label="上传文件">${svg('M21 12.5 12 21a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 19a2 2 0 0 1-3-3l8-8')}</button>
-                    <button type="button" class="btn-quiet ai-send">发送</button>
+                    <textarea rows="2" aria-label="消息" placeholder="输入问题，或附上题目图片…"></textarea>
+                    <div class="ai-compose-actions">
+                        <div class="ai-pickers">
+                            <button type="button" class="btn-quiet ai-picker ai-mobile-picker" data-picker="camera">${iconCamera}拍照</button>
+                            <button type="button" class="btn-quiet ai-picker ai-mobile-picker" data-picker="gallery">${iconGallery}相册</button>
+                            <button type="button" class="btn-quiet ai-picker ai-file" data-picker="file">${iconFolder}选择文件</button>
+                        </div>
+                        <button type="button" class="btn-quiet ai-send">发送</button>
+                    </div>
                 </div>
+                <input class="ai-camera-input" type="file" accept="image/*" capture="environment" hidden>
+                <input class="ai-gallery-input" type="file" accept="image/*" multiple hidden>
                 <input class="ai-file-input" type="file" accept="image/*,.md,.txt,.pdf" multiple hidden>
             </div>
         </div>`;
     document.body.appendChild(panel);
+    const bubbleToggle = panel.querySelector('.ai-bubble-toggle');
+    const bubblePicker = panel.querySelector('.ai-bubble-picker');
+    function applyBubbles(theme) {
+        panel.dataset.bubble = Object.hasOwn(bubbleThemes, theme) ? theme : 'tide';
+        for (const button of bubblePicker.querySelectorAll('button')) {
+            button.setAttribute('aria-pressed', String(button.dataset.bubble === panel.dataset.bubble));
+        }
+    }
+    function showBubbles(open) {
+        bubblePicker.hidden = !open;
+        bubbleToggle.setAttribute('aria-expanded', String(open));
+    }
+    applyBubbles(readRaw(BUBBLE_KEY));
+    bubbleToggle.addEventListener('click', () => showBubbles(bubblePicker.hidden));
+    bubblePicker.addEventListener('click', event => {
+        const choice = event.target.closest('button');
+        if (!choice) return;
+        applyBubbles(choice.dataset.bubble);
+        writeRaw(BUBBLE_KEY, panel.dataset.bubble);
+        showBubbles(false);
+        bubbleToggle.focus();
+    });
+    panel.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !bubblePicker.hidden) {
+            showBubbles(false);
+            bubbleToggle.focus();
+        }
+    });
     function proposalControls(p, kept = () => {}) {
         const card = document.createElement('div');
         card.className = 'ai-proposal';
@@ -328,6 +391,37 @@
             }
             const text = p.body || p.oldBody || '';
             body.textContent = text.length > 600 ? text.slice(0, 600) + '…' : text;
+            if (sheet?.sourcePageCount) {
+                const photos = document.createElement('nav');
+                photos.className = 'ai-proposal-actions';
+                photos.setAttribute('aria-label', '对照原卷');
+                for (let page = 1; page <= sheet.sourcePageCount; page++) {
+                    const link = document.createElement('a');
+                    link.className = 'action-link';
+                    link.href = App.root + '/api/agent/proposal/' + encodeURIComponent(p.id) + '/source/' + page;
+                    link.target = '_blank';
+                    link.rel = 'noopener';
+                    link.textContent = '原图 ' + page;
+                    photos.append(link);
+                }
+                body.append(photos);
+                const pending = sheet.questions.filter(question => question.review);
+                if (pending.length) {
+                    const details = document.createElement('details');
+                    const summary = document.createElement('summary');
+                    summary.textContent = pending.length + ' 题待核原卷';
+                    const list = document.createElement('ul');
+                    for (const question of pending) {
+                        const row = document.createElement('li');
+                        row.textContent = question.number + ' · ' + question.review;
+                        list.append(row);
+                    }
+                    const tip = document.createElement('p');
+                    tip.textContent = '缺页或看不清时，把补拍页和原页一起发送，可重新生成完整草稿。';
+                    details.append(summary, list, tip);
+                    body.append(details);
+                }
+            }
         }
         preview();
         edit.onclick = () => {
@@ -423,7 +517,7 @@
 
     if (document.body.dataset.practice === 'ai') {
         portrait.src = lookImage(currentLook, '-still');
-        panel.querySelector('.ai-title').textContent = '鲸鱼娘 · 演示模式';
+        panel.querySelector('.ai-title').textContent = '笔记助手 · 演示模式';
         document.addEventListener('guide-proposal', event => {
             const {card, write, ignore} = proposalControls(event.detail);
             write.dataset.guideWrite = '';
@@ -565,6 +659,9 @@
     const bar = panel.querySelector('.ai-bar');
     const keyBox = panel.querySelector('.ai-keybox');
     const keyInput = keyBox.querySelector('input');
+    const keyTip = keyBox.querySelector('.ai-keytip');
+    const keyStatus = keyBox.querySelector('.ai-key-status');
+    const keyClear = keyBox.querySelector('.ai-keyclear');
     const ctxEl = panel.querySelector('.ai-ctx');
     const usageEl = panel.querySelector('.ai-usage');
     const modelSel = panel.querySelector('.ai-model');
@@ -572,8 +669,6 @@
     const attach = panel.querySelector('.ai-attach');
     const quoteBar = panel.querySelector('.ai-quotebar');
     const quoteTextEl = panel.querySelector('.ai-quote-text');
-    const fileBtn = panel.querySelector('.ai-file');
-    const fileInput = panel.querySelector('.ai-file-input');
     const downBtn = panel.querySelector('.ai-down');
 
     let locked = null;
@@ -603,9 +698,22 @@
 
     const cancelRequest = () => {
         if (ctl) ctl.abort();
+        ctl = null;
         reqId++;
         setSending(false);
     };
+
+    const photoEndpoint = App.root + '/api/agent/photo';
+    function stopPhoto(c) {
+        const task = c.photoTask;
+        if (!task) return;
+        delete c.photoTask;
+        saveChats();
+        const id = task.jobId || task.requestId;
+        fetch(photoEndpoint + '/' + encodeURIComponent(id), {
+            method:'DELETE', headers:{'X-CSRF-TOKEN':App.csrf()}, keepalive:true
+        }).catch(() => {});
+    }
 
     // 正文页锁定当前笔记
     const holder = document.querySelector('[data-note-slug]');
@@ -822,6 +930,7 @@
                     applySide();
                 }
                 renderAll();
+                resumePhoto();
             });
             pick.addEventListener('dblclick', (e) => {
                 e.preventDefault();
@@ -853,6 +962,7 @@
                     ? await window.uiConfirm(`删除「${name}」？`, { ok: '删除' })
                     : true;
                 if (!ok) return;
+                stopPhoto(c);
                 chats = chats.filter((x) => x.id !== c.id);
                 if (!chats.length) chats.push(newChat());
                 if (chat.id === c.id) {
@@ -896,12 +1006,35 @@
         ? '我是站内助手：可以解释这篇里的句子、把内容整理成新笔记、改这篇，或者搜以前的笔记。直接说就行。'
         : '我是站内助手：可以解释笔记里的句子、整理成新笔记、搜以前的笔记。直接说就行。');
 
+    const replySources = new WeakMap();
+    function renderReply(el, value) {
+        replySources.set(el, value);
+        const parts = document.createDocumentFragment();
+        const prose = (tag, content) => {
+            const part = document.createElement(tag);
+            if (tag !== 'code') part.className = 'exam-text';
+            part.textContent = content;
+            parts.append(part);
+        };
+        let last = 0;
+        for (const match of value.matchAll(/\x60\x60\x60[^\n\x60]*\n([\s\S]*?)\x60\x60\x60|\x60([^\n\x60]+)\x60|\*\*([^\n]+?)\*\*/g)) {
+            if (match.index > last) prose('span', value.slice(last, match.index));
+            prose(match[3] === undefined ? 'code' : 'strong', match[1] ?? match[2] ?? match[3]);
+            last = match.index + match[0].length;
+        }
+        if (last < value.length) prose('span', value.slice(last));
+        el.replaceChildren(parts);
+        if (/[$\\]|\d\/\d/.test(value)) QuestionFields.typesetPreview(el);
+    }
+
     const append = (cls, text, follow = true) => {
         const line = document.createElement('div');
         line.className = 'ai-row ' + cls;
         const el = document.createElement('div');
         el.className = 'ai-msg ' + cls;
-        el.textContent = text;
+        if (cls === 'assistant' && text) renderReply(el, text);
+        else el.textContent = text;
+        const sourceText = () => replySources.get(el) ?? el.textContent;
         const acts = document.createElement('div');
         acts.className = 'ai-acts';
 
@@ -913,7 +1046,7 @@
         copy.addEventListener('click', () => {
             const fallback = () => {
                 const ta = document.createElement('textarea');
-                ta.value = el.textContent;
+                ta.value = sourceText();
                 ta.style.position = 'fixed';
                 ta.style.opacity = '0';
                 document.body.appendChild(ta);
@@ -924,7 +1057,7 @@
                 ta.remove();
             };
             if (window.isSecureContext && navigator.clipboard) {
-                navigator.clipboard.writeText(el.textContent).catch(fallback);
+                navigator.clipboard.writeText(sourceText()).catch(fallback);
             } else {
                 fallback();
             }
@@ -942,7 +1075,7 @@
         quoteBtn.setAttribute('aria-label', '引用');
         quoteBtn.innerHTML = iconQuote;
         quoteBtn.addEventListener('click', () => {
-            quote = { text: el.textContent.slice(0, 800) };
+            quote = { text: sourceText().slice(0, 800) };
             renderQuote();
             input.focus();
         });
@@ -953,6 +1086,25 @@
         if (follow) msgs.scrollTop = msgs.scrollHeight;
         return el;
     };
+
+    function appendSources(bubble, sources) {
+        if (!Array.isArray(sources) || !sources.length) return;
+        const section = document.createElement('details');
+        section.className = 'ai-web-sources';
+        const summary = document.createElement('summary');
+        summary.textContent = '网页来源（' + sources.length + '）';
+        section.append(summary);
+        for (const source of sources) {
+            if (!/^https?:\/\//i.test(source.url)) continue;
+            const link = document.createElement('a');
+            link.href = source.url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = '[' + source.id + '] ' + source.title;
+            section.append(link);
+        }
+        bubble.after(section);
+    }
 
     const greeting = () => {
         if (chat.messages.length) return;
@@ -1046,6 +1198,20 @@
     const renderRegen = () => {
         const last = chat.messages[chat.messages.length - 1];
         if (!last || sending) return;
+        if (chat.photoTask) {
+            const resume = document.createElement('button');
+            resume.type = 'button';
+            resume.className = 'btn-quiet ai-regen';
+            resume.textContent = '继续识别';
+            resume.onclick = resumePhoto;
+            const stop = document.createElement('button');
+            stop.type = 'button';
+            stop.className = 'btn-quiet ai-regen';
+            stop.textContent = '停止识别';
+            stop.onclick = () => { stopPhoto(chat); renderRegen(); };
+            msgs.append(resume, stop);
+            return;
+        }
         if (last.role !== 'assistant' && last.role !== 'user') return;
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -1064,7 +1230,7 @@
             if (m.role === 'user') {
                 renderUserContent(m.content);
             } else if (m.role === 'assistant') {
-                append('assistant', m.content || '');
+                appendSources(append('assistant', m.content || ''), m.sources);
             }
         });
         chat.pending.forEach(renderProposal);
@@ -1232,11 +1398,14 @@
         renderAttach();
     };
 
-    fileBtn.addEventListener('click', () => fileInput.click());
-    fileInput.addEventListener('change', () => {
-        if (fileInput.files.length) queueFiles(Array.from(fileInput.files));
-        fileInput.value = '';
-    });
+    for (const button of panel.querySelectorAll('[data-picker]')) {
+        const pickerInput = panel.querySelector('.ai-' + button.dataset.picker + '-input');
+        button.addEventListener('click', () => pickerInput.click());
+        pickerInput.addEventListener('change', () => {
+            if (pickerInput.files.length) queueFiles(Array.from(pickerInput.files));
+            pickerInput.value = '';
+        });
+    }
 
     /* ---------- 发送 / 停止 / 重试 ---------- */
     const post = async (url, body, headers) => {
@@ -1302,16 +1471,18 @@
         setSending(true);
         msgs.querySelectorAll('.ai-regen').forEach((el) => el.remove());
         const think = thinking();
+        let photoProgress;
         let bubble;
         let partial = '';
         const update = (type, value) => {
             if (my !== reqId || chat !== target) return;
             const follow = msgs.scrollHeight - msgs.clientHeight - msgs.scrollTop < 64;
             if (type === 'status') {
-                think.textContent = value;
+                if (photoProgress) photoProgress.setStage(value);
+                else think.textContent = value;
                 if (!think.isConnected) msgs.append(think);
             } else if (type === 'delta' && value) {
-                think.remove();
+                if (!photoProgress) think.remove();
                 bubble ??= append('assistant', '', false);
                 partial += value;
                 if (!bubble.firstChild) bubble.append(document.createTextNode(''));
@@ -1327,51 +1498,47 @@
             signal.throwIfAborted();
             const messages = target.messages.slice(-20).map((m) => ({ role: m.role, content: apiContent(m.content) }));
             const latest = messages[messages.length - 1].content;
-            const photo = Array.isArray(latest) && latest.some(part => part.type === 'image_url');
-            think.textContent = photo ? '正在识别图片…' : '正在等待模型回复…';
-            let res = await fetch(photo ? '/app/api/agent/photo?progressive=true' : '/app/api/agent/chat/stream', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {
-                    'content-type': 'application/json',
-                    'X-CSRF-TOKEN': App.csrf(),
-                    'X-Agent-Key': readRaw(KEY) || '',
-                },
-                body: JSON.stringify({
-                    messages,
-                    assistantName: AssistantName.get(),
-                    contextSlug: locked ? locked.slug : null,
-                    model: modelSel.value,
-                }),
-                signal,
-            });
-            let data = res.ok && !photo ? await readReply(res, update) : await res.json().catch(() => null);
-            if (res.ok && photo && data && data.jobId) {
-                const url = '/app/api/agent/photo/' + encodeURIComponent(data.jobId);
-                const cancel = () => fetch(url, {method: 'DELETE', headers: {'X-CSRF-TOKEN': App.csrf()}}).catch(() => {});
-                signal.addEventListener('abort', cancel, {once: true});
-                try {
-                    do {
-                        await new Promise(resolve => setTimeout(resolve, 1100));
-                        res = await fetch(url, {signal, cache: 'no-store'});
-                        data = await res.json().catch(() => null);
-                        if (data?.pending) {
-                            if (data.partial?.length > partial.length) update('delta', data.partial.slice(partial.length));
-                            else if (!partial && data.status) update('status', data.status);
-                        }
-                    } while (res.ok && data && data.pending);
-                } finally {
-                    signal.removeEventListener('abort', cancel);
+            const photo = !!target.photoTask || Array.isArray(latest) && latest.some(part => part.type === 'image_url');
+            const headers = {
+                'content-type':'application/json', 'X-CSRF-TOKEN':App.csrf(), 'X-Agent-Key':readRaw(KEY) || ''
+            };
+            const payload = {messages, assistantName:AssistantName.get(),
+                contextSlug:locked ? locked.slug : null, model:modelSel.value};
+            let data;
+            if (photo) {
+                const task = target.photoTask ??= {requestId:App.photoRequestId(), startedAt:Date.now(), contextSlug:payload.contextSlug};
+                saveChats();
+                payload.contextSlug = task.contextSlug;
+                photoProgress = App.waitProgress(task.jobId ? '正在恢复识别进度…' : '正在提交图片…',
+                    '题目较多或较复杂时会等久一点。可以点「停止」结束识别。', task.startedAt);
+                think.classList.replace('ai-thinking', 'ai-photo-wait');
+                think.replaceChildren(photoProgress.element);
+                msgs.scrollTop = msgs.scrollHeight;
+                data = await App.photoJob({url:photoEndpoint, headers, payload, task, signal, save:saveChats,
+                    stage:value => update('status', value), partial:value => {
+                        if (value.length > partial.length) update('delta', value.slice(partial.length));
+                    }});
+            } else {
+                think.textContent = '正在等待模型回复…';
+                const res = await fetch(App.root + '/api/agent/chat/stream', {
+                    method:'POST', credentials:'same-origin', headers, body:JSON.stringify(payload), signal
+                });
+                if (res.ok) data = await readReply(res, update);
+                else {
+                    const error = await res.json().catch(() => ({}));
+                    throw new Error(error.message || error.error || '请求失败');
                 }
             }
             if (my !== reqId || chat !== target) return;
-            if (!res.ok || !data) {
+            if (!data || data.error) {
                 throw new Error((data && data.error) || '请求失败');
             }
+            if (photo) delete target.photoTask;
             const reply = (data && data.reply) || '';
-            target.messages.push({ role: 'assistant', content: reply });
-            if (bubble) bubble.textContent = reply;
-            else if (reply) append('assistant', reply);
+            target.messages.push({ role: 'assistant', content: reply, sources: data.sources });
+            if (bubble) renderReply(bubble, reply);
+            else if (reply) bubble = append('assistant', reply);
+            if (bubble) appendSources(bubble, data.sources);
             ((data && data.proposals) || []).forEach((p) => {
                 if (!target.pending.some((x) => x.id === p.id)) target.pending.push(p);
                 renderProposal(p);
@@ -1391,13 +1558,19 @@
             saveChats();
         } catch (e) {
             if (my === reqId && chat === target) {
-                if (partial) {
+                if (target.photoTask && e.paused) bubble?.remove();
+                if (target.photoTask && !e.paused && e.name !== 'AbortError') {
+                    delete target.photoTask;
+                    saveChats();
+                }
+                if (partial && !target.photoTask && e.name !== 'AbortError') {
                     target.messages.push({role:'assistant', content:partial});
                     saveChats();
                 }
                 if (e.name !== 'AbortError') append('error', e.message || '回复中断，请重新生成。');
             }
         } finally {
+            photoProgress?.stop();
             if (my === reqId) {
                 think.remove();
                 ctl = null;
@@ -1408,8 +1581,15 @@
         }
     };
 
+    function resumePhoto() {
+        if (chat.photoTask && !sending && hasKey()) runRequest();
+    }
+
+    window.addEventListener('online', () => { if (!panel.hidden) resumePhoto(); });
+
     const send = async () => {
         if (sending || preparing) return;
+        if (chat.photoTask && hasKey()) { resumePhoto(); return; }
         if (!hasKey()) {
             renderKey();
             keyInput.focus();
@@ -1455,6 +1635,7 @@
 
     sendBtn.addEventListener('click', () => {
         if (sending && ctl) {
+            stopPhoto(chat);
             ctl.abort();
             return;
         }
@@ -1487,12 +1668,20 @@
     /* ---------- key / 上下文 / 开关 ---------- */
     const hasKey = () => !!readRaw(KEY);
 
+    const showKeyStatus = (message = '') => {
+        keyStatus.hidden = !message;
+        keyStatus.textContent = message;
+    };
+
     const renderKey = () => {
         const ok = hasKey();
         if (!ok) keyOpen = true;
         keyBox.hidden = ok && !keyOpen;
-        const keyTip = keyBox.querySelector('.ai-keytip');
-        if (keyTip) keyTip.hidden = ok;
+        keyTip.textContent = ok
+            ? '当前网站已在此浏览器保存此账号的 Key。粘贴新 Key 可替换。'
+            : '此浏览器还没有为当前网站和账号保存 Key。更换设备、浏览器或站点时需要单独保存。还没有 Key 可以点「获取」。';
+        keyInput.placeholder = ok ? '输入新 Key 以替换' : '粘贴 DeepSeek API Key';
+        keyClear.hidden = !ok;
         panel.classList.toggle('need-key', !ok);
         if (!ok) {
             panel.style.height = 'auto';
@@ -1530,7 +1719,7 @@
     });
 
     const open = async () => {
-        if (!AssistantName.get() && !await AssistantName.ask()) return;
+        if (!await AssistantName.open()) return;
         renderName();
         panel.hidden = false;
         fab.setAttribute('aria-expanded', 'true');
@@ -1539,7 +1728,8 @@
         applySide();
         renderKey();
         await hydrate(chat);
-        renderAll();
+        if (!sending) renderAll();
+        resumePhoto();
         if (!hasKey()) {
             keyInput.focus();
         } else if (!input.value) {
@@ -1553,37 +1743,50 @@
     };
 
     const close = () => {
+        showBubbles(false);
         panel.hidden = true;
         fab.setAttribute('aria-expanded', 'false');
     };
 
     keyBox.querySelector('.ai-keysave').addEventListener('click', () => {
         const value = keyInput.value.trim();
-        if (value) {
-            writeRaw(KEY, value);
-        } else if (hasKey()) {
-            try {
-                localStorage.removeItem(KEY);
-            } catch (e) {}
+        if (!value) {
+            showKeyStatus('请先输入 Key。');
+            keyInput.focus();
+            return;
+        }
+        if (!writeRaw(KEY, value)) {
+            showKeyStatus('浏览器无法保存 Key。请检查当前网站是否允许保存站点数据。');
+            return;
         }
         keyInput.value = '';
         keyOpen = false;
+        showKeyStatus();
         renderKey();
+        resumePhoto();
         input.focus();
+    });
+
+    keyClear.addEventListener('click', () => {
+        try {
+            localStorage.removeItem(KEY);
+        } catch (e) {
+            showKeyStatus('浏览器无法清除 Key。');
+            return;
+        }
+        keyInput.value = '';
+        showKeyStatus();
+        renderKey();
+        keyInput.focus();
     });
 
     panel.querySelector('.ai-key').addEventListener('click', (e) => {
         e.stopPropagation();
         keyOpen = !keyOpen;
-        if (keyOpen) {
-            keyInput.value = readRaw(KEY) || '';
-            renderKey();
-            keyInput.focus();
-            keyInput.select();
-        } else {
-            keyInput.value = '';
-            renderKey();
-        }
+        keyInput.value = '';
+        showKeyStatus();
+        renderKey();
+        if (keyOpen) keyInput.focus();
     });
 
     panel.querySelector('.ai-side-toggle').addEventListener('click', (e) => {

@@ -101,6 +101,11 @@
             <artifactId>aliyun-java-sdk-dm</artifactId>
             <version>3.3.2</version>
         </dependency>
+        <dependency>
+            <groupId>com.aliyun</groupId>
+            <artifactId>aliyun-java-sdk-dysmsapi</artifactId>
+            <version>2.2.1</version>
+        </dependency>
     </dependencies>
 
     <build>

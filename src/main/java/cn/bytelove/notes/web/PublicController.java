@@ -1,5 +1,6 @@
 package cn.bytelove.notes.web;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import cn.bytelove.notes.domain.ContentCard;
 import cn.bytelove.notes.domain.ContentItem;
 import cn.bytelove.notes.domain.ContentKind;
@@ -7,6 +8,7 @@ import cn.bytelove.notes.domain.NoteCategory;
 import cn.bytelove.notes.repo.ContentItemRepository;
 import cn.bytelove.notes.service.BookmarkService;
 import cn.bytelove.notes.service.CategoryService;
+import cn.bytelove.notes.service.ExamMarkdown;
 import cn.bytelove.notes.service.CommentFilter;
 import cn.bytelove.notes.service.CommentRateLimiter;
 import cn.bytelove.notes.service.CommentService;
@@ -85,13 +87,14 @@ public class PublicController {
     private final CommentRateLimiter commentLimiter;
     private final HighlightService highlights;
     private final CategoryService categories;
+    private final ObjectMapper mapper;
 
     public PublicController(ContentItemRepository items, VisibilityService visibility, ViewerService viewers,
                             ContentStarService stars, RatingService ratings, TagService tags, ProjectMetaService meta, ReadingPositionService positions, BookmarkService bookmarks,
                             MarkdownRenderer markdown, NoteTreeService tree, jakarta.servlet.http.HttpServletRequest request,
                             CommentService comments, CommentFilter commentFilter,
                             CommentRateLimiter commentLimiter, HighlightService highlights,
-                            CategoryService categories) {
+                            CategoryService categories, ObjectMapper mapper) {
         this.items = items;
         this.visibility = visibility;
         this.viewers = viewers;
@@ -109,6 +112,7 @@ public class PublicController {
         this.commentLimiter = commentLimiter;
         this.highlights = highlights;
         this.categories = categories;
+        this.mapper = mapper;
     }
 
     @GetMapping("/")
@@ -429,7 +433,7 @@ public class PublicController {
         // 只记自己内容的阅读位置：别人的推荐内容记下来也没法在自己列表里标出来
         if (viewer.isSelf(item)) {
             positions.remember(viewer.userId(), kind, item.getId());
-            String sheet = kind == ContentKind.NOTE ? item.currentStudySheet() : null;
+            String sheet = kind == ContentKind.NOTE ? ExamMarkdown.reader(item, mapper) : null;
             if (sheet != null) {
                 String categoryPath = contextPath() + base;
                 String notePath = categoryPath + "/" + item.getSlug();
