@@ -11,7 +11,7 @@
     <!-- 术语解释的编辑入口：管理员才有，浮窗里点一下就能改 / 删 / 新增 -->
     <meta name="glossary-endpoint" th:if="${glossaryAdmin}" th:content="@{/glossary}">
     <title th:text="${pageTitle}">notes</title>
-    <link rel="icon" th:href="@{/img/assistant-looks/whale-tab.png(v=1)}" type="image/png" sizes="96x96">
+    <link th:fragment="tabIcon" rel="icon" th:href="@{/img/assistant-looks/whale-tab.png(v=1)}" type="image/png" sizes="96x96">
     <script th:inline="javascript">
         (() => {
             try {

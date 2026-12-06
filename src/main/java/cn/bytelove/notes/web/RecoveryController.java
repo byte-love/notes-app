@@ -38,10 +38,13 @@ public class RecoveryController {
     public String page(@RequestParam(defaultValue="EMAIL") ContactChannel channel, @RequestParam(defaultValue="") String step,
                        HttpServletRequest req, Authentication auth, Model model) {
         boolean bind = binding(req);
+        boolean phoneAvailable = codes.available(ContactChannel.PHONE);
+        if (channel == ContactChannel.PHONE && !phoneAvailable) return redirect(bind, ContactChannel.EMAIL, false);
         Ticket ticket = ticket(req.getSession(), bind);
         model.addAttribute("binding", bind);
         model.addAttribute("route", route(bind));
         model.addAttribute("channel", channel.name());
+        model.addAttribute("phoneAvailable", phoneAvailable);
         model.addAttribute("available", codes.available(channel));
         model.addAttribute("verify", "verify".equals(step) && ticket != null && ticket.channel() == channel);
         model.addAttribute("masked", ticket == null ? "" : ticket.masked());

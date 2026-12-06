@@ -7,6 +7,7 @@
     <meta th:if="${guideReader != true}" name="_csrf" th:content="${_csrf.token}">
     <meta th:if="${guideReader != true}" name="user-name" th:content="${#authentication.name}">
     <title th:text="${item.title + ' · byte-love'}">试卷解析</title>
+    <link th:replace="~{fragments/layout :: tabIcon}">
     <link rel="stylesheet" th:href="${@uiAssets.url('css/study-sheet.css')}">
 <script th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}" th:data-option-url="@{/api/agent/exam-options}" th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
     <script defer th:src="${@uiAssets.url('js/study-sheet.js')}"

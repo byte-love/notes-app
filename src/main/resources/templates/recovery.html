@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head th:replace="~{fragments/layout :: head(${binding ? '绑定联系方式 · byte-love' : '找回账号 · byte-love'})}"></head>
+<head th:replace="~{fragments/layout :: head(${binding ? (phoneAvailable ? '绑定联系方式 · byte-love' : '绑定邮箱 · byte-love') : '找回账号 · byte-love'})}"></head>
 <body class="login-body">
 <header th:replace="~{fragments/layout :: nav}"></header>
 <main class="login-main">
 <section class="login-card contact-card">
     <div class="auth-heading"><span class="assistant-name-mark" aria-hidden="true"></span>
-        <h1 th:text="${binding ? '绑定联系方式' : '找回账号'}">找回账号</h1></div>
-    <p class="contact-intro" th:text="${binding ? '验证你的邮箱或手机号，以后可以用它找回用户名和密码。' : '选择之前绑定的联系方式，验证后即可查看用户名或设置新密码。'}"></p>
-    <nav class="contact-tabs" aria-label="验证方式">
+        <h1 th:text="${binding ? (phoneAvailable ? '绑定联系方式' : '绑定邮箱') : '找回账号'}">找回账号</h1></div>
+    <p class="contact-intro" th:text="${binding ? (phoneAvailable ? '验证你的邮箱或手机号，以后可以用它找回用户名和密码。' : '验证你的邮箱，以后可以用它找回用户名和密码。') : (phoneAvailable ? '选择之前绑定的联系方式，验证后即可查看用户名或设置新密码。' : '输入之前绑定的邮箱，验证后即可查看用户名或设置新密码。')}"></p>
+    <nav th:if="${phoneAvailable}" class="contact-tabs" aria-label="验证方式">
         <a th:href="@{__${route}__(channel='EMAIL')}" th:attr="aria-current=${channel == 'EMAIL' ? 'page' : null}">邮箱</a>
         <a th:href="@{__${route}__(channel='PHONE')}" th:attr="aria-current=${channel == 'PHONE' ? 'page' : null}">手机号</a>
     </nav>
