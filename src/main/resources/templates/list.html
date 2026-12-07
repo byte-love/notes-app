@@ -22,7 +22,7 @@
             <nav th:replace="~{fragments/layout :: mineTabs}"></nav>
         </div>
 
-        <section class="read-banner" th:if="${featured != null}">
+        <section class="read-banner" th:if="${featured != null and rateFilter == null and tagFilter == null}">
             <span class="paper-icon" aria-hidden="true">▤</span>
             <div><small th:text="${featured == lastRead ? '继续阅读' : '开始阅读'}"></small><h2><a th:href="${basePath + '/' + featured.slug}" th:text="${featured.title}"></a></h2><p th:if="${!#strings.isEmpty(featured.summary) and #strings.trim(featured.summary) != #strings.trim(featured.title)}" th:text="${featured.summary}"></p></div>
             <a class="primary-action" th:href="${basePath + '/' + featured.slug}" th:text="${featured == lastRead ? '继续阅读 ›' : '阅读笔记 ›'}"></a>
@@ -48,9 +48,9 @@
                     data-parent="" aria-label="在最外层新建">+</button>
         </div>
         <ul class="tree" data-load-directory></ul>
-    </aside></details><button type="button" class="tool-toggle" id="shelf-filter-toggle" aria-expanded="false" aria-controls="shelf-filters"><span class="study-icon icon-filter" aria-hidden="true"></span>筛选</button>
+    </aside></details><button type="button" class="tool-toggle" id="shelf-filter-toggle" th:attr="aria-expanded=${rateFilter != null or tagFilter != null}" aria-controls="shelf-filters"><span class="study-icon icon-filter" aria-hidden="true"></span>筛选</button>
             <span class="count" th:text="${#lists.size(items)} + ' 篇'">0 篇</span>
-            <section id="shelf-filters" aria-label="筛选条件" hidden>
+            <section id="shelf-filters" aria-label="筛选条件" th:hidden="${rateFilter == null and tagFilter == null}">
 
         <p class="tree-hint" th:if="${lockedCount > 0}">
             登录后可查看其余 <span th:text="${lockedCount}">0</span> 篇

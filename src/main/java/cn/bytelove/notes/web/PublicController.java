@@ -283,46 +283,31 @@ public class PublicController {
                 parentIds.add(i.getParentId());
             }
         }
-        List<ContentCard> leaves = new ArrayList<>();
-        for (ContentCard i : all) {
-            if (!parentIds.contains(i.getId()) && !i.isFolder()) {
-                leaves.add(i);
+        List<ContentCard> mainNotes = new ArrayList<>();
+        Map<Long, List<ContentCard>> supplementsOf = new LinkedHashMap<>();
+        for (ContentCard item : all) {
+            if (parentIds.contains(item.getId()) || item.isFolder()) continue;
+            Long parent = item.getSupplementOfId();
+            if (parent == null || parent.equals(item.getId())) {
+                mainNotes.add(item);
+            } else {
+                supplementsOf.computeIfAbsent(parent, k -> new ArrayList<>()).add(item);
             }
         }
 
-        // 星级 / 收藏筛选只挑卡片，左侧目录照旧整棵给：筛完还得能顺着目录跳
-        Map<String, Integer> counts = fragment || titles ? Map.of() : rateCounts(leaves, starIds);
         String rateFilter = pickRate(rate);
-        leaves = byRate(leaves, rateFilter, starIds);
-
-        // 标签筛选：同样只挑卡片；标签上的条数按「当前星级筛选后」的数，
-        // 这样「只看三星」时还能看出三星里哪些主题多
-        // 卡片上的标签和筛选条的条数一次查完（同一个 in 查询，别扫两遍 content_tag）
-        TagService.TagsAndCounts tagData = fragment || titles ? null : tags.load(idsOf(leaves));
         String tagFilter = (tag == null || tag.isBlank()) ? null : tag.trim();
+        List<ContentCard> rated = byRate(mainNotes, rateFilter, starIds);
+        boolean withCounts = !fragment && !titles;
+        TagService.TagsAndCounts tagData = withCounts ? tags.load(idsOf(rated)) : null;
+        List<ContentCard> tagged = mainNotes;
+        List<ContentCard> leaves = rated;
         if (tagFilter != null) {
             Set<Long> withTag = tags.itemIdsWithTag(tagFilter);
-            List<ContentCard> kept = new ArrayList<>();
-            for (ContentCard i : leaves) {
-                if (withTag.contains(i.getId())) {
-                    kept.add(i);
-                }
-            }
-            leaves = kept;
+            tagged = mainNotes.stream().filter(i -> withTag.contains(i.getId())).toList();
+            leaves = byRate(tagged, rateFilter, starIds);
         }
-
-        // 补充笔记不单独占一张卡：作为附件挂到它的「本体」卡片里（本体不可见时才退回当普通卡片）
-        Map<Long, List<ContentCard>> supplementsOf = new LinkedHashMap<>();
-        List<ContentCard> plainLeaves = new ArrayList<>();
-        for (ContentCard i : leaves) {
-            Long suppOf = i.getSupplementOfId();
-            if (suppOf != null && !suppOf.equals(i.getId())) {
-                supplementsOf.computeIfAbsent(suppOf, k -> new ArrayList<>()).add(i);
-            } else {
-                plainLeaves.add(i);
-            }
-        }
-        leaves = plainLeaves;
+        Map<String, Integer> counts = withCounts ? rateCounts(tagged, starIds) : Map.of();
         model.addAttribute("lockedIds", lockedIds);
         if (titles) {
             model.addAttribute("items", leaves);
@@ -393,7 +378,7 @@ public class PublicController {
         model.addAttribute("featured", lastRead != null && !lockedIds.contains(lastRead.getId()) ? lastRead :
                 leaves.stream().filter(i -> !lockedIds.contains(i.getId())).findFirst().orElse(null));
         model.addAttribute("lockedIds", lockedIds);
-        model.addAttribute("lockedCount", lockedIds.size());
+        model.addAttribute("lockedCount", mainNotes.stream().filter(i -> lockedIds.contains(i.getId())).count());
         model.addAttribute("kind", kind);
         model.addAttribute("activeId", null);
         model.addAttribute("blank", true);

@@ -2050,9 +2050,7 @@ html[data-theme='sepia'] .item-tag {
 .markdown p {
     /* 长段落之间要有明确的呼吸：比行距再大一档，否则整屏看下来像一大块 */
     margin: 0 0 1.7rem;
-    /* 两侧对齐 + 中文按字对齐：右边不再参差，整页看着稳 */
-    text-align: justify;
-    text-justify: inter-ideograph;
+    text-align: start;
 }
 
 /* 中文首行缩进：每一段开头空两字，一眼能看出段落起止（阅读设置里可以关） */
@@ -9399,3 +9397,16 @@ main h1.section-title {
 .writer-footer { margin:.75rem 0 2rem; }
 .writer-footer .writer-save { padding:.6rem 1.3rem; background:color-mix(in srgb,#86bca8 32%,var(--bg)); border-color:color-mix(in srgb,#86bca8 65%,var(--line)); }
 .note-writer :is(button,input,select,summary,textarea):focus-visible { outline:2px solid color-mix(in srgb,#448c78 65%,var(--fg)); outline-offset:2px; }
+
+@media (max-width:700px) {
+    .notes-index .note-search { max-width:100%; }
+    .notes-index .read-banner { position:relative; padding:.6rem .9rem; gap:.75rem; background:var(--bg-2); border:1px solid var(--line); }
+    .notes-index .read-banner :is(.paper-icon,.primary-action,p) { display:none; }
+    .notes-index .read-banner small { font-size:.77rem; color:var(--fg-2); }
+    .notes-index .read-banner h2 { font-size:1.03rem; line-height:1.4; margin:.1rem 0 0; overflow-wrap:anywhere; }
+    .notes-index .read-banner h2 a::after { content:""; position:absolute; inset:0; border-radius:inherit; }
+    .notes-index .read-banner::after { content:""; height:.45rem; width:.45rem; border:solid var(--fg-2); border-width:1.5px 1.5px 0 0; transform:rotate(45deg); margin-inline-end:.25rem; pointer-events:none; }
+    .notes-index .card-attach { border:0; border-inline-start:2px solid var(--line); border-radius:0; padding:.35rem .6rem; margin-top:.4rem; background:transparent; }
+    .notes-index .card-attach :is(.card-attach-icon,.card-attach-size,.card-attach-eye) { display:none; }
+    .notes-index .card-attach-title::before { content:"卡片 · "; color:var(--fg-2); }
+}
