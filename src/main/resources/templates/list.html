@@ -10,7 +10,7 @@
 
     <main class="tree-main">
         <header class="desk-heading">
-            <h1>我的笔记</h1>
+            <h1 class="section-title title-notes"><span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: notesIcon}"></svg></span>我的笔记</h1>
             <div class="note-search"><input type="search" id="note-query" placeholder="搜索本分类笔记" aria-label="搜索本分类笔记" aria-controls="note-results">
                 <div id="note-results" th:attr="data-total=${#lists.size(items)}" hidden>
                     <div class="note-matches"></div>
@@ -29,7 +29,6 @@
         </section>
         <section th:fragment="emptyShelf" class="empty-shelf" th:unless="${hasDirectory}" aria-labelledby="empty-shelf-title">
             <h2 id="empty-shelf-title" th:text="${mineTabsOwned and #lists.isEmpty(mineTabs) ? '从第一篇笔记开始' : '这个分类还没有笔记'}">从第一篇笔记开始</h2>
-            <p th:if="${mineTabsOwned and #lists.isEmpty(mineTabs)}">可以直接写，或先用上方的「＋」创建自己的分类。</p>
             <div class="practice-cards shelf-start">
                 <a class="practice-card practice-ai" th:href="@{/guide/practice/ai}">
                     <span class="practice-art" aria-hidden="true"><i>x + ½ = ⅚</i><b>x = ⅓</b></span>

@@ -6,7 +6,7 @@
 
 <main class="wrap quest-wrap" th:with="showProgress=${totalItems > 0 or point.xp() > 0 or point.streakDays() > 0}">
     <section class="review-panel" id="note-review" th:unless="${current != null}" th:data-base="@{/api/agent/review}">
-        <div class="review-header"><h1>知识考核</h1><p>从收录的原题开始，也可以用笔记出新题。</p></div>
+        <div class="review-header"><h1 class="section-title title-quest"><span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: questIcon}"></svg></span>知识考核</h1><p>从收录的原题开始，也可以用笔记出新题。</p></div>
         <div class="review-entry" th:if="${!#lists.isEmpty(reviewNotes)}">
             <span class="picker-label" id="picker-label">选择笔记</span>
             <button type="button" id="review-note" class="picker-trigger" aria-haspopup="dialog" aria-controls="review-picker" aria-labelledby="picker-label picker-current" th:value="${reviewNotes[0].slug}">

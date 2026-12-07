@@ -180,7 +180,7 @@
     </nav>
 
     <main class="guide">
-        <h1>用户指南</h1>
+        <h1 class="section-title title-guide"><span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: guideIcon}"></svg></span>用户指南</h1>
         <section id="practice-guides">
             <h2>跟着网站练一次</h2>
             <p>任选一个案例。亮起的地方可以操作，随时可以退出。练习使用示例数据。</p>
@@ -207,7 +207,7 @@
             <h2>整理我的笔记</h2>
             <p>新注册的账号从空书架开始。分类由你决定，可以先写一篇，再慢慢整理。</p>
             <dl>
-                <div><dt>创建分类</dt><dd>在「我的笔记」页签旁点「＋」，输入自己的分类名，例如「数学错题」或「读书摘记」。</dd></div>
+                <div><dt>创建分类</dt><dd>在「我的笔记」点「新建分类」，填写名称后点「创建」，例如「数学错题」或「读书摘记」。</dd></div>
                 <div><dt>调整分类</dt><dd>打开「设置 → 笔记分类」改名或调整顺序。删除分类后，原有笔记会移到「未分类」。</dd></div>
             </dl>
             <div class="guide-links"><a th:href="@{/notes}">打开我的笔记</a><a th:href="@{/settings#categories-heading}">管理分类</a></div>
