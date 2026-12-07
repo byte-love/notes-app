@@ -8,12 +8,13 @@
     <a class="back-link" th:if="${interviewStarter}" th:href="@{/bagu/{s}(s=${item.slug})}">返回笔记</a>
     <a class="back-link" th:unless="${interviewStarter}" th:href="${chapterSlug != null} ? @{/quest(chapter=${chapterSlug})} : @{/quest}">返回</a>
 
+    <article class="practice-sheet">
     <header class="quest-level-head">
         <p class="quest-crumb" th:if="${starterExercise}">知识考核 · 首次自测</p>
-        <p class="quest-crumb" th:if="${!starterExercise and chapterTitle != null}" th:text="${chapterTitle}">Java 基础</p>
+        <p class="quest-crumb" th:if="${!starterExercise and chapterTitle != null and chapterTitle != item.title}" th:text="${chapterTitle}">Java 基础</p>
         <h1 th:text="${item.title}">题目</h1>
         <p class="quest-meta" th:unless="${starterExercise}">
-            <span class="quest-stars" th:text="${item.rating >= 3 ? '★★★' : (item.rating == 2 ? '★★' : '★')}">★★★</span>
+            <span class="quest-stars" th:if="${item.rating > 0}" th:text="${item.rating >= 3 ? '★★★' : (item.rating == 2 ? '★★' : '★')}">★★★</span>
             <span th:text="${deck.mode() == 'cloze' ? '挖空' : '模糊背'}">挖空</span>
             <span th:if="${lesson != 'quiz' and progress.clears() > 0}" th:text="|练过 ${progress.clears()} 次|">练过 2 次</span>
         </p>
@@ -26,7 +27,7 @@
 
     <div class="quest-actions" id="q-actions" th:hidden="${starterExercise}">
         <button type="button" class="btn-primary" id="q-start" th:if="${deck.mode() == 'cloze'}">开始自测</button>
-        <button type="button" class="btn-primary" id="q-begin" th:if="${deck.mode() != 'cloze'}">开始背</button>
+        <button type="button" class="btn-primary" id="q-begin" th:if="${deck.mode() != 'cloze'}">开始背诵</button>
         <button type="button" class="btn-primary" id="q-done-recall" th:if="${deck.mode() != 'cloze'}" hidden>背完了</button>
     </div>
 
@@ -44,7 +45,7 @@
         <div class="q-cloze" th:unless="${starterExercise}">
             <p class="q-line" th:each="line : ${deck.lines()}">
                 <th:block th:each="s : ${line.segs()}">
-                    <span th:if="${s.blank() == null}" th:text="${s.text()}"></span>
+                    <span class="exam-text" th:if="${s.blank() == null}" th:text="${s.text()}"></span>
                     <input th:if="${s.blank() != null}" class="q-blank" type="text" autocomplete="off"
                            spellcheck="false" th:attr="data-i=${s.blank().index},aria-label=|第 ${s.blank().index + 1} 空|"
                            th:style="|width:${#strings.length(s.blank().answer()) + 3}ch|"/>
@@ -62,7 +63,7 @@
         <p class="quest-hint" id="q-hint"></p>
         <ul class="quest-points"
             th:if="${!#lists.isEmpty(deck.points()) and #strings.length(deck.text()) > 200}">
-            <li th:each="p : ${deck.points()}" th:text="${p}">要点</li>
+            <li class="exam-text" th:each="p : ${deck.points()}" th:text="${p}">要点</li>
         </ul>
         <div class="quest-self">
             <button type="button" class="btn-quiet" data-self="all">核心要点都答对了</button>
@@ -102,6 +103,7 @@
             <a class="btn-quiet" th:unless="${interviewStarter}" th:href="${chapterSlug != null} ? @{/quest(chapter=${chapterSlug})} : @{/quest}">返回</a>
         </div>
     </section>
+    </article>
 </main>
 
 <script th:src="${@uiAssets.url('js/quest.js')}" defer></script>

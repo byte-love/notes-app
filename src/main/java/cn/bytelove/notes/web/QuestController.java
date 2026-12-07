@@ -105,7 +105,7 @@ public class QuestController {
         model.addAttribute("interviewStarter", starter);
         model.addAttribute("starterExercise", starter && InterviewOnboarding.BODY.equals(item.getBody())
                 && deck.answers().equals(List.of("服务端", "验证签名")));
-        model.addAttribute("html", markdown.toHtml(deck.text()));
+        model.addAttribute("html", decks.readingHtml(deck, markdown));
         model.addAttribute("progress", quests.progressOf(viewer.userId(), item.getId()));
         model.addAttribute("point", quests.point(viewer.userId()));
         model.addAttribute("chapterSlug", chapterSlug);

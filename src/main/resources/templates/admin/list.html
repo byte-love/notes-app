@@ -79,6 +79,18 @@
         </form>
     </div>
 
+    <nav class="manage-pager" th:if="${total > 0}" aria-label="内容管理分页">
+        <span th:text="|共 ${total} 条 · 第 ${page} / ${pages} 页|"></span>
+        <div th:if="${pages > 1}">
+            <a th:if="${page > 1}" th:href="@{/admin(page=${page - 1},kind=${filterKind},range=${filterRange},q=${filterQ})}">上一页</a>
+            <a th:if="${firstPageLink > 1}" th:href="@{/admin(page=1,kind=${filterKind},range=${filterRange},q=${filterQ})}">1</a>
+            <span th:if="${firstPageLink > 2}">…</span>
+            <a th:each="n : ${#numbers.sequence(firstPageLink,lastPageLink)}" th:text="${n}" th:attr="aria-current=${n == page ? 'page' : null}" th:href="@{/admin(page=${n},kind=${filterKind},range=${filterRange},q=${filterQ})}"></a>
+            <span th:if="${lastPageLink + 1 < pages}">…</span>
+            <a th:if="${lastPageLink < pages}" th:text="${pages}" th:href="@{/admin(page=${pages},kind=${filterKind},range=${filterRange},q=${filterQ})}"></a>
+            <a th:if="${page < pages}" th:href="@{/admin(page=${page + 1},kind=${filterKind},range=${filterRange},q=${filterQ})}">下一页</a>
+        </div>
+    </nav>
     <p class="empty" th:if="${total == 0}">
         <span th:if="${filterKind != null or filterRange != null or filterQ != null}">没有符合条件的内容</span>
         <span th:unless="${filterKind != null or filterRange != null or filterQ != null}">还没有内容</span>
@@ -86,6 +98,6 @@
 </main>
 
 <footer th:replace="~{fragments/layout :: foot}"></footer>
-<script th:src="${@uiAssets.url('js/admin.js')}" defer></script>
+
 </body>
 </html>

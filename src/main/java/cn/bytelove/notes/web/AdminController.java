@@ -114,6 +114,7 @@ public class AdminController {
     public String list(@RequestParam(required = false) String kind,
                        @RequestParam(required = false) Integer range,
                        @RequestParam(required = false) String q,
+                       @RequestParam(defaultValue = "1") int page,
                        @RequestParam(required = false) Integer from,
                        @RequestParam(defaultValue = "false") boolean fragment,
                        Model model, Authentication auth, HttpServletRequest request) {
@@ -124,8 +125,12 @@ public class AdminController {
         String needle = (q == null || q.isBlank()) ? null : q.trim().toLowerCase(Locale.ROOT);
 
         Long ownerId = viewer.admin() ? null : viewer.userId();
-        int start = Math.max(0, from == null ? 0 : from);
-        var found = adminPages.rows(ownerId, filterKind, since, needle, start, ADMIN_BATCH + 1);
+        int pageSize = 20;
+        long total = fragment ? 0 : adminPages.count(ownerId, filterKind, since, needle);
+        long pages = Math.max(1L, Math.ceilDiv(total, pageSize));
+        long currentPage = Math.clamp((long) page, 1L, pages);
+        int start = fragment ? Math.max(0, from == null ? 0 : from) : Math.toIntExact((currentPage - 1) * pageSize);
+        var found = adminPages.rows(ownerId, filterKind, since, needle, start, fragment ? ADMIN_BATCH + 1 : pageSize);
         // 每行要用到的值在这里一次性算好：模板里 #temporals.format 每行都会新建一次
         // formatter，300 多行加起来是几十毫秒；枚举的 label、URL 也一样
         List<AdminRow> rows = new ArrayList<>(found.size());
@@ -138,7 +143,11 @@ public class AdminController {
         if (more) rows.remove(ADMIN_BATCH);
         model.addAttribute("rows", rows);
         model.addAttribute("nextFrom", more ? (long) start + ADMIN_BATCH : null);
-        if (!fragment) model.addAttribute("total", adminPages.count(ownerId, filterKind, since, needle));
+        model.addAttribute("total", total);
+        model.addAttribute("page", currentPage);
+        model.addAttribute("pages", pages);
+        model.addAttribute("firstPageLink", Math.max(1L, currentPage - 2));
+        model.addAttribute("lastPageLink", Math.min(pages, currentPage + 2));
         model.addAttribute("baseUrl", request.getContextPath() + "/admin" + querySuffix(filterKind, range, q));
         // 行内链接自己拼 URL（模板里 @{} 每行两个，313 行要多花几十毫秒）；
         // #request 在 Thymeleaf 3.1 里默认不给了，所以从控制器传 contextPath

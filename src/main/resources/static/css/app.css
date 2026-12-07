@@ -9410,3 +9410,89 @@ main h1.section-title {
     .notes-index .card-attach :is(.card-attach-icon,.card-attach-size,.card-attach-eye) { display:none; }
     .notes-index .card-attach-title::before { content:"卡片 · "; color:var(--fg-2); }
 }
+
+/* 章节阅读和管理分页：沿用站点明暗底色，以松绿区分操作与进度。 */
+:is(.quest-wrap, .quest-level, .manage-list) {
+    --practice-tint: color-mix(in srgb, #8db9a8 21%, var(--bg));
+    --practice-edge: color-mix(in srgb, #679784 48%, var(--line));
+    --practice-ink: color-mix(in srgb, #448269 35%, var(--fg));
+    --practice-pad: clamp(1rem, 3vw, 1.65rem);
+}
+.chapter-panel, .practice-sheet {
+    border: 1px solid var(--practice-edge);
+    border-radius: 18px;
+    background: var(--bg);
+    box-shadow: 0 4px 16px rgb(39 65 52 / 5%);
+}
+.chapter-panel { padding: var(--practice-pad); }
+.chapter-panel .quest-head { align-items: start; gap: .65rem; flex-wrap: wrap; }
+.chapter-panel h2, .practice-sheet h1 { margin: 0; color: var(--fg); }
+.chapter-caption { margin: .45rem 0 .85rem; color: var(--fg-2); }
+.chapter-panel .quest-total, .chapter-panel .quest-no, .practice-sheet .quest-meta > span {
+    padding: .18rem .6rem;
+    border-radius: .55rem;
+    background: var(--practice-tint);
+    color: var(--practice-ink);
+}
+.chapter-panel .quest-xp { margin: .5rem 0 1.1rem; }
+.chapter-panel :is(.quest-xp-bar, .quest-chapter-bar) i { background: #699783; }
+.chapter-panel .quest-chapters { margin-top: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.chapter-panel :is(.quest-chapter, .quest-row) {
+    padding: .85rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--practice-tint) 24%, var(--bg));
+}
+.chapter-panel :is(.quest-chapter, .quest-row):hover { border-color: var(--practice-edge); background: var(--practice-tint); }
+.chapter-panel :is(.quest-row-title, .quest-chapter-title) { font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+.chapter-panel .quest-levels { padding-top: .9rem; border-top: 1px solid var(--line); }
+.chapter-panel .quest-levels-title { margin: .85rem 0; }
+.chapter-panel .quest-list { display: grid; gap: .5rem; }
+.chapter-panel .quest-row { grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: .6rem; }
+.chapter-panel .quest-no { text-align: center; min-width: 1.75rem; font-weight: 650; }
+.chapter-panel .quest-mode { border-radius: 1rem; padding: .2rem .6rem; background: var(--practice-tint); }
+.chapter-panel .quest-tick { color: var(--practice-ink); }
+.quest-wrap .review-header, .practice-sheet .quest-level-head {
+    background: linear-gradient(110deg, var(--practice-tint), var(--bg) 85%);
+}
+.quest-wrap :is(.picker-trigger .picker-book, .picker-change, .picker-option[aria-pressed=true]) {
+    color: var(--practice-ink); background: var(--practice-tint);
+}
+.practice-sheet { margin-top: .8rem; }
+.practice-sheet .quest-level-head {
+    padding: var(--practice-pad);
+    margin: 0;
+    border-radius: 18px 18px 0 0;
+    border-bottom: 1px solid var(--line);
+}
+.practice-sheet .quest-meta { margin-top: .5rem; flex-wrap: wrap; gap: .4rem; }
+.practice-sheet .q-doc, .practice-sheet > .quest-step { padding: var(--practice-pad); margin: 0; }
+.practice-sheet .q-doc .markdown { text-align: start; overflow-wrap: anywhere; }
+.practice-sheet .q-doc .markdown p { text-align: start; text-indent: 0; }
+.practice-sheet .q-doc .markdown > :first-child { margin-top: 0; }
+.practice-sheet .q-doc .markdown > :last-child { margin-bottom: 0; }
+.practice-sheet > .quest-actions { margin: 0; padding: .8rem var(--practice-pad); background: var(--bg-2); border-radius: 0 0 18px 18px; }
+.practice-sheet :is(.btn-primary, .btn-quiet), .management.manage-list .btn-new,
+.manage-list .manage-pager a[aria-current="page"], .management.manage-list .seg a.on {
+    color: var(--practice-ink);
+    background: var(--practice-tint);
+    border: 1px solid var(--practice-edge);
+    border-radius: .7rem;
+    box-shadow: none;
+}
+.practice-sheet :is(.btn-primary, .btn-quiet), .management.manage-list .btn-new { min-height: 44px; font-weight: 650; }
+.practice-sheet :is(.btn-primary, .btn-quiet):hover, .management.manage-list .btn-new:hover { background: color-mix(in srgb, #83ae9b 34%, var(--bg)); color: var(--fg); }
+.manage-list .row-actions :is(a,button:not(.danger)), .manage-list .filter-clear { color: var(--practice-ink); }
+.manage-list .manage-pager { margin-top: 1rem; display: flex; align-items: center; justify-content: flex-start; gap: .65rem 1rem; flex-wrap: wrap; color: var(--fg-2); font-size: .88rem; }
+.manage-pager div { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
+.manage-pager a {
+    display: inline-grid; place-items: center; box-sizing: border-box; min-width: 2.75rem; min-height: 2.75rem;
+    padding-inline: .6rem; color: var(--fg-2); border: 1px solid var(--line); border-radius: .7rem; background: var(--bg);
+}
+.manage-pager a:hover { text-decoration: none; border-color: var(--practice-edge); }
+:is(.manage-list, .chapter-panel, .practice-sheet) :is(a,button):focus-visible { outline: 2px solid var(--practice-ink); outline-offset: 2px; }
+
+@media (max-width: 700px) {
+    .manage-list .manage-pager { flex-direction: column; align-items: flex-start; padding-inline-end: 4rem; }
+    .manage-body main.manage-list { padding-bottom: 5rem; }
+}

@@ -79,16 +79,23 @@ public class QuestDeckService {
         }
     }
 
+    public String readingHtml(Deck deck, MarkdownRenderer markdown) {
+        return PracticeMath.render(deck.text(), markdown);
+    }
+
     public Deck build(String body) {
         String raw = body == null ? "" : body;
         Stripped stripped = strip(raw);
         String text = stripped.text;
-        List<String> points = points(text);
+        // 逐行挖空和摘取提示前，把跨行公式当作一个整体。
+        String exerciseText = PracticeMath.FORMULA.matcher(text).replaceAll(match ->
+                Matcher.quoteReplacement(match.group().replace('\n', ' ')));
+        List<String> points = points(exerciseText);
 
         if (isPlaceholder(text)) {
             return new Deck(MODE_NONE, text, List.of(), List.of(), points, stripped.percent());
         }
-        List<Pick> picks = text.length() <= MAX_CLOZE_TEXT ? candidates(text) : List.of();
+        List<Pick> picks = text.length() <= MAX_CLOZE_TEXT ? candidates(exerciseText) : List.of();
         if (picks.size() < MIN_BLANKS) {
             return new Deck(MODE_RECALL, text, List.of(), List.of(), points, stripped.percent());
         }
@@ -98,7 +105,7 @@ public class QuestDeckService {
             answers.add(picks.get(i).value);
             indexed.add(new Pick(picks.get(i).priority, picks.get(i).value, picks.get(i).start, i));
         }
-        return new Deck(MODE_CLOZE, text, lines(text, indexed), answers, points, stripped.percent());
+        return new Deck(MODE_CLOZE, text, lines(exerciseText, indexed), answers, points, stripped.percent());
     }
 
     /** 提交时判分：忽略大小写、空格、中英文标点的全半角差异。 */
@@ -236,7 +243,13 @@ public class QuestDeckService {
             }
         }
         String first = (cut > 0 ? s.substring(0, cut) : s).strip();
-        return first.length() > 36 ? first.substring(0, 36) + "…" : first;
+        if (first.length() <= 36) return first;
+        int end = 36;
+        Matcher formulas = PracticeMath.FORMULA.matcher(s);
+        while (formulas.find() && formulas.start() < end) {
+            end = Math.max(end, formulas.end());
+        }
+        return end < s.length() ? s.substring(0, end) + "…" : s;
     }
 
     // ---------------------------------------------------------------- 挖空
@@ -264,6 +277,7 @@ public class QuestDeckService {
         if (ticks % 2 != 0 || ticks > 2 * spans.size()) {
             return found;
         }
+        PracticeMath.FORMULA.matcher(line).results().forEach(m -> spans.add(new int[]{m.start(), m.end()}));
         Matcher num = NUM.matcher(line);
         while (num.find()) {
             String v = num.group(1).strip();

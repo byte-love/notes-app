@@ -29,6 +29,14 @@
         el.style.display = on ? '' : 'none';
     };
 
+    // 整条公式作为一个可擦开的单元，保留 MathML 的分数与矩阵结构。
+    const mathReady = new Promise(resolve => {
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (root.querySelector('.exam-text')) await window.QuestionFields?.typesetPreview(root);
+            resolve();
+        }, {once:true});
+    });
+
     // ---------------------------------------------------------------- 挖空
 
     const submitCloze = async () => {
@@ -79,7 +87,7 @@
     /** 把正文按 8 字一块包成 span，模糊作用在块上；擦开也是按块。 */
     const wrapChunks = (container) => {
         const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
-            acceptNode: (n) => (n.nodeValue && n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT
+            acceptNode: (n) => (n.nodeValue && n.nodeValue.trim() && !n.parentElement.closest('.quest-formula') ? NodeFilter.FILTER_ACCEPT
                 : NodeFilter.FILTER_REJECT),
         });
         const nodes = [];
@@ -88,6 +96,10 @@
         const long = nodes.reduce((n, node) => n + node.nodeValue.length, 0) > 6000;
         const size = long ? 16 : 8;
         let total = 0;
+        container.querySelectorAll('.quest-formula').forEach(el => {
+            el.classList.add('fog');
+            total += el.textContent.replace(/\s/g, '').length;
+        });
         nodes.forEach((node) => {
             const text = node.nodeValue;
             const frag = document.createDocumentFragment();
@@ -121,7 +133,7 @@
         const ry = 12;
         [[0, 0], [rx, 0], [-rx, 0], [0, ry], [0, -ry]].forEach(([dx, dy]) => {
             const el = document.elementFromPoint(x + dx, y + dy);
-            if (el && el.classList && el.classList.contains('fog')) reveal(el);
+            reveal(el?.closest('.fog'));
         });
     };
 
@@ -131,7 +143,8 @@
     };
 
     if (beginBtn) {
-        beginBtn.addEventListener('click', () => {
+        beginBtn.addEventListener('click', async () => {
+            await mathReady;
             if (!totalChars) totalChars = wrapChunks(mark);
             doc.classList.add('scratching');
             show(beginBtn, false);
