@@ -18,28 +18,35 @@
     <div class="filters">
         <div class="seg filter-group" role="group" aria-label="内容类型">
             <span class="filter-label">内容类型</span>
-            <a th:href="@{/admin(range=${filterRange},q=${filterQ})}"
+            <a th:href="@{/admin(size=${pageSize},range=${filterRange},q=${filterQ})}"
                th:classappend="${filterKind == null} ? 'on'">全部</a>
             <a th:each="k : ${kinds}"
-               th:href="@{/admin(kind=${k},range=${filterRange},q=${filterQ})}"
+               th:href="@{/admin(size=${pageSize},kind=${k},range=${filterRange},q=${filterQ})}"
                th:classappend="${filterKind == k} ? 'on'" th:text="${k.label}">笔记</a>
         </div>
 
         <div class="seg filter-group" role="group" aria-label="更新时间">
             <span class="filter-label">更新时间</span>
-            <a th:href="@{/admin(kind=${filterKind},q=${filterQ})}"
+            <a th:href="@{/admin(size=${pageSize},kind=${filterKind},q=${filterQ})}"
                th:classappend="${filterRange == null} ? 'on'">全部</a>
-            <a th:href="@{/admin(kind=${filterKind},range=7,q=${filterQ})}"
+            <a th:href="@{/admin(size=${pageSize},kind=${filterKind},range=7,q=${filterQ})}"
                th:classappend="${filterRange == 7} ? 'on'">近 7 天</a>
-            <a th:href="@{/admin(kind=${filterKind},range=30,q=${filterQ})}"
+            <a th:href="@{/admin(size=${pageSize},kind=${filterKind},range=30,q=${filterQ})}"
                th:classappend="${filterRange == 30} ? 'on'">近 30 天</a>
         </div>
 
+        <div class="seg filter-group" role="group" aria-label="每页条数">
+            <span class="filter-label">每页显示</span>
+            <a th:each="n : ${sizes}" th:text="|${n} 条|" th:classappend="${n == pageSize} ? 'on'"
+               th:attr="aria-current=${n == pageSize ? 'true' : null}"
+               th:href="@{/admin(size=${n},kind=${filterKind},range=${filterRange},q=${filterQ})}"></a>
+        </div>
         <form th:action="@{/admin}" method="get" class="filter-search">
             <svg class="search-icon" viewBox="0 0 16 16" aria-hidden="true">
                 <circle cx="7" cy="7" r="4.3" fill="none" stroke="currentColor" stroke-width="1.5"/>
                 <path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
             </svg>
+            <input type="hidden" name="size" th:value="${pageSize}">
             <input type="search" name="q" aria-label="搜索标题或 slug" th:value="${filterQ}" placeholder="搜索标题或 slug">
             <input type="hidden" name="kind" th:if="${filterKind != null}" th:value="${filterKind}">
             <input type="hidden" name="range" th:if="${filterRange != null}" th:value="${filterRange}">
@@ -48,7 +55,7 @@
 
     <p class="filter-summary" th:if="${filterKind != null or filterRange != null or filterQ != null}">
         筛出 <span th:text="${total}">0</span> 条
-        <a th:href="@{/admin}" class="filter-clear">清除</a>
+        <a th:href="@{/admin(size=${pageSize})}" class="filter-clear">清除</a>
     </p>
 
     <div class="table-scroll" th:if="${total > 0}">
@@ -82,13 +89,13 @@
     <nav class="manage-pager" th:if="${total > 0}" aria-label="内容管理分页">
         <span th:text="|共 ${total} 条 · 第 ${page} / ${pages} 页|"></span>
         <div th:if="${pages > 1}">
-            <a th:if="${page > 1}" th:href="@{/admin(page=${page - 1},kind=${filterKind},range=${filterRange},q=${filterQ})}">上一页</a>
-            <a th:if="${firstPageLink > 1}" th:href="@{/admin(page=1,kind=${filterKind},range=${filterRange},q=${filterQ})}">1</a>
+            <a th:if="${page > 1}" th:href="@{/admin(size=${pageSize},page=${page - 1},kind=${filterKind},range=${filterRange},q=${filterQ})}">上一页</a>
+            <a th:if="${firstPageLink > 1}" th:href="@{/admin(size=${pageSize},page=1,kind=${filterKind},range=${filterRange},q=${filterQ})}">1</a>
             <span th:if="${firstPageLink > 2}">…</span>
-            <a th:each="n : ${#numbers.sequence(firstPageLink,lastPageLink)}" th:text="${n}" th:attr="aria-current=${n == page ? 'page' : null}" th:href="@{/admin(page=${n},kind=${filterKind},range=${filterRange},q=${filterQ})}"></a>
+            <a th:each="n : ${#numbers.sequence(firstPageLink,lastPageLink)}" th:text="${n}" th:attr="aria-current=${n == page ? 'page' : null}" th:href="@{/admin(size=${pageSize},page=${n},kind=${filterKind},range=${filterRange},q=${filterQ})}"></a>
             <span th:if="${lastPageLink + 1 < pages}">…</span>
-            <a th:if="${lastPageLink < pages}" th:text="${pages}" th:href="@{/admin(page=${pages},kind=${filterKind},range=${filterRange},q=${filterQ})}"></a>
-            <a th:if="${page < pages}" th:href="@{/admin(page=${page + 1},kind=${filterKind},range=${filterRange},q=${filterQ})}">下一页</a>
+            <a th:if="${lastPageLink < pages}" th:text="${pages}" th:href="@{/admin(size=${pageSize},page=${pages},kind=${filterKind},range=${filterRange},q=${filterQ})}"></a>
+            <a th:if="${page < pages}" th:href="@{/admin(size=${pageSize},page=${page + 1},kind=${filterKind},range=${filterRange},q=${filterQ})}">下一页</a>
         </div>
     </nav>
     <p class="empty" th:if="${total == 0}">

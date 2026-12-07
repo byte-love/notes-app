@@ -4,9 +4,14 @@
 <body>
 <header th:replace="~{fragments/layout :: nav}"></header>
 
-<main class="wrap quest-wrap" th:with="showProgress=${totalItems > 0 or point.xp() > 0 or point.streakDays() > 0}">
-    <section class="review-panel" id="note-review" th:unless="${current != null}" th:data-base="@{/api/agent/review}">
-        <div class="review-header"><h1 class="section-title title-quest"><span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: questIcon}"></svg></span>知识考核</h1><p>选一篇笔记，练习原题或让 AI 出新题。</p></div>
+<main class="wrap quest-wrap">
+    <h1 class="section-title title-quest practice-title"><span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: questIcon}"></svg></span>知识考核</h1>
+    <nav class="practice-tabs" aria-label="练习方式">
+        <a th:href="@{/quest}" th:attr="aria-current=${!chapterTab ? 'page' : null}">AI 辅助练习</a>
+        <a th:href="@{/quest(tab='chapters')}" th:attr="aria-current=${chapterTab ? 'page' : null}">章节练习</a>
+    </nav>
+    <section class="review-panel" id="note-review" th:unless="${chapterTab}" th:data-base="@{/api/agent/review}">
+        <div class="review-header"><h2>按笔记练题</h2><p>可以练习已收录的原题，或请 AI 出新题。选择题和填空题自动核对，解答题由 AI 批改。</p></div>
         <div class="review-entry" th:if="${!#lists.isEmpty(reviewNotes)}">
             <span class="picker-label" id="picker-label">选择练习笔记</span>
             <button type="button" id="review-note" class="picker-trigger" aria-haspopup="dialog" aria-controls="review-picker" aria-labelledby="picker-label picker-current" th:value="${reviewNotes[0].slug}">
@@ -37,11 +42,12 @@
         <div id="review-paper"></div>
     </section>
 
-    <section class="chapter-panel" aria-labelledby="chapter-heading">
+    <section class="chapter-panel" th:if="${chapterTab}" aria-labelledby="chapter-heading"
+             th:with="showProgress=${totalItems > 0 or point.xp() > 0 or point.streakDays() > 0}">
     <div class="quest-head">
         <div>
             <h2 id="chapter-heading">章节练习</h2>
-            <p class="chapter-caption">按八股笔记的章节背诵或填空，在这里累计通关进度和 XP。</p>
+            <p class="chapter-caption">按章节做原题、填关键词或背诵。系统按规则判分或由你自评，通关累计 XP。</p>
             <p class="quest-sub" th:if="${showProgress}" th:with="p=${point}">
                 <span th:text="|Lv.${p.level()} · 累计 ${p.xp()} XP|">Lv.1 · 累计 0 XP</span>
                 <span th:if="${p.streakDays() > 0}" th:text="|连续 ${p.streakDays()} 天|">连续 3 天</span>
@@ -83,14 +89,14 @@
 
     <!-- 某一章下面的关卡 -->
     <div class="quest-levels" th:if="${current != null}">
-        <a class="back-link" th:href="@{/quest}">返回章节列表</a>
+        <a class="back-link" th:href="@{/quest(tab='chapters')}">返回章节列表</a>
         <h2 class="quest-levels-title" th:text="${current.title()}">Java 基础</h2>
         <ul class="quest-list">
             <li th:each="i, it : ${current.items()}">
                 <a class="quest-row" th:href="@{/quest/{s}(s=${i.slug()})}" th:classappend="${i.passed()} ? 'done'">
                     <span class="quest-no" th:text="${it.count}">1</span>
                     <span class="quest-row-title" th:text="${i.title()}">题目</span>
-                    <span class="quest-mode" th:text="${i.mode() == 'cloze' ? '挖空' : '模糊背'}">挖空</span>
+                    <span class="quest-mode" th:text="${i.mode() == 'blank' ? '原题填空' : (i.mode() == 'cloze' ? '挖空' : '模糊背')}">挖空</span>
                     <span class="quest-tick" th:if="${i.passed()}" aria-label="已过">✓</span>
                 </a>
             </li>
@@ -100,6 +106,6 @@
 </main>
 
 <footer th:replace="~{fragments/layout :: foot}"></footer>
-<script th:src="${@uiAssets.url('js/note-review.js')}" defer></script>
+<script th:unless="${chapterTab}" th:src="${@uiAssets.url('js/note-review.js')}" defer></script>
 </body>
 </html>

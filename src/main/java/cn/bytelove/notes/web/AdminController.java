@@ -115,6 +115,7 @@ public class AdminController {
                        @RequestParam(required = false) Integer range,
                        @RequestParam(required = false) String q,
                        @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(defaultValue = "5") int size,
                        @RequestParam(required = false) Integer from,
                        @RequestParam(defaultValue = "false") boolean fragment,
                        Model model, Authentication auth, HttpServletRequest request) {
@@ -125,7 +126,10 @@ public class AdminController {
         String needle = (q == null || q.isBlank()) ? null : q.trim().toLowerCase(Locale.ROOT);
 
         Long ownerId = viewer.admin() ? null : viewer.userId();
-        int pageSize = 20;
+        List<Integer> sizes = List.of(5, 10, 20, 50);
+        int pageSize = sizes.contains(size) ? size : 5;
+        model.addAttribute("sizes", sizes);
+        model.addAttribute("pageSize", pageSize);
         long total = fragment ? 0 : adminPages.count(ownerId, filterKind, since, needle);
         long pages = Math.max(1L, Math.ceilDiv(total, pageSize));
         long currentPage = Math.clamp((long) page, 1L, pages);

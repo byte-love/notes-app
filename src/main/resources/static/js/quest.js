@@ -259,7 +259,7 @@
             no.className = 'quest-ans-no';
             no.textContent = String(i + 1);
             const val = document.createElement('span');
-            val.className = 'quest-ans-value';
+            val.className = 'quest-ans-value exam-text';
             val.textContent = answer;
             li.appendChild(no);
             li.appendChild(val);
@@ -272,6 +272,7 @@
             list.appendChild(li);
         });
 
+        window.QuestionFields?.typesetPreview(list);
         show(check, false);
         show(selfStep, false);
         show(resultStep, true);

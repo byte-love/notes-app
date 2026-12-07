@@ -260,12 +260,15 @@ public class QuestService {
     }
 
     /** 挖空判分：逐空比，答对六成就过。 */
-    public CheckResult checkCloze(Long userId, ContentItem item, List<String> given, List<String> answers) {
+    public CheckResult checkCloze(Long userId, ContentItem item, List<String> given, QuestDeckService.Deck deck) {
+        List<String> answers = deck.answers();
         List<Boolean> marks = new ArrayList<>(answers.size());
         int right = 0;
         for (int i = 0; i < answers.size(); i++) {
             String got = i < given.size() ? given.get(i) : "";
-            boolean ok = decks.matches(answers.get(i), got);
+            boolean ok = QuestDeckService.MODE_BLANK.equals(deck.mode())
+                    ? got != null && NoteReview.sameBlank(answers.get(i), got.strip(), deck.text())
+                    : decks.matches(answers.get(i), got);
             marks.add(ok);
             if (ok) {
                 right++;

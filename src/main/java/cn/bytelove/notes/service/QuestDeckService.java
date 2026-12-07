@@ -26,6 +26,7 @@ import java.util.regex.Pattern;
 @Service
 public class QuestDeckService {
 
+    public static final String MODE_BLANK = "blank";
     public static final String MODE_CLOZE = "cloze";
     public static final String MODE_RECALL = "recall";
     public static final String MODE_NONE = "none";
@@ -38,6 +39,10 @@ public class QuestDeckService {
     private static final int REPEAT_LIMIT = 2;
     /** 正文超过这个长度不做挖空：滚都滚不完。 */
     private static final int MAX_CLOZE_TEXT = 4000;
+
+    private static final Pattern ANSWER_LINE = Pattern.compile(
+            "(?m)^\\h*(?:\\*\\*)?(?:参考答案|答案)(?:\\*\\*)?\\h*[:：]\\h*(?:\\*\\*)?\\h*(.+?)\\h*$");
+    private static final Pattern PRINTED_BLANK = Pattern.compile("_{2,}|＿{2,}|[（(]\\h+[）)]");
 
     private static final Pattern FENCE = Pattern.compile("^\\s*```");
     private static final Pattern IMAGE = Pattern.compile("!\\[[^\\]]*\\]\\([^)]*\\)");
@@ -90,6 +95,8 @@ public class QuestDeckService {
         // 逐行挖空和摘取提示前，把跨行公式当作一个整体。
         String exerciseText = PracticeMath.FORMULA.matcher(text).replaceAll(match ->
                 Matcher.quoteReplacement(match.group().replace('\n', ' ')));
+        Deck original = originalBlanks(exerciseText, stripped.percent());
+        if (original != null) return original;
         List<String> points = points(exerciseText);
 
         if (isPlaceholder(text)) {
@@ -106,6 +113,38 @@ public class QuestDeckService {
             indexed.add(new Pick(picks.get(i).priority, picks.get(i).value, picks.get(i).start, i));
         }
         return new Deck(MODE_CLOZE, text, lines(exerciseText, indexed), answers, points, stripped.percent());
+    }
+
+    /** 原题已有留空与答案时，直接按题面作答；答案行只交给判分逻辑。 */
+    private Deck originalBlanks(String text, int codePercent) {
+        Matcher key = ANSWER_LINE.matcher(text);
+        if (!key.find()) return null;
+        String stem = text.substring(0, key.start()).strip();
+        String answer = key.group(1).strip();
+        if (key.find()) return null;
+        int count = (int) PRINTED_BLANK.matcher(stem).results().count();
+        if (count == 0) return null;
+        List<String> answers = count == 1 ? List.of(answer)
+                : List.of(answer.split("\\h*[，、；;]\\h*", -1));
+        if (answers.size() != count || answers.stream().anyMatch(String::isBlank)) return null;
+
+        List<Line> lines = new ArrayList<>();
+        int index = 0;
+        for (String line : stem.lines().toList()) {
+            if (line.isBlank()) continue;
+            List<Seg> segs = new ArrayList<>();
+            Matcher blank = PRINTED_BLANK.matcher(line);
+            int from = 0;
+            while (blank.find()) {
+                segs.add(new Seg(line.substring(from, blank.start()), null));
+                segs.add(new Seg("", new Blank(index, answers.get(index))));
+                index++;
+                from = blank.end();
+            }
+            segs.add(new Seg(line.substring(from), null));
+            lines.add(new Line(segs));
+        }
+        return new Deck(MODE_BLANK, stem, lines, answers, List.of(), codePercent);
     }
 
     /** 提交时判分：忽略大小写、空格、中英文标点的全半角差异。 */

@@ -53,11 +53,20 @@ public class QuestController {
 
     @GetMapping
     public String index(@RequestParam(name = "chapter", required = false) String chapter,
-                        Model model, Authentication auth) {
+                        @RequestParam(required = false) String tab, Model model, Authentication auth) {
         Viewer viewer = viewers.current(auth);
         if (!viewer.authenticated()) {
             model.addAttribute("tabActive", "quest");
             return "quest-guest";
+        }
+        boolean chapterTab = chapter != null || "chapters".equals(tab);
+        model.addAttribute("chapterTab", chapterTab);
+        model.addAttribute("tabActive", "quest");
+        model.addAttribute("pageTitle", "知识考核");
+        if (!chapterTab) {
+            model.addAttribute("reviewNotes", items.findCardsByOwner(viewer.userId()).stream()
+                    .filter(i -> !i.isFolder()).toList());
+            return "quest";
         }
         List<QuestService.Chapter> chapters = quests.chapters(viewer.userId());
 
@@ -78,14 +87,11 @@ public class QuestController {
             passed += c.passed();
         }
 
-        model.addAttribute("reviewNotes", items.findCardsByOwner(viewer.userId()).stream().filter(i -> !i.isFolder()).toList());
         model.addAttribute("point", quests.point(viewer.userId()));
         model.addAttribute("chapters", chapters);
         model.addAttribute("current", current);
         model.addAttribute("totalItems", total);
         model.addAttribute("totalPassed", passed);
-        model.addAttribute("tabActive", "quest");
-        model.addAttribute("pageTitle", "知识考核");
         return "quest";
     }
 
@@ -126,9 +132,9 @@ public class QuestController {
 
         QuestService.CheckResult result;
         int hint = 0;
-        if (QuestDeckService.MODE_CLOZE.equals(deck.mode())) {
+        if (!deck.answers().isEmpty()) {
             List<String> given = body == null || body.answers() == null ? List.of() : body.answers();
-            result = quests.checkCloze(viewer.userId(), item, given, deck.answers());
+            result = quests.checkCloze(viewer.userId(), item, given, deck);
         } else {
             hint = body == null || body.hint() == null ? 0 : Math.max(0, Math.min(100, body.hint()));
             result = quests.checkRecall(viewer.userId(), item, body == null ? null : body.self(), hint);
