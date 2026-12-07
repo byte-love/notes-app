@@ -20,7 +20,7 @@ spring:
       max-request-size: 12MB
   web:
     resources:
-      static-locations: "classpath:/static/,file:/srv/data/uploads/"
+      static-locations: "classpath:/static/"
       # 静态资源带 ?v= 版本号，可以放心让浏览器长期缓存；否则每次翻页都要重下 46KB 的 css
       cache:
         cachecontrol:

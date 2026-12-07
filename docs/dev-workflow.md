@@ -257,9 +257,7 @@ ssh root@47.104.210.93 'docker exec -i notes-pg psql -U notes -d notes -f - < /r
 
 自动备份策略：每小时一份留 24 小时，每天 3 点那份留 14 天，位置 `/srv/backup/pg/`，日志 `/var/log/backup-pg.log`。
 
-**正文里上传的图片不在备份里**：它们存在 `/srv/data/uploads/media/`（`backup-pg.sh` 只管 PostgreSQL），
-删了就是真没了。要保就把这个目录一起备份（同步到对象存储或另一台机器都行）。
-目前它是应用静态资源的一部分（见 `application.yml` 的 `static-locations`），部署不会覆盖。
+**正文配图备份**：V36 之后新上传的图片及上传者关系存于数据库。旧图片沿用原文件名与磁盘目录，备份时需要同时保存数据库和旧媒体目录。
 
 ## 量一下再改（性能改动怎么验收）
 
@@ -570,12 +568,7 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
 - **正文编辑器**：正文页标题下面那排有「编辑」（只对自己内容显示），链接带 `back=<文章路径>`。
   编辑页左写右预览（`admin-editor.js`）：预览打 `POST /admin/preview`，用的是**服务端同一个
   `MarkdownRenderer`**，不是前端另写一套渲染；保存后 `redirect:` 到 `back`，所以改完直接回文章页看到效果。
-  `back` 只收站内路径（`safeBack` 挡 `//` 和 `://`）。插图走 `POST /admin/upload`：文件落在
-  `/srv/data/uploads/media/notes/<随机名>.<ext>`（`notes.media-dir` 可配），返回 `/app/media/notes/xxx.png`
-  写进正文。这个地址能通，是因为 `application.yml` 的 `static-locations` 把整个 `/srv/data/uploads/`
-  当静态目录挂了出来（所以文件在 `uploads/media/...` 下，URL 就是 `/media/...`），`/media/**` 在
-  `SecurityConfig` 里放行。上传的 CSRF 走 **`X-CSRF-TOKEN` 请求头**：multipart 的 body 在过滤器那一层
-  还读不到 `_csrf` 参数。上传上限在 `application.yml`（`spring.servlet.multipart.max-file-size: 8MB`）。
+  `back` 只收站内路径（`safeBack` 挡 `//` 和 `://`）。插图走 `POST /admin/upload`，使用 CSRF 请求头。编辑器与 AI 上传共用图片存储服务。新图从上传起绑定作者；旧图迁移按原笔记引用归属，缺失或归属不明时拒绝读取。原有图片链接由应用校验权限后返回，响应禁止缓存。上传上限在 `application.yml`（`spring.servlet.multipart.max-file-size: 8MB`）。
 
 - **AI 接入（V28）**：目标是「跟 AI 聊完 → 让它整理成 Markdown → 直接存进站里」。
   - **个人 token**：`app_user.api_token_hash / api_token_hint / api_token_created_at`，
@@ -611,8 +604,7 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
     覆盖前把旧版本写进 `content_revision`。新建永不覆盖（slug 由服务端生成 `ai-YYYYMMDD-xxxxxxxx`）。
   - **查重只提示不执行**：`similar` 用标题二元组 Jaccard（阈值 0.5），最多 3 条，让 AI 拿去问用户；
     别改成自动覆盖。
-  - **限流**：每人 10 分钟最多 60 次写操作。上传走 `/api/ai/upload`，落
-    `/srv/data/uploads/media/notes/`，和正文编辑器同一套目录。
+  - **限流**：每人 10 分钟最多 60 次写操作。上传走 `/api/ai/upload`，与正文编辑器共用受控的配图读取入口。
 
 - 「加入我的空间」是**幂等**的：`copyTo` 先查 `(owner_id, copied_from_id)` 有没有复制过，有就返回 0；
   页面上已加入的卡片显示「已加入」。重复复制产生的脏数据用

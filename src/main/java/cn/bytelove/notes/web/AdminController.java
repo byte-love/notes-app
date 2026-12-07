@@ -16,7 +16,7 @@ import cn.bytelove.notes.service.VisibilityService.Viewer;
 import cn.bytelove.notes.web.form.ContentForm;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Value;
+import cn.bytelove.notes.service.NoteImages;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -33,9 +33,6 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -47,7 +44,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -69,14 +65,7 @@ public class AdminController {
     /** 一次渲染多少行；剩下的滚动加载 */
     private static final int ADMIN_BATCH = 60;
 
-    /** 正文编辑器插图的上限和允许的扩展名（不收 svg：里面能带脚本）。 */
-    private static final long MAX_UPLOAD = 8L * 1024 * 1024;
-    private static final Set<String> IMAGE_EXT = Set.of("png", "jpg", "jpeg", "gif", "webp");
-
-    /** 上传目录：静态资源映射把整个 /srv/data/uploads 挂出来了，所以这里存进去就能用 /media/... 访问。 */
-    @Value("${notes.media-dir:/srv/data/uploads/media}")
-    private String mediaDir;
-
+    private final NoteImages images;
     private final ContentItemRepository items;
     private final NoteTreeService tree;
     private final ViewerService viewers;
@@ -87,10 +76,11 @@ public class AdminController {
     private final CategoryService categories;
     private final cn.bytelove.notes.repo.AdminPages adminPages;
 
-    public AdminController(ContentItemRepository items, NoteTreeService tree, ViewerService viewers,
+    public AdminController(NoteImages images, ContentItemRepository items, NoteTreeService tree, ViewerService viewers,
                            ProjectMetaService meta, TrashService trash, TagService tags,
                            MarkdownRenderer markdown, CategoryService categories, cn.bytelove.notes.repo.AdminPages adminPages) {
         this.adminPages = adminPages;
+        this.images = images;
         this.items = items;
         this.tree = tree;
         this.viewers = viewers;
@@ -363,24 +353,8 @@ public class AdminController {
     @PostMapping("/upload")
     @ResponseBody
     public Map<String, String> upload(@RequestParam("file") MultipartFile file,
-                                      HttpServletRequest request) throws IOException {
-        if (file == null || file.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "没有收到文件");
-        }
-        if (file.getSize() > MAX_UPLOAD) {
-            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "图片超过 8MB");
-        }
-        String original = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
-        int dot = original.lastIndexOf('.');
-        String ext = dot < 0 ? "" : original.substring(dot + 1).toLowerCase(Locale.ROOT);
-        if (!IMAGE_EXT.contains(ext)) {
-            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "只收 png / jpg / gif / webp");
-        }
-        Path dir = Paths.get(mediaDir, "notes");
-        Files.createDirectories(dir);
-        String name = UUID.randomUUID().toString().replace("-", "").substring(0, 16) + "." + ext;
-        file.transferTo(dir.resolve(name).toFile());
-        return Map.of("url", request.getContextPath() + "/media/notes/" + name);
+                                      Authentication auth, HttpServletRequest request) throws IOException {
+        return Map.of("url", request.getContextPath() + images.store(viewers.current(auth).userId(), file));
     }
 
     /** 编辑器右栏的实时预览：跟正文页同一个渲染器，看到的排版就是发出去的样子。 */

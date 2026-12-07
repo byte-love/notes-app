@@ -12,7 +12,7 @@ import cn.bytelove.notes.service.RatingService;
 import cn.bytelove.notes.service.TagService;
 import cn.bytelove.notes.service.TrashService;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.beans.factory.annotation.Value;
+import cn.bytelove.notes.service.NoteImages;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,9 +30,6 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -66,8 +63,6 @@ public class AiController {
     private static final int MAX_TITLE = 200;
     /** 相似度阈值：标题二元组重合度，超过就提示「可能已有同主题」。 */
     private static final double SIMILAR = 0.5;
-    private static final long MAX_UPLOAD = 8L * 1024 * 1024;
-    private static final Set<String> IMAGE_EXT = Set.of("png", "jpg", "jpeg", "gif", "webp");
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final DateTimeFormatter STAMP =
             DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneId.systemDefault());
@@ -77,9 +72,7 @@ public class AiController {
     private static final long WRITE_WINDOW = 10 * 60 * 1000L;
     private final Map<Long, List<Long>> writeLog = new HashMap<>();
 
-    @Value("${notes.media-dir:/srv/data/uploads/media}")
-    private String mediaDir;
-
+    private final NoteImages images;
     private final ContentItemRepository items;
     private final ApiTokenService tokens;
     private final TagService tags;
@@ -89,9 +82,10 @@ public class AiController {
     private final CategoryService categories;
     private final ExploreSearchService explore;
 
-    public AiController(ContentItemRepository items, ApiTokenService tokens, TagService tags,
+    public AiController(NoteImages images, ContentItemRepository items, ApiTokenService tokens, TagService tags,
                         TrashService trash, JdbcTemplate jdbc, RatingService ratings,
                         CategoryService categories, ExploreSearchService explore) {
+        this.images = images;
         this.items = items;
         this.tokens = tokens;
         this.tags = tags;
@@ -420,24 +414,7 @@ public class AiController {
     public Map<String, String> upload(@RequestHeader(name = "Authorization", required = false) String auth,
                                       @RequestParam("file") MultipartFile file,
                                       HttpServletRequest request) throws IOException {
-        requireUser(auth);
-        if (file == null || file.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "没有收到文件");
-        }
-        if (file.getSize() > MAX_UPLOAD) {
-            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "图片超过 8MB");
-        }
-        String original = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
-        int dot = original.lastIndexOf('.');
-        String ext = dot < 0 ? "" : original.substring(dot + 1).toLowerCase(Locale.ROOT);
-        if (!IMAGE_EXT.contains(ext)) {
-            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "只收 png / jpg / gif / webp");
-        }
-        Path dir = Paths.get(mediaDir, "notes");
-        Files.createDirectories(dir);
-        String name = HexFormat.of().formatHex(randomBytes(8)) + "." + ext;
-        file.transferTo(dir.resolve(name).toFile());
-        return Map.of("url", request.getContextPath() + "/media/notes/" + name);
+        return Map.of("url", request.getContextPath() + images.store(requireUser(auth), file));
     }
 
     /** 出错时回 JSON 而不是整页 HTML，AI 侧才好读。 */
