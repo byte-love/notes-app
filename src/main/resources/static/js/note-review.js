@@ -125,23 +125,48 @@
         return el;
     }
 
+    function disclosure(content, label, initiallyCollapsed = false, onToggle) {
+        const text = element('span');
+        const chevron = element('span', '', 'review-disclosure-chevron');
+        chevron.setAttribute('aria-hidden', 'true');
+        const toggle = button('', 'review-text-action review-disclosure', () => {
+            setCollapsed(!content.hidden);
+            onToggle?.(content.hidden);
+        });
+        toggle.setAttribute('aria-controls', content.id);
+        toggle.append(text, chevron);
+        function setCollapsed(collapsed) {
+            content.hidden = collapsed;
+            toggle.setAttribute('aria-expanded', String(!collapsed));
+            text.textContent = (collapsed ? '展开' : '收起') + label;
+        }
+        setCollapsed(initiallyCollapsed);
+        return toggle;
+    }
+
     function showFeedback(feedback, status, detail, heading = outcomes[status]) {
         feedback.dataset.outcome = status;
         const banner = element('div', '', 'review-result-banner');
         const mark = element('span', outcomeMarks[status], 'review-result-mark');
         mark.setAttribute('aria-hidden', 'true');
         banner.append(mark, element('strong', heading));
+        const details = element('div', '', 'review-feedback-details');
+        details.id = feedback.id + '-details';
         feedback.replaceChildren(banner);
         for (const [key, label] of Object.entries(detailLabels)) {
             if (!detail[key]) continue;
             const block = element('section', '', 'review-detail review-detail-' + key);
             block.append(element('h4', label), element('p', detail[key], 'exam-text'));
-            feedback.append(block);
+            details.append(block);
         }
         if (detail.transcript) {
             const transcript = element('details', '', 'review-transcript');
             transcript.append(element('summary', '查看识别出的作答'), element('p', detail.transcript, 'exam-text'));
-            feedback.append(transcript);
+            details.append(transcript);
+        }
+        if (details.childElementCount) {
+            banner.append(disclosure(details, '讲解'));
+            feedback.append(details);
         }
     }
 
@@ -616,7 +641,15 @@
         title.append(element('span', deck.original ? '原题练习' : 'AI 练习', 'review-mode-tag'), element('h2', deck.title));
         const progressLabel = element('span', '', 'review-run-progress');
         progressLabel.setAttribute('aria-live', 'polite');
-        heading.append(title, progressLabel);
+        const runBody = element('div', '', 'review-run-body');
+        runBody.id = 'review-run-body-' + deck.id;
+        const runTools = element('div', '', 'review-run-tools');
+        const fold = disclosure(runBody, '练习', progress.collapsed === true, collapsed => {
+            progress.collapsed = collapsed;
+            persist();
+        });
+        runTools.append(progressLabel, fold);
+        heading.append(title, runTools);
         const navigation = element('nav', '', 'review-number-nav');
         navigation.setAttribute('aria-label', '练习题号');
         const workspace = element('div', '', 'review-workspace');
@@ -693,6 +726,7 @@
             actions.append(submit, reveal);
             if (i + 1 < deck.questions.length) actions.append(button('下一题', 'review-analyze review-next', () => show(i + 1, true)));
             const feedback = element('div', '', 'review-feedback');
+            feedback.id = 'review-feedback-' + deck.id + '-' + i;
             feedback.setAttribute('aria-live', 'polite');
             feedback.hidden = true;
             field.append(actions, feedback);
@@ -876,7 +910,7 @@
                         readable: '请对照照片检查文字和算式。你可以直接修改，再确认批改。'
                     };
                     reading.textContent = messages[row.status];
-                    if (!state.pane.hidden && current === i) handwriting.scrollIntoView({block: 'nearest'});
+                    if (!state.pane.hidden && !runBody.hidden && current === i) handwriting.scrollIntoView({block: 'nearest'});
                 } catch (error) {
                     if (version === photoVersion) reading.textContent = error.message;
                 } finally {
@@ -919,7 +953,7 @@
                     showGrade(row, showReference);
                     saveProgress();
                     show(current);
-                    if (!state.pane.hidden && q.type === 'short' && current === i && matchMedia('(max-width: 600px)').matches) {
+                    if (!state.pane.hidden && !runBody.hidden && q.type === 'short' && current === i && matchMedia('(max-width: 600px)').matches) {
                         feedback.scrollIntoView({block: 'start'});
                     }
                 } catch (e) {
@@ -939,7 +973,8 @@
         }
 
         navigation.append(...numbers);
-        run.append(heading, navigation, workspace);
+        runBody.append(navigation, workspace);
+        run.append(heading, runBody);
         state.pane.replaceChildren(run);
         show(progress.active < deck.questions.length ? progress.active : 0);
         typeset(run);
