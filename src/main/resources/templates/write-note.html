@@ -1,25 +1,54 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
-<head th:replace="~{fragments/layout :: head('手动写笔记 · byte-love')}"></head>
+<head th:replace="~{fragments/layout :: head('写笔记 · byte-love')}"></head>
 <body>
 <header th:replace="~{fragments/layout :: nav}"></header>
 <main class="wrap note-writer">
-    <a class="back-link" th:href="@{${mineHome}}">返回我的笔记</a>
-    <h1>手动写笔记</h1>
-    <form id="note-writer" class="stack" th:action="@{/admin/write}" method="post">
+    <a class="back-link" th:href="@{${category != null and choices != null ? '/c/' + category : mineHome}}">返回我的笔记</a>
+    <form id="note-writer" th:action="@{/admin/write}" method="post" th:attr="data-upload=@{/admin/upload}">
         <input type="hidden" name="kind" th:value="${kind}">
-        <input type="hidden" name="category" th:value="${category}">
-        <label>标题<input name="title" type="text" required maxlength="200" th:value="${title}" autofocus></label>
-        <label>正文<textarea name="body" rows="12" required maxlength="200000" th:text="${body}"></textarea></label>
-        <p th:if="${error}" class="error" th:text="${error}"></p>
-        <button sec:authorize="isAuthenticated()" type="submit" class="btn-primary">保存到我的笔记</button>
-        <div sec:authorize="!isAuthenticated()">
-            <p>保存到个人书架需要账号。登录或注册后，可以接着写。</p>
-            <button type="submit" disabled class="btn-primary" th:attr="data-auth=@{/login(writeNote=true)}">登录后保存</button>
-            <button type="submit" disabled class="btn-ghost" th:attr="data-auth=@{/register(writeNote=true)}" th:if="${registerEnabled}">注册后保存</button>
-            <p role="status" id="draft-status"></p>
-            <noscript><a th:href="@{/login(writeNote=true)}">登录后开始写笔记</a></noscript>
-        </div>
+        <header class="writer-heading">
+            <h1 class="section-title title-notes"><span class="title-emblem" aria-hidden="true"><span class="study-icon icon-write"></span></span>写笔记</h1>
+            <label class="writer-destination" sec:authorize="isAuthenticated()">保存分类
+                <select name="category">
+                    <option th:each="choice : ${choices}" th:value="${choice.slug}" th:text="${choice.name}" th:selected="${choice.slug == category}"></option>
+                    <option value="uncategorized" th:selected="${category == 'uncategorized'}">未分类</option>
+                </select>
+            </label>
+        </header>
+        <section class="writer-paper">
+            <label class="writer-title">标题<input name="title" placeholder="给这篇笔记起个名字" required maxlength="200" th:value="${title}"></label>
+            <div class="writer-body">
+                <div class="writer-tools"><label for="writer-body">正文</label>
+                    <button sec:authorize="isAuthenticated()" type="button" id="writer-image">插入图片</button>
+                    <input type="file" id="writer-files" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif">
+                </div>
+                <textarea id="writer-body" name="body" rows="7" required maxlength="200000" placeholder="从一句想法开始…" th:text="${body}"></textarea>
+                <small sec:authorize="isAuthenticated()">可以直接粘贴截图，也可以从相册选图。每张最多 8 MB。</small>
+                <small sec:authorize="!isAuthenticated()">登录后可以粘贴截图或从相册添加图片。</small>
+                <span id="image-status" role="status"></span>
+                <div id="writer-images" aria-label="已插入的图片"></div>
+            </div>
+        </section>
+        <details class="writer-card" th:open="${!#strings.isEmpty(supplementTitle) or !#strings.isEmpty(supplementBody)}">
+            <summary><strong>补充记忆卡片</strong><span>选填</span></summary>
+            <div><p>把要记住的问题和要点放在一起，保存后可以在笔记末尾打开复习。</p>
+                <label>卡片标题<input name="supplementTitle" maxlength="200" placeholder="例如：分数相加前要做什么？" th:value="${supplementTitle}"></label>
+                <label>卡片内容<textarea name="supplementBody" rows="3" maxlength="200000" placeholder="写下答案或记忆要点" th:text="${supplementBody}"></textarea></label>
+            </div>
+        </details>
+        <p th:if="${error}" class="error" role="alert" th:text="${error}"></p>
+        <footer class="writer-footer">
+            <span sec:authorize="isAuthenticated()">仅自己可见</span>
+            <button sec:authorize="isAuthenticated()" type="submit" class="writer-save">保存笔记</button>
+            <div sec:authorize="!isAuthenticated()">
+                <p>登录或注册后可继续编辑，并选择保存分类。</p>
+                <button type="submit" disabled class="writer-save" th:attr="data-auth=@{/login(writeNote=true)}">登录后保存</button>
+                <button type="submit" disabled th:attr="data-auth=@{/register(writeNote=true)}" th:if="${registerEnabled}">注册后保存</button>
+                <p role="status" id="draft-status"></p>
+                <noscript><a th:href="@{/login(writeNote=true)}">登录后开始写笔记</a></noscript>
+            </div>
+        </footer>
     </form>
 </main>
 <script defer th:src="${@uiAssets.url('js/write-note.js')}"></script>

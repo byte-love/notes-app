@@ -16,7 +16,7 @@
                     <div class="note-matches"></div>
                     <span class="search-status" role="status"></span>
                 </div></div>
-            <a class="desk-create" th:if="${hasDirectory}" th:href="@{/write(kind=${kind.name()},category=${categorySlug})}">＋ 新建笔记</a>
+            <a class="desk-create" th:if="${hasDirectory}" th:href="@{/write(kind=${kind.name()},category=${categorySlug})}" th:text="${writeCategoryName != null ? '在「' + writeCategoryName + '」写笔记' : '写笔记'}">写笔记</a>
         </header>
         <div class="page-head">
             <nav th:replace="~{fragments/layout :: mineTabs}"></nav>
@@ -36,7 +36,7 @@
                 </a>
                 <a class="practice-card practice-plaza" th:href="@{/write(kind=${kind.name()},category=${categorySlug})}">
                     <span class="practice-art" aria-hidden="true"><i></i><b>＋</b></span>
-                    <span class="practice-copy"><strong>手动写笔记</strong><span>打开空白页，写下标题和想法。</span></span><span class="practice-arrow" aria-hidden="true"></span>
+                    <span class="practice-copy"><strong>手动写笔记</strong><span th:text="${writeCategoryName != null ? '保存到「' + writeCategoryName + '」，可添加图片和卡片。' : '写下想法，登录后选择保存分类。'}">写下想法，可添加图片和卡片。</span></span><span class="practice-arrow" aria-hidden="true"></span>
                 </a>
             </div>
         </section>
@@ -48,7 +48,9 @@
                     data-parent="" aria-label="在最外层新建">+</button>
         </div>
         <ul class="tree" data-load-directory></ul>
-    </aside></details><details><summary class="tool-toggle"><span class="study-icon icon-filter" aria-hidden="true"></span>筛选</summary>
+    </aside></details><button type="button" class="tool-toggle" id="shelf-filter-toggle" aria-expanded="false" aria-controls="shelf-filters"><span class="study-icon icon-filter" aria-hidden="true"></span>筛选</button>
+            <span class="count" th:text="${#lists.size(items)} + ' 篇'">0 篇</span>
+            <section id="shelf-filters" aria-label="筛选条件" hidden>
 
         <p class="tree-hint" th:if="${lockedCount > 0}">
             登录后可查看其余 <span th:text="${lockedCount}">0</span> 篇
@@ -97,9 +99,7 @@
         </details>
         </th:block>
 
-        <!-- 分组外层：收起的分组在这里并排成卡片网格，展开的那组占满整行 -->
-        </details>
-            <span class="count" th:text="${#lists.size(items)} + ' 篇'">0 篇</span>
+            </section>
         </div>
         <div class="group-grid">
             <th:block th:replace="~{fragments/list :: groupSections}"/>

@@ -9350,3 +9350,51 @@ main h1.section-title {
     padding: .45rem .8rem; border-radius: 10px; border: 1px solid var(--line);
     background: var(--bg); color: var(--fg) !important; text-decoration: none;
 }
+
+/* 书架的工具行与展开的筛选条件分别占一行。 */
+.library-tools { display:grid; grid-template-columns:auto auto minmax(0,1fr); gap:.75rem .55rem; align-items:start; }
+.library-tools > .count { justify-self:end; }
+#shelf-filter-toggle { cursor:pointer; font-family:inherit; }
+#shelf-filter-toggle[aria-expanded="true"] { background:color-mix(in srgb,#73ac9c 18%,var(--bg)); color:var(--fg); }
+#shelf-filter-toggle[aria-expanded="true"]::after { transform:translateY(.1em) rotate(225deg); }
+#shelf-filters { grid-column:1/-1; min-width:0; padding:.9rem; border:1px solid var(--line); border-radius:14px; background:var(--bg); }
+#shelf-filters .rate-filter { margin:0; flex-wrap:wrap; gap:.5rem; }
+#shelf-filters .desk-filter { margin:.85rem 0 0; }
+#shelf-filters .desk-filter summary { width:fit-content; border:0; background:var(--bg-2); border-radius:8px; }
+#shelf-filters .tag-filter { margin-top:.65rem; }
+.notes-index .desk-create { white-space:normal; overflow-wrap:anywhere; max-width:19rem; background:color-mix(in srgb,#99c4ae 20%,var(--bg)); }
+@media(max-width:560px) {
+    .notes-index .desk-create { max-width:44vw; font-size:.86rem; }
+}
+
+.note-writer { max-width:52rem; }
+#note-writer { margin-top:1.3rem; }
+.writer-heading { display:flex; flex-wrap:wrap; gap:.8rem 1.5rem; align-items:center; justify-content:space-between; margin-bottom:1rem; }
+.writer-heading h1 { margin:0; }
+.writer-heading .writer-destination { display:flex; align-items:center; gap:.6rem; font-size:.88rem; color:var(--fg-2); max-width:100%; }
+.writer-destination select { width:auto; max-width:min(17rem,55vw); min-width:0; border:1px solid var(--line); border-radius:12px; padding:.65rem .75rem; background:var(--bg-2); color:var(--fg); font:inherit; }
+.writer-paper,.writer-card { border:1px solid var(--line); border-radius:16px; background:var(--bg); }
+.writer-paper { box-shadow:0 5px 24px #23433909; }
+.writer-title,.writer-body { padding:clamp(1rem,3vw,1.6rem); }
+.writer-title { border-radius:16px 16px 0 0; background:linear-gradient(100deg,color-mix(in srgb,#99c4ae 18%,var(--bg)),var(--bg)); border-bottom:1px solid var(--line); }
+.writer-title,.writer-tools label,.writer-card label { font-size:.9rem; font-weight:600; color:var(--fg-2); }
+.writer-title input,.writer-card input,.note-writer textarea { box-sizing:border-box; min-width:0; width:100%; color:var(--fg); }
+.writer-title input { border:0; background:transparent; padding:.4rem 0; line-height:1.4; font-family:inherit; font-size:clamp(1.22rem,3vw,1.65rem); font-weight:650; }
+.writer-tools,.writer-footer { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
+.writer-tools { margin-bottom:.75rem; }
+.writer-tools button,.writer-footer button { min-height:42px; font:inherit; font-weight:600; border-radius:10px; padding:.4rem .85rem; cursor:pointer; background:var(--bg-2); border:1px solid var(--line); color:var(--fg); }
+.writer-body textarea,.writer-card :is(input,textarea) { border:1px solid var(--line); border-radius:10px; padding:.75rem; background:var(--bg); font:inherit; line-height:1.7; }
+.writer-body small,.writer-footer>span,.writer-card p,#image-status { display:block; font-size:.85rem; color:var(--fg-2); }
+#writer-images { display:flex; flex-wrap:wrap; gap:.5rem; }
+#writer-images img { width:5rem; height:4rem; object-fit:contain; border-radius:8px; background:var(--bg-2); margin-top:.55rem; }
+.writer-card { margin:1rem 0; }
+.writer-card summary { display:flex; align-items:center; gap:.65rem; cursor:pointer; list-style:none; padding:1rem; }
+.writer-card summary::-webkit-details-marker { display:none; }
+.writer-card summary>span { color:var(--fg-2); font-size:.8rem; }
+.writer-card summary::after { content:""; margin-left:auto; width:.45rem; height:.45rem; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+.writer-card[open] summary::after { transform:rotate(225deg); }
+.writer-card>div { padding:0 1rem 1rem; display:grid; gap:.8rem; }
+.writer-card p { margin:0; }
+.writer-footer { margin:.75rem 0 2rem; }
+.writer-footer .writer-save { padding:.6rem 1.3rem; background:color-mix(in srgb,#86bca8 32%,var(--bg)); border-color:color-mix(in srgb,#86bca8 65%,var(--line)); }
+.note-writer :is(button,input,select,summary,textarea):focus-visible { outline:2px solid color-mix(in srgb,#448c78 65%,var(--fg)); outline-offset:2px; }

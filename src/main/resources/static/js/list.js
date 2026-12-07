@@ -200,3 +200,12 @@
         if (!input.parentElement.contains(e.target)) panel.hidden = true;
     });
 })();
+
+const shelfFilterToggle = document.getElementById('shelf-filter-toggle');
+if (shelfFilterToggle) {
+    const panel = document.getElementById('shelf-filters');
+    shelfFilterToggle.addEventListener('click', () => {
+        panel.hidden = !panel.hidden;
+        shelfFilterToggle.setAttribute('aria-expanded', String(!panel.hidden));
+    });
+}

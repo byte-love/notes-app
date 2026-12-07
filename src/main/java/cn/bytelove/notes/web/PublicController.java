@@ -264,6 +264,7 @@ public class PublicController {
         String categorySlug = uncategorized ? CategoryService.UNCATEGORIZED
                 : (category == null ? null : category.getSlug());
         model.addAttribute("categorySlug", categorySlug);
+        model.addAttribute("writeCategoryName", category != null ? category.getName() : (uncategorized ? "未分类" : null));
         model.addAttribute("basePath", contextPath() + (categorySlug == null ? basePath(kind) : "/c/" + categorySlug));
         model.addAttribute("treeBase", contextPath() + "/api/tree/" + kind.name().toLowerCase(java.util.Locale.ROOT)
                 + (categorySlug == null ? "" : "?category=" + categorySlug));
