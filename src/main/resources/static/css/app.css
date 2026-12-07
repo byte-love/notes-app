@@ -9339,10 +9339,11 @@ main h1.section-title {
 .category-create-form button { color: var(--fg); background: color-mix(in srgb, #81b6a2 24%, var(--bg)); }
 .mine-tabs :is(summary, a, input, button):focus-visible { outline: 2px solid color-mix(in srgb, #448c78 55%, var(--fg)); outline-offset: 2px; }
 @media (max-width: 560px) {
-    .notes-index .desk-heading { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .7rem; }
-    .notes-index .desk-heading h1 { grid-column: 1; grid-row: 1; }
-    .notes-index .desk-create { grid-column: 2; grid-row: 1; }
-    .notes-index .note-search { grid-column: 1/-1; grid-row: 2; }
+    .notes-index .desk-heading { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:.7rem; }
+    .notes-index .desk-heading h1 { grid-column:1/-1; grid-row:1; }
+    .notes-index .desk-create { grid-column:2; grid-row:2; justify-self:end; }
+    .notes-index .note-search { grid-column:1/-1; grid-row:2; }
+    .notes-index .desk-heading:has(.desk-create) .note-search { grid-column:1; }
     .notes-index .note-search input { width: 100%; }
 }
 .notes-index .desk-create {
