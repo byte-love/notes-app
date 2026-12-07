@@ -336,6 +336,176 @@
         });
     }
 
+    function enableSourceReview(dialog, base, sheet) {
+        const count = sheet.sourcePageCount;
+        const wide = window.matchMedia('(min-width: 840px)');
+        const canvas = dialog.querySelector('.source-canvas');
+        const photo = dialog.querySelector('#source-page-image');
+        const status = dialog.querySelector('.source-load-status');
+        const pageStatus = dialog.querySelector('#source-page-status');
+        const thumbnails = dialog.querySelector('.source-thumbnails');
+        const close = dialog.querySelector('[data-source-close]');
+        const previous = dialog.querySelector('[data-source-prev]');
+        const next = dialog.querySelector('[data-source-next]');
+        const out = dialog.querySelector('[data-source-out]');
+        const fit = dialog.querySelector('[data-source-fit]');
+        const enlarge = dialog.querySelector('[data-source-in]');
+        const zoomLevels = [1, 1.5, 2, 3, 4];
+        let zoom = 0;
+        let page = 1;
+        let trigger;
+
+        const setStatus = text => {
+            status.textContent = text;
+            status.hidden = !text;
+        };
+
+        function sizeImage() {
+            const scale = zoomLevels[zoom];
+            const ready = !photo.hidden;
+            out.disabled = !ready || zoom === 0;
+            fit.disabled = !ready || zoom === 0;
+            fit.textContent = zoom === 0 ? '适合屏幕' : Math.round(scale * 100) + '%';
+            fit.setAttribute('aria-label', zoom === 0 ? '适合屏幕' : '恢复适合屏幕');
+            enlarge.disabled = !ready || zoom === zoomLevels.length - 1;
+            if (!ready) return;
+            const width = Math.min(canvas.clientWidth - 20,
+                (canvas.clientHeight - 20) * photo.naturalWidth / photo.naturalHeight);
+            photo.style.width = Math.max(1, width * scale) + 'px';
+        }
+
+        function showPage(number) {
+            page = number;
+            zoom = 0;
+            photo.hidden = true;
+            pageStatus.textContent = '第 ' + page + ' 页 / 共 ' + count + ' 页';
+            previous.disabled = page === 1;
+            next.disabled = page === count;
+            for (const [i, tab] of [...thumbnails.children].entries()) {
+                if (i + 1 === page) tab.setAttribute('aria-current', 'page');
+                else tab.removeAttribute('aria-current');
+            }
+            setStatus('正在加载原卷…');
+            sizeImage();
+            photo.alt = '原卷第 ' + page + ' 页';
+            photo.src = base + page;
+        }
+
+        photo.addEventListener('load', () => {
+            photo.hidden = false;
+            setStatus('');
+            sizeImage();
+            canvas.scrollTo(0, 0);
+        });
+        photo.addEventListener('error', () => {
+            photo.hidden = true;
+            sizeImage();
+            setStatus('这页原图暂时无法打开。');
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.textContent = '重新加载';
+            retry.addEventListener('click', () => {
+                photo.removeAttribute('src');
+                showPage(page);
+            });
+            status.append(' ', retry);
+        });
+
+        function changeZoom(level) {
+            const x = (canvas.scrollLeft + canvas.clientWidth / 2) / canvas.scrollWidth;
+            const y = (canvas.scrollTop + canvas.clientHeight / 2) / canvas.scrollHeight;
+            zoom = level;
+            sizeImage();
+            canvas.scrollTo(x * canvas.scrollWidth - canvas.clientWidth / 2,
+                y * canvas.scrollHeight - canvas.clientHeight / 2);
+        }
+
+        function openViewer(number, link) {
+            trigger = link;
+            if (!dialog.open) {
+                if (!thumbnails.childElementCount) {
+                    for (let i = 1; i <= count; i++) {
+                        const tab = document.createElement('button');
+                        const thumb = document.createElement('img');
+                        thumb.alt = '';
+                        thumb.loading = 'lazy';
+                        thumb.src = base + i;
+                        thumb.addEventListener('error', () => { thumb.hidden = true; });
+                        tab.type = 'button';
+                        tab.append(thumb, document.createTextNode('第 ' + i + ' 页'));
+                        tab.addEventListener('click', () => { if (i !== page) showPage(i); });
+                        thumbnails.append(tab);
+                    }
+                }
+                document.body.classList.add('source-review-open');
+                if (wide.matches) dialog.show();
+                else dialog.showModal();
+            }
+            if (photo.hidden || page !== number) showPage(number);
+            else sizeImage();
+            if (wide.matches) dialog.scrollIntoView({block:'nearest', inline:'nearest'});
+            close.focus({preventScroll:true});
+        }
+
+        function closeViewer() {
+            dialog.close();
+            document.body.classList.remove('source-review-open');
+            trigger?.focus({preventScroll:true});
+        }
+
+        close.addEventListener('click', closeViewer);
+        dialog.addEventListener('cancel', event => {
+            event.preventDefault();
+            closeViewer();
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && dialog.open && wide.matches && !document.querySelector('dialog:modal')) {
+                event.preventDefault();
+                closeViewer();
+            }
+        });
+        wide.addEventListener('change', () => {
+            if (!dialog.open) return;
+            dialog.close();
+            if (wide.matches) dialog.show();
+            else dialog.showModal();
+            sizeImage();
+        });
+        new ResizeObserver(sizeImage).observe(canvas);
+        previous.addEventListener('click', () => showPage(page - 1));
+        next.addEventListener('click', () => showPage(page + 1));
+        out.addEventListener('click', () => changeZoom(zoom - 1));
+        fit.addEventListener('click', () => changeZoom(0));
+        enlarge.addEventListener('click', () => changeZoom(zoom + 1));
+
+        function launcher(number, label) {
+            const link = document.createElement('a');
+            link.className = 'source-review-launcher';
+            link.href = base + number;
+            link.target = '_blank';
+            link.rel = 'noopener';
+            link.textContent = label;
+            link.setAttribute('aria-controls', dialog.id);
+            link.setAttribute('aria-haspopup', 'dialog');
+            link.addEventListener('click', event => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                openViewer(number, link);
+            });
+            return link;
+        }
+
+        const allPages = launcher(1, '原卷照片（' + count + ' 页）');
+        allPages.classList.add('source-overview-launcher');
+        root.prepend(allPages);
+        sheet.questions.forEach((question, index) => {
+            const number = question.sourcePage || (count === 1 ? 1 : 0);
+            if (number < 1 || number > count) return;
+            root.querySelector('#q' + (index + 1) + ' .exam-stem')
+                ?.append(launcher(number, '对照原卷 · 第 ' + number + ' 页'));
+        });
+    }
+
     async function load() {
         const sample = data.hasAttribute('data-guide') && window.frameElement?.dataset.previewSheet;
         const sheet = JSON.parse(sample || data.content.textContent);
@@ -354,30 +524,7 @@
                 start(exam.prepare(sheet), exam, sheet.questions);
             }
             if (sourceBase && sheet.sourcePageCount > 0) {
-                const photos = document.createElement('details');
-                photos.className = 'study-original-pages';
-                const summary = document.createElement('summary');
-                summary.textContent = '原卷照片（' + sheet.sourcePageCount + ' 张）';
-                photos.append(summary);
-                const sourceLinkFor = (page, label) => {
-                    const link = document.createElement('a');
-                    link.className = 'source-link';
-                    link.href = sourceBase + page;
-                    link.target = '_blank';
-                    link.rel = 'noopener';
-                    link.textContent = label;
-                    return link;
-                };
-                for (let page = 1; page <= sheet.sourcePageCount; page++) {
-                    photos.append(sourceLinkFor(page, '第 ' + page + ' 张'));
-                }
-                root.prepend(photos);
-                sheet.questions.forEach((question, index) => {
-                    const page = question.sourcePage;
-                    if (!page || page > sheet.sourcePageCount) return;
-                    document.querySelector('#q' + (index + 1) + ' .exam-stem')
-                        ?.append(sourceLinkFor(page, '对照原卷第 ' + page + ' 张'));
-                });
+                enableSourceReview(document.getElementById('source-viewer'), sourceBase, sheet);
             }
             coverSolutions();
             const dialog = document.getElementById('correct-question');

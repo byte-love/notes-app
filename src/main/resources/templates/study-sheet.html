@@ -23,9 +23,39 @@
         <a class="source-link" id="original-note" th:href="${studyLink + '?view=source'}">原文与操作</a>
     </div>
 </header>
-<main class="frame" id="study-content">
-    <noscript><h1 th:text="${item.title}"></h1><a th:href="${studyLink + '?view=source'}">查看笔记原文</a></noscript>
-</main>
+<div class="study-spread">
+    <main class="frame" id="study-content">
+        <noscript><h1 th:text="${item.title}"></h1><a th:href="${studyLink + '?view=source'}">查看笔记原文</a></noscript>
+    </main>
+    <dialog id="source-viewer" aria-labelledby="source-viewer-title"
+            th:if="${guideReader != true and item.copiedFromId == null}">
+        <div class="source-panel">
+            <header class="source-panel-head">
+                <div>
+                    <h2 id="source-viewer-title">对照原卷</h2>
+                    <p id="source-page-status" aria-live="polite"></p>
+                </div>
+                <button type="button" data-source-close>关闭</button>
+            </header>
+            <div class="source-canvas" tabindex="0" aria-label="原卷图片，可滚动查看放大区域">
+                <div class="source-image-wrap"><img id="source-page-image" alt="" hidden draggable="false"></div>
+                <p class="source-load-status" role="status" hidden></p>
+            </div>
+            <footer class="source-panel-foot">
+                <nav class="source-thumbnails" aria-label="原卷页码"></nav>
+                <div class="source-panel-controls">
+                    <button type="button" data-source-prev>上一页</button>
+                    <div role="group" class="source-zoom" aria-label="原图缩放">
+                        <button type="button" data-source-out aria-label="缩小原图">−</button>
+                        <button type="button" data-source-fit>适合屏幕</button>
+                        <button type="button" data-source-in aria-label="放大原图">＋</button>
+                    </div>
+                    <button type="button" data-source-next>下一页</button>
+                </div>
+            </footer>
+        </div>
+    </dialog>
+</div>
 <!-- 始终输出转义后的文本。阅读器只从结构化数据创建受支持的元素。 -->
 <dialog id="correct-question" th:if="${guideReader != true}"
         th:attr="data-save=@{/admin/{id}/study/questions/(id=${item.id})},data-edit=@{/admin/{id}/edit(id=${item.id})}">
