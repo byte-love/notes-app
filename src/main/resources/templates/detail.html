@@ -13,7 +13,7 @@
         <article class="doc"
                  th:attr="data-prev=${prevNote != null} ? ${basePath + '/' + prevNote.slug} : null,
                           data-next=${nextNote != null} ? ${basePath + '/' + nextNote.slug} : null">
-            <div class="reader-tools"><a th:replace="~{fragments/layout :: back(${basePath})}"></a><details><summary>目录</summary>    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(item.kind.name())}" th:if="${item.kind.name() != 'PROJECT'}">
+            <div class="reader-tools"><a th:replace="~{fragments/layout :: back(${basePath})}"></a><details><summary class="tool-toggle"><span class="study-icon icon-directory" aria-hidden="true"></span>目录</summary>    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(item.kind.name())}" th:if="${item.kind.name() != 'PROJECT'}">
         <nav class="desk-outline" th:if="${toc != null and !#lists.isEmpty(toc)}" aria-label="本篇目录">
             <h2>本篇目录</h2>
             <a th:each="h : ${toc}" th:href="${'#' + h.id()}" th:text="${h.text()}" th:attr="data-level=${h.level()}"></a>

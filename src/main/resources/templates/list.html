@@ -41,7 +41,7 @@
                 </a>
             </div>
         </section>
-        <div class="library-tools" th:if="${hasDirectory or categorySlug != null}"><details><summary>目录</summary>    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(kind.name())},data-category=${categorySlug}"
+        <div class="library-tools" th:if="${hasDirectory or categorySlug != null}"><details><summary class="tool-toggle"><span class="study-icon icon-directory" aria-hidden="true"></span>目录</summary>    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(kind.name())},data-category=${categorySlug}"
            th:if="${hasDirectory or categorySlug != null}">
         <div class="tree-head">
             <span class="tree-head-text">我的目录</span>
@@ -49,7 +49,7 @@
                     data-parent="" aria-label="在最外层新建">+</button>
         </div>
         <ul class="tree" data-load-directory></ul>
-    </aside></details><details><summary>筛选</summary>
+    </aside></details><details><summary class="tool-toggle"><span class="study-icon icon-filter" aria-hidden="true"></span>筛选</summary>
 
         <p class="tree-hint" th:if="${lockedCount > 0}">
             登录后可查看其余 <span th:text="${lockedCount}">0</span> 篇
