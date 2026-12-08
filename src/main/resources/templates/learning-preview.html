@@ -121,6 +121,7 @@
     </template>
 </main>
 <footer th:replace="~{fragments/layout :: foot}"></footer>
+<script th:if="${tabActive == 'explore'}" th:src="${@uiAssets.url('js/plaza-domains.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/learning-preview.js')}" defer></script>
 </body>
 </html>

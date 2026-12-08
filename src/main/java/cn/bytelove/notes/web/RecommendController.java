@@ -1,9 +1,11 @@
 package cn.bytelove.notes.web;
 
+import cn.bytelove.notes.config.AppProperties;
 import cn.bytelove.notes.domain.ContentCard;
 import cn.bytelove.notes.domain.ContentKind;
 import cn.bytelove.notes.domain.Visibility;
 import cn.bytelove.notes.service.MarkdownRenderer;
+import cn.bytelove.notes.service.PlazaCatalog;
 import cn.bytelove.notes.service.VisibilityService;
 import cn.bytelove.notes.service.RecommendService;
 import cn.bytelove.notes.service.RecommendService.Card;
@@ -41,12 +43,17 @@ public class RecommendController {
 
     private final VisibilityService visibility;
     private final MarkdownRenderer markdown;
+    private final PlazaCatalog catalog;
+    private final AppProperties props;
 
-    public RecommendController(RecommendService recommend, ViewerService viewers, VisibilityService visibility, MarkdownRenderer markdown) {
+    public RecommendController(RecommendService recommend, ViewerService viewers, VisibilityService visibility,
+                               MarkdownRenderer markdown, PlazaCatalog catalog, AppProperties props) {
         this.visibility = visibility;
         this.markdown = markdown;
         this.recommend = recommend;
         this.viewers = viewers;
+        this.catalog = catalog;
+        this.props = props;
     }
 
     public record Section(ContentKind kind, String label, List<Card> cards) {
@@ -54,13 +61,27 @@ public class RecommendController {
 
     @GetMapping("/explore")
     public String explore(@RequestParam(required = false) String kind,
+                          @RequestParam(required = false) String area,
+                          @RequestParam(name = "q", required = false, defaultValue = "") String query,
                           @RequestParam(required = false) Integer copied,
                           Model model, Authentication auth) {
         Viewer viewer = viewers.current(auth);
         ContentKind only = parseKind(kind);
 
-        // 先把四类都算出来：顶上的分类标签要一直摆着，不能因为选了某一类就把其余几个藏掉
         Map<ContentKind, List<Card>> cardsOf = recommend.sections(only);
+        model.addAttribute("copied", copied);
+        model.addAttribute("joinedIds", recommend.joined(viewer.userId()));
+        model.addAttribute("tabActive", "explore");
+        if (props.plazaCatalogEnabled()) {
+            String term = query.strip();
+            model.addAttribute("plazaCatalogPage", true);
+            model.addAttribute("catalog", catalog.browse(cardsOf, PlazaCatalog.Area.parse(area), term));
+            model.addAttribute("searchTerm", term);
+            model.addAttribute("filterKind", only);
+            return "plaza-catalog";
+        }
+
+        // 先把四类都算出来：顶上的分类标签要一直摆着，不能因为选了某一类就把其余几个藏掉
         List<ContentKind> shown = new ArrayList<>();
         boolean any = false;
         // 固定顺序：闪念 -> 八股 -> 算法 -> 项目 -> 面试
@@ -87,9 +108,6 @@ public class RecommendController {
         model.addAttribute("filterKind", only);
         // 没有内容的分区不摆标签：广场上一个空的「闪念」点进去什么都没有
         model.addAttribute("kinds", shown);
-        model.addAttribute("copied", copied);
-        model.addAttribute("joinedIds", recommend.joined(viewer.userId()));
-        model.addAttribute("tabActive", "explore");
         return "explore";
     }
 
@@ -145,7 +163,8 @@ public class RecommendController {
         model.addAttribute("items", ordered);
         model.addAttribute("lockedIds", lockedIds);
         model.addAttribute("root", root);
-        model.addAttribute("kindLabel", k.getLabel());
+        var topic = props.plazaCatalogEnabled() ? catalog.topicFor(root.getId()) : null;
+        model.addAttribute("kindLabel", topic == null ? k.getLabel() : topic.subject());
         model.addAttribute("basePath", contextPath() + basePath(k));
         // 行尾按钮要靠这两个判断状态：你自己的（显示「你的」）、已经副本到自己空间里（显示「已加入」+ 移除）
         model.addAttribute("joinedIds", recommend.joined(viewer.userId()));

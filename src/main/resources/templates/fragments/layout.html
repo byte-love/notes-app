@@ -51,7 +51,7 @@
     </script>
     <link rel="stylesheet" th:href="${@uiAssets.url('css/app.css')}">
     <meta name="robots" content="noindex, nofollow" th:if="${learningPreviewPage == true}">
-    <link rel="stylesheet" th:if="${learningPreviewPage == true}" th:href="${@uiAssets.url('css/learning-preview.css')}">
+    <link rel="stylesheet" th:if="${learningPreviewPage == true or plazaCatalogPage == true}" th:href="${@uiAssets.url('css/learning-preview.css')}">
     <link rel="stylesheet" th:if="${settingsPage == true}" th:href="${@uiAssets.url('css/settings.css')}">
     <!-- 通用小工具（CSRF / POST / 转义）：页面自己的脚本都要用它，所以放 head 里先加载 -->
     <script th:src="${@uiAssets.url('js/base.js')}" defer></script>
@@ -75,7 +75,7 @@
                th:classappend="${tabActive == 'explore'} ? 'is-active'">
                 <svg th:fragment="exploreIcon" class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <path d="m12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5"/>
-                </svg>技术广场</a>
+                </svg><span th:text="${plazaCatalogEnabled ? '知识广场' : '技术广场'}">技术广场</span></a>
             <a class="tab" th:href="@{/quest}"
                th:classappend="${tabActive == 'quest'} ? 'is-active'">
                 <svg th:fragment="questIcon" class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

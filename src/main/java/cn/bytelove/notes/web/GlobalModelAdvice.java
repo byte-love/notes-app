@@ -42,6 +42,11 @@ public class GlobalModelAdvice {
         return props.learningPreviewEnabled();
     }
 
+    @ModelAttribute("plazaCatalogEnabled")
+    public boolean plazaCatalogEnabled() {
+        return props.plazaCatalogEnabled();
+    }
+
     @ModelAttribute("navUser")
     public NavUser navUser(Authentication auth) {
         if (auth == null || !auth.isAuthenticated()
