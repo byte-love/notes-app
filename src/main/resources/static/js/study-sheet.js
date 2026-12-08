@@ -49,7 +49,7 @@
         location.replace(url.href);
     }
 
-    function start(sheet, exam, questionsData) {
+    function start(sheet, exam, questionsData, sourceNavigation) {
         if (sheet.version !== 1 || !sheet.nodes.length) throw new Error('Unknown study sheet');
         root.replaceChildren(...sheet.nodes.map(node => makeNode(node)));
         // 两种阅读稿共享导航。桌面保留原题名，窄屏只展示原卷题号。
@@ -111,7 +111,13 @@
         function showQuestion(index) {
             question = questions[index].id;
             for (const item of questions) item.classList.toggle('active', item.id === question);
-            for (const a of root.querySelectorAll('.q-list a')) current(a, a.hash === '#' + question);
+            const list = root.querySelector('.q-list');
+            for (const a of list.querySelectorAll('a')) current(a, a.hash === '#' + question);
+            if (list.scrollWidth > list.clientWidth) {
+                const active = list.querySelector('[aria-current=page]');
+                if (active) list.scrollLeft += active.getBoundingClientRect().left
+                    - list.getBoundingClientRect().left - (list.clientWidth - active.offsetWidth) / 2;
+            }
             for (const [button, offset] of [['prev-q', -1], ['next-q', 1]]) {
                 const link = byId(button);
                 const next = questions[index + offset];
@@ -135,8 +141,15 @@
             byId('atlas').hidden = !isMap;
             current(byId('map-tab'), isMap);
             current(byId('reading-tab'), !isMap);
-            if (isMap) showMap(mapId);
-            else showQuestion(article ? questions.indexOf(article) : 0);
+            if (isMap) {
+                showMap(mapId);
+                if (!alreadyMap) sourceNavigation?.(null);
+            } else {
+                const index = article ? questions.indexOf(article) : 0;
+                const changed = question !== questions[index].id;
+                showQuestion(index);
+                if (changed) sourceNavigation?.(index);
+            }
             byId('reading-tab').href = '#' + question;
             if (method) byId('map-tab').href = '#map-' + method;
             if (article && target !== article) {
@@ -238,7 +251,10 @@
             if (previewUrl) URL.revokeObjectURL(previewUrl);
             previewUrl = null;
         }
-        dialog.addEventListener('close', releasePreview);
+        dialog.addEventListener('close', () => {
+            releasePreview();
+            root.querySelector('#q' + (index + 1) + '.question .question-tools summary')?.focus();
+        });
         picker.onchange = () => {
             const file = picker.files[0];
             if (!file) return;
@@ -272,8 +288,26 @@
             const meta = article.querySelector('.exam-stem .kicker');
             const toolbar = document.createElement('div');
             toolbar.className = 'question-toolbar';
+            const tools = document.createElement('details');
+            tools.className = 'question-tools';
+            const toggle = document.createElement('summary');
+            toggle.setAttribute('aria-label', '题目操作');
+            toggle.textContent = '⋯';
+            const actions = document.createElement('div');
+            actions.append(button);
+            tools.append(toggle, actions);
+            actions.addEventListener('click', () => { tools.open = false; });
+            tools.addEventListener('focusout', event => {
+                if (event.relatedTarget && !tools.contains(event.relatedTarget)) tools.open = false;
+            });
+            tools.addEventListener('keydown', event => {
+                if (event.key === 'Escape' && tools.open) {
+                    tools.open = false;
+                    toggle.focus();
+                }
+            });
             meta.before(toolbar);
-            toolbar.append(meta, button);
+            toolbar.append(meta, tools);
             const stem = article.querySelector('.exam-stem');
             if (QuestionFields.needsOptions(sheet.questions[i])) {
                 const supplement = document.createElement('button');
@@ -281,7 +315,7 @@
                 supplement.className = 'choice-photo-button';
                 supplement.textContent = '补拍选项';
                 supplement.onclick = () => openEditor(i, true);
-                stem.append(supplement);
+                actions.append(supplement);
             }
             if (sheet.questions[i].figure) {
                 const img = document.createElement('img');
@@ -296,7 +330,12 @@
                 add.className = 'missing-figure';
                 add.textContent = '补传原题配图';
                 add.onclick = () => { openEditor(i); picker.click(); };
-                stem.append(add);
+                actions.append(add);
+            }
+        });
+        document.addEventListener('click', event => {
+            for (const tools of root.querySelectorAll('.question-tools[open]')) {
+                if (!tools.contains(event.target)) tools.open = false;
             }
         });
         cancel.onclick = () => dialog.close();
@@ -344,6 +383,7 @@
         const status = dialog.querySelector('.source-load-status');
         const pageStatus = dialog.querySelector('#source-page-status');
         const thumbnails = dialog.querySelector('.source-thumbnails');
+        const pagePicker = dialog.querySelector('.source-page-picker');
         const close = dialog.querySelector('[data-source-close]');
         const previous = dialog.querySelector('[data-source-prev]');
         const next = dialog.querySelector('[data-source-next]');
@@ -379,6 +419,7 @@
             zoom = 0;
             photo.hidden = true;
             pageStatus.textContent = '第 ' + page + ' 页 / 共 ' + count + ' 页';
+            pagePicker.value = String(page);
             previous.disabled = page === 1;
             next.disabled = page === count;
             for (const [i, tab] of [...thumbnails.children].entries()) {
@@ -447,13 +488,14 @@
             close.focus({preventScroll:true});
         }
 
-        function closeViewer() {
+        function closeViewer(restoreFocus = true) {
             dialog.close();
             document.body.classList.remove('source-review-open');
-            trigger?.focus({preventScroll:true});
+            if (restoreFocus) trigger?.focus({preventScroll:true});
+            trigger = null;
         }
 
-        close.addEventListener('click', closeViewer);
+        close.addEventListener('click', () => closeViewer());
         dialog.addEventListener('cancel', event => {
             event.preventDefault();
             closeViewer();
@@ -474,6 +516,7 @@
         new ResizeObserver(sizeImage).observe(canvas);
         previous.addEventListener('click', () => showPage(page - 1));
         next.addEventListener('click', () => showPage(page + 1));
+        pagePicker.addEventListener('change', () => showPage(Number(pagePicker.value)));
         out.addEventListener('click', () => changeZoom(zoom - 1));
         fit.addEventListener('click', () => changeZoom(0));
         enlarge.addEventListener('click', () => changeZoom(zoom + 1));
@@ -497,13 +540,28 @@
 
         const allPages = launcher(1, '原卷照片（' + count + ' 页）');
         allPages.classList.add('source-overview-launcher');
-        root.prepend(allPages);
-        sheet.questions.forEach((question, index) => {
+        const overview = root.querySelector('.page-sub');
+        for (let i = 1; i <= count; i++) pagePicker.add(new Option('第 ' + i + ' 页 / 共 ' + count + ' 页', String(i)));
+        const questionLinks = sheet.questions.map((question, index) => {
             const number = question.sourcePage || (count === 1 ? 1 : 0);
-            if (number < 1 || number > count) return;
+            if (number < 1 || number > count) return null;
+            const link = launcher(number, '对照原卷 · 第 ' + number + ' 页');
             root.querySelector('#q' + (index + 1) + ' .exam-stem')
-                ?.append(launcher(number, '对照原卷 · 第 ' + number + ' 页'));
+                ?.append(link);
+            return {number, link};
         });
+        if (overview) overview.append(allPages);
+        else if (count > 1 || !questionLinks.some(Boolean)) root.querySelector('.exam-stem').prepend(allPages);
+        return index => {
+            if (!dialog.open) return;
+            const source = questionLinks[index];
+            if (!source) {
+                closeViewer(false);
+                return;
+            }
+            trigger = source.link;
+            if (page !== source.number) showPage(source.number);
+        };
     }
 
     async function load() {
@@ -514,6 +572,8 @@
         if (sheet.version === 2) {
             const exam = await import(assets.examModule);
             const frame = sample && window.frameElement;
+            let sourceNavigation;
+            document.body.classList.add('exam-reader');
             if (sheet.questions.length === 1 && sheet.layout === 'solved-note') {
                 document.body.classList.add('single-note');
                 const question = sheet.questions[0];
@@ -521,10 +581,10 @@
                 card.querySelector('h2').textContent = frame ? frame.dataset.previewTitle : sheet.title;
                 root.replaceChildren(card);
             } else {
-                start(exam.prepare(sheet), exam, sheet.questions);
+                start(exam.prepare(sheet), exam, sheet.questions, index => sourceNavigation?.(index));
             }
             if (sourceBase && sheet.sourcePageCount > 0) {
-                enableSourceReview(document.getElementById('source-viewer'), sourceBase, sheet);
+                sourceNavigation = enableSourceReview(document.getElementById('source-viewer'), sourceBase, sheet);
             }
             coverSolutions();
             const dialog = document.getElementById('correct-question');
