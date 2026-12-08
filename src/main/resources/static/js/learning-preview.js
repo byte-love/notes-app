@@ -30,7 +30,7 @@
         { id: "education", title: "学科教育" },
         { id: "tech", title: "计算机与技术" },
         { id: "law", title: "法律" },
-        { id: "more", title: "更多领域" }
+        { id: "skills", title: "职业技能" }
     ];
     const catalog = [
         { title: "数学 · 期中模拟卷 A", domain: "education", subject: "数学", format: "试卷", tags: ["初中", "一次函数", "分数运算"],
@@ -47,7 +47,7 @@
             summary: "用一条查询练习读执行计划，理解联合索引。", excerpt: "先比较带索引和无索引时扫描的行数，再看具体的访问类型。" },
         { title: "劳动合同案例解读", domain: "law", subject: "劳动法", format: "案例", tags: ["劳动合同", "案例研读"],
             summary: "用虚构案例练习整理合同条款和时间线。", excerpt: "先列出签约时间、争议条款与双方陈述，再标出资料中需要核实的事实。" },
-        { title: "产品设计 · 访谈提纲", domain: "more", subject: "产品设计", format: "模板", tags: ["用户研究"],
+        { title: "产品设计 · 访谈提纲", domain: "skills", subject: "产品设计", format: "模板", tags: ["用户研究"],
             summary: "用于整理访谈目标、开放式问题与观察记录。", excerpt: "请回想你最近一次做这件事的过程。你从哪里开始？哪一步花的时间最多？" }
     ];
 
@@ -184,8 +184,13 @@
 
     function initCatalog() {
         const search = $("discover-search");
-        const selects = [$("subject-filter"), $("format-filter"), $("tag-filter")];
         const dialog = $("catalog-detail");
+        const picker = $("domain-picker");
+        const bar = $("domains");
+        const strip = $("domain-strip");
+        const overflow = $("domain-overflow");
+        const menu = $("domain-menu");
+        const more = overflow.querySelector("summary");
         const pathOf = (item) => `${domains.find((domain) => domain.id === item.domain).title} / ${item.subject} · ${item.format}`;
         let domain = "";
         const buttons = domains.map((entry) => {
@@ -194,29 +199,53 @@
             button.textContent = entry.title;
             button.addEventListener("click", () => {
                 domain = entry.id;
-                updateFilters();
+                if (menu.contains(button)) {
+                    overflow.open = false;
+                    more.focus();
+                }
                 render();
             });
             return button;
         });
-        $("domains").append(...buttons);
-
-        const domainItems = () => catalog.filter((item) => !domain || item.domain === domain);
-
-        function updateFilters() {
-            const pool = domainItems();
-            const options = [
-                pool.map((item) => item.subject),
-                pool.map((item) => item.format),
-                pool.flatMap((item) => item.tags)
-            ];
-            selects.forEach((select, index) => {
-                const current = select.value;
-                const values = [...new Set(options[index])];
-                select.replaceChildren(new Option("全部", ""), ...values.map((value) => new Option(value)));
-                select.value = values.includes(current) ? current : "";
-            });
+        function markSelection() {
             buttons.forEach((button, index) => button.setAttribute("aria-pressed", domains[index].id === domain));
+            overflow.dataset.selected = Boolean(menu.querySelector('[aria-pressed="true"]'));
+        }
+
+        function layOutDomains() {
+            const focused = document.activeElement;
+            const restoreFocus = picker.contains(focused);
+            strip.append(...buttons);
+            overflow.hidden = false;
+
+            const style = getComputedStyle(bar);
+            const inset = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"]
+                .reduce((sum, property) => sum + parseFloat(style[property]), 0);
+            const gap = parseFloat(getComputedStyle(strip).columnGap);
+            const available = picker.getBoundingClientRect().width - inset;
+            const widths = buttons.map((button) => button.getBoundingClientRect().width);
+            const fullWidth = widths.reduce((sum, width) => sum + width, 0) + gap * (widths.length - 1);
+            if (fullWidth > available) {
+                let remaining = available - overflow.getBoundingClientRect().width - parseFloat(style.columnGap);
+                let displayed = 0;
+                while (displayed < widths.length && remaining >= widths[displayed]) {
+                    remaining -= widths[displayed] + gap;
+                    displayed += 1;
+                }
+                menu.replaceChildren(...buttons.slice(displayed));
+            } else {
+                overflow.open = false;
+                overflow.hidden = true;
+            }
+            markSelection();
+            if (!restoreFocus) return;
+            if (focused === more && overflow.hidden) {
+                buttons.find((button) => button.getAttribute("aria-pressed") === "true").focus();
+            } else if (menu.contains(focused) && !overflow.open) {
+                more.focus();
+            } else {
+                focused.focus();
+            }
         }
 
         function showMaterial(item) {
@@ -231,18 +260,14 @@
 
         function render() {
             const terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
-            const [subject, format, tag] = selects.map((select) => select.value);
-            const shown = domainItems().filter((item) => {
+            const shown = catalog.filter((item) => {
                 const text = [item.title, pathOf(item), item.summary, ...item.tags].join(" ").toLowerCase();
-                return (!subject || subject === item.subject) && (!format || format === item.format)
-                    && (!tag || item.tags.includes(tag)) && terms.every((term) => text.includes(term));
+                return (!domain || item.domain === domain) && terms.every((term) => text.includes(term));
             });
             $("result-heading").textContent = domain ? domains.find((entry) => entry.id === domain).title : "全部资料";
             $("result-count").textContent = `${shown.length} 份资料`;
             $("empty-catalog").hidden = shown.length !== 0;
-            const count = [subject, format, tag].filter(Boolean).length;
-            $("filter-count").hidden = !count;
-            $("filter-count").textContent = count || "";
+            markSelection();
             $("catalog").replaceChildren(...shown.map((item) => {
                 const card = $("catalog-card").content.firstElementChild.cloneNode(true);
                 card.dataset.domain = item.domain;
@@ -258,12 +283,17 @@
         }
 
         search.addEventListener("input", render);
-        selects.forEach((select) => select.addEventListener("change", render));
-        $("reset-filters").addEventListener("click", () => {
-            selects.forEach((select) => { select.value = ""; });
-            render();
+        document.addEventListener("click", (event) => {
+            if (!overflow.contains(event.target)) overflow.open = false;
         });
-        updateFilters();
+        overflow.addEventListener("keydown", (event) => {
+            if (event.key !== "Escape" || !overflow.open) return;
+            event.preventDefault();
+            overflow.open = false;
+            more.focus();
+        });
+        layOutDomains();
+        new ResizeObserver(layOutDomains).observe(picker);
         render();
     }
 

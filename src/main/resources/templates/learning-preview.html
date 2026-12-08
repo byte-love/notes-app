@@ -68,22 +68,19 @@
     </section>
 
     <section id="discover" th:if="${tabActive == 'explore'}">
-        <section class="discover-controls" aria-label="搜索与筛选">
+        <section class="discover-controls" aria-label="搜索与分类">
             <label class="search-label">
                 <span class="visually-hidden">搜索资料</span>
                 <input type="search" id="discover-search" placeholder="搜索数学试卷、Java、劳动合同…">
             </label>
-            <div class="filter-row">
-                <div class="segments domains" id="domains" role="group" aria-label="领域"></div>
-                <details class="filters" id="filters">
-                    <summary>筛选 <span id="filter-count" hidden></span></summary>
-                    <div class="filter-fields">
-                        <div class="filter-field"><label for="subject-filter">子类</label><select id="subject-filter"></select></div>
-                        <div class="filter-field"><label for="format-filter">内容形式</label><select id="format-filter"></select></div>
-                        <div class="filter-field"><label for="tag-filter">标签</label><select id="tag-filter"></select></div>
-                        <button class="button quiet" type="button" id="reset-filters">清除筛选</button>
-                    </div>
-                </details>
+            <div class="domain-picker" id="domain-picker" role="group" aria-label="资料分类">
+                <div class="segments domains" id="domains">
+                    <div class="domain-strip" id="domain-strip"></div>
+                    <details class="domain-overflow" id="domain-overflow" hidden>
+                        <summary aria-label="更多分类">更多</summary>
+                        <div class="domain-menu" id="domain-menu"></div>
+                    </details>
+                </div>
             </div>
         </section>
 
@@ -93,7 +90,7 @@
                 <p role="status" id="result-count"></p>
             </div>
             <div class="catalog-grid" id="catalog"></div>
-            <p class="panel empty" id="empty-catalog" hidden>没有找到匹配的资料。可以换个关键词或清除筛选。</p>
+            <p class="panel empty" id="empty-catalog" hidden>没有找到匹配的资料。可以换个关键词或分类。</p>
         </section>
     </section>
 

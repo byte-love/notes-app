@@ -146,12 +146,41 @@
     .discover-controls { margin-bottom: 22px; }
     .search-label { display: block; margin-bottom: 10px; }
     .search-label input { width: 100%; }
-    .filter-row { position: relative; display: flex; align-items: start; gap: 8px; flex-wrap: wrap; }
-    .domains { flex-wrap: wrap; }
-    .filters[open] { width: 100%; }
-    .filter-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
-    .filter-field { display: grid; gap: 4px; min-width: 140px; font-size: .84rem; color: var(--muted); }
-    #filter-count { color: var(--taupe); }
+    .domains:has(.domain-overflow:not([hidden])) { width: 100%; }
+    .domains [hidden] { display: none; }
+    .domain-strip { display: flex; gap: 4px; }
+    .domain-strip button, .domain-overflow { flex-shrink: 0; }
+    .domain-overflow { position: relative; margin-inline-start: auto; }
+    .domain-overflow summary {
+        background: transparent;
+        border-color: transparent;
+        min-height: 40px;
+        padding: .38rem .65rem;
+        color: var(--muted);
+        white-space: nowrap;
+    }
+    .domain-overflow[open] summary, .domain-overflow[data-selected="true"] summary {
+        background: var(--surface);
+        border-color: var(--line);
+        color: var(--ink);
+    }
+    .domain-menu {
+        position: absolute;
+        inset-block-start: calc(100% + 8px);
+        inset-inline-end: 0;
+        z-index: 2;
+        display: grid;
+        gap: 3px;
+        min-width: 140px;
+        max-height: min(50vh, 360px);
+        overflow: auto;
+        padding: 5px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--surface);
+        box-shadow: 0 4px 14px rgb(0 0 0 / .08);
+    }
+    .domain-menu button { justify-content: flex-start; }
     .result-heading { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
     .result-heading h2 { font-size: 1.12rem; }
     .result-heading p { color: var(--muted); font-size: .84rem; }
@@ -188,9 +217,7 @@
         .exercise-head, .exercise-body { padding: 12px; }
         .question-stem { margin: 13px 0; }
         .catalog-grid { grid-template-columns: 1fr; }
-        .domains { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; width: 100%; }
-        .domains button { padding-inline: .48rem; font-size: .82rem; }
-        .filter-field { flex: 1 1 125px; min-width: 0; }
+        .domains button { padding-inline: .38rem; font-size: .82rem; }
         .button, .open-material, summary { min-height: 44px; }
     }
 }
