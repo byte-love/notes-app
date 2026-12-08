@@ -236,6 +236,8 @@
 
 .learning-preview-entry { margin: .65rem 0 1rem; }
 
+.plaza-catalog > h1.section-title { margin-block-end: clamp(1rem, 2.5vw, 1.5rem); }
+.plaza-catalog > .section-title + .notice { margin-block-end: .75rem; }
 .plaza-catalog .plaza-search { display: flex; gap: 8px; margin-bottom: 10px; }
 .plaza-catalog .plaza-search input { flex: 1; }
 .plaza-catalog .plaza-search button { flex-shrink: 0; }
