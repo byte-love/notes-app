@@ -239,6 +239,8 @@
 .plaza-catalog .plaza-search { display: flex; gap: 8px; margin-bottom: 10px; }
 .plaza-catalog .plaza-search input { flex: 1; }
 .plaza-catalog .plaza-search button { flex-shrink: 0; }
+.plaza-catalog .tpl-card { min-width: 0; }
+.plaza-catalog .tpl-summary { overflow-wrap: anywhere; }
 .plaza-catalog .plaza-material-type {
     display: inline-flex;
     align-self: start;
@@ -254,5 +256,5 @@
 .plaza-catalog [data-plaza-area="law"] .plaza-material-type { background: var(--rose-bg); color: var(--rose); }
 .plaza-catalog [data-plaza-area="skills"] .plaza-material-type { background: var(--taupe-bg); color: var(--taupe); }
 @media (max-width: 660px) {
-    .plaza-catalog .tpl-grid { grid-template-columns: 1fr; }
+    .plaza-catalog .tpl-grid { grid-template-columns: minmax(0, 1fr); }
 }
