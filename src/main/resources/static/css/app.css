@@ -9085,7 +9085,18 @@ body .ML__keyboard {--keyboard-zindex:5000;}
 #review-picker::backdrop { background:#211d255f; }
 .picker-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.85rem 1rem .55rem; }
 .picker-head h2 { font-size:1.15rem; margin:0; }
-.picker-close { width:44px; height:44px; border:1px solid var(--line); border-radius:10px; background:var(--bg); font-size:1.25rem; }
+.picker-close {
+    display:grid;
+    place-items:center;
+    flex:none;
+    width:44px;
+    height:44px;
+    padding:0;
+    border:1px solid var(--line);
+    border-radius:10px;
+    background:var(--bg);
+}
+.picker-close svg { display:block; width:24px; height:24px; }
 .picker-search { padding:0 1rem .75rem; }
 .picker-search input { width:100%; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:.6rem .75rem; font:inherit; font-size:16px; }
 .practice-picker :is(button,input):focus-visible { outline:2px solid color-mix(in srgb,#8a83ab 56%,var(--fg)); outline-offset:2px; }

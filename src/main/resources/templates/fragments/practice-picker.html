@@ -13,7 +13,11 @@
     <dialog id="review-picker" aria-labelledby="picker-heading">
         <div class="picker-head">
             <h2 id="picker-heading">选择练习笔记</h2>
-            <button type="button" class="picker-close" aria-label="关闭选择器">×</button>
+            <button type="button" class="picker-close" aria-label="关闭选择器">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M4.5 4.5l15 15m0-15l-15 15" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"/>
+                </svg>
+            </button>
         </div>
         <div class="picker-search">
             <input type="search" placeholder="搜索笔记标题" aria-label="搜索笔记标题" autocomplete="off" autofocus>
