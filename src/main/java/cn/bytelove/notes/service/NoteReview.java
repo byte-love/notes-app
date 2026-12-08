@@ -1,6 +1,10 @@
 package cn.bytelove.notes.service;
 
+import cn.bytelove.notes.domain.ContentItem;
+import cn.bytelove.notes.domain.ContentKind;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpSession;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -149,7 +153,7 @@ public record NoteReview(long owner, String slug, String title, String source, S
     private static final Pattern DECIMAL = Pattern.compile("^[+-]?(?:[0-9]{1,48}(?:\\.[0-9]{1,32})?|\\.[0-9]{1,32})$");
 
     public record Figure(long noteId, int index, UUID revision) {
-        String path() { return "/admin/" + noteId + "/study/questions/" + index + "/figure/" + revision; }
+        public String path() { return "/admin/" + noteId + "/study/questions/" + index + "/figure/" + revision; }
     }
 
     public record Question(String type, String stem, List<String> options, String answer, String number,
@@ -158,6 +162,39 @@ public record NoteReview(long owner, String slug, String title, String source, S
             return Map.of("type", type, "stem", stem, "options", options, "number", number,
                     "figure", figure == null ? "" : figure.path());
         }
+    }
+
+    private static final Pattern ANSWER_HEADING = Pattern.compile(
+            "(?m)^\\h*(?:#{2,6}\\h+)?(?:\\*\\*)?(?:参考答案|答案)(?:\\*\\*)?(?:\\h*[:：]\\h*(?:\\*\\*)?|\\h*$)");
+
+    public static NoteReview fromNote(long owner, ContentItem item, ObjectMapper mapper) {
+        String sheet = ExamMarkdown.reader(item, mapper);
+        if (sheet != null) {
+            try {
+                return original(owner, item.getId(), item.getSlug(), item.getTitle(), mapper.readTree(sheet));
+            } catch (JsonProcessingException invalid) {
+                return null;
+            }
+        }
+        String body = item.getBody();
+        if (body == null || body.isBlank()) return null;
+        var marker = ANSWER_HEADING.matcher(body);
+        String stem;
+        String answer;
+        if (marker.find()) {
+            stem = body.substring(0, marker.start()).strip();
+            answer = body.substring(marker.end()).strip();
+            if (marker.find()) return null;
+        } else if (item.getKind() == ContentKind.BAGU) {
+            stem = item.getTitle();
+            answer = body.strip();
+        } else {
+            return null;
+        }
+        if (stem.isBlank()) stem = item.getTitle();
+        String type = BLANK.matcher(stem).find() ? "blank" : "short";
+        Question question = new Question(type, stem, List.of(), answer, "1", List.of(), "", null);
+        return new NoteReview(owner, item.getSlug(), item.getTitle(), "", "", List.of(question));
     }
 
     public static NoteReview original(long owner, long noteId, String slug, String title, JsonNode sheet) {

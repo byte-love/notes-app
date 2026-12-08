@@ -4,14 +4,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** 让 Markdown 保留公式中的反斜线、下标和换行，交给阅读器统一排版。 */
-final class PracticeMath {
+public final class PracticeMath {
     static final Pattern FORMULA = Pattern.compile(
             "\\$\\$[\\s\\S]+?\\$\\$|\\\\\\[[\\s\\S]+?\\\\\\]|\\\\\\([\\s\\S]+?\\\\\\)|(?<!\\\\)\\$(?!\\s)[^\\n$]+?\\$");
     private static final Pattern TOKEN = Pattern.compile("(`+)[\\s\\S]*?\\1|(?:" + FORMULA.pattern() + ")");
     private static final Pattern TICKS = Pattern.compile("`+");
     private static final Pattern ISLAND = Pattern.compile("<code>〈公式〉([^<]*)</code>");
 
-    static String render(String source, MarkdownRenderer markdown) {
+    public static String render(String source, MarkdownRenderer markdown) {
         String protectedSource = TOKEN.matcher(source).replaceAll(match -> {
             String value = match.group();
             if (match.group(1) != null) return Matcher.quoteReplacement(value);

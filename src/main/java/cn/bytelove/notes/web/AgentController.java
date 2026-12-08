@@ -990,9 +990,9 @@ public class AgentController {
     }
 
     public record ReviewAnswers(List<String> answers) {}
-    public record ReviewStart(boolean generate) {}
-    public record ReviewGrade(String answer, String photo, boolean reveal) {}
-    public record ReviewPhoto(String photo) {}
+    public record ReviewStart(boolean generate, boolean originalOnly) {}
+    public record ReviewGrade(String answer, String photo, boolean reveal, boolean ai) {}
+    public record ReviewPhoto(String photo, boolean ai) {}
 
     @PostMapping("/api/agent/exam-options")
     @ResponseBody
@@ -1026,11 +1026,10 @@ public class AgentController {
         var item=items.findByOwnerIdAndSlug(owner,slug).filter(i -> !i.isFolder())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (request == null || !request.generate()) {
-            String sheet = ExamMarkdown.reader(item, mapper);
-            if (sheet != null) {
-                NoteReview original = NoteReview.original(owner, item.getId(), slug, item.getTitle(), parseArgs(sheet));
-                if (original != null) return original.start(session);
-            }
+            NoteReview original = NoteReview.fromNote(owner, item, mapper);
+            if (original != null) return original.start(session);
+            if (request != null && request.originalOnly())
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "这篇笔记没有可练的原题。请选择一份试卷或带参考答案的笔记。");
         }
         String material=item.getBody();
         if (material==null || material.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"笔记还没有正文。");
@@ -1066,7 +1065,7 @@ public class AgentController {
         String photo = in.photo() == null ? "" : in.photo();
         if ((given.isEmpty() && photo.isEmpty()) || given.length() > 6000)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写答案或附上作答照片。");
-        if (!question.type().equals("short")) {
+        if (!in.ai() && !question.type().equals("short")) {
             boolean choice = question.type().equals("choice");
             if (!photo.isEmpty() || (choice && !question.options().contains(given)))
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请按题目要求作答。");
@@ -1084,7 +1083,7 @@ public class AgentController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请先补齐答案中的字迹疑点。");
         if (!photo.isEmpty()) validateReviewPhoto(photo);
         String material = mapper.writeValueAsString(Map.of("passage", review.passage(), "stem", question.stem(),
-                "referenceAnswer", question.answer(), "referenceSteps", question.steps(), "studentText", given));
+                "options", question.options(), "referenceAnswer", question.answer(), "referenceSteps", question.steps(), "studentText", given));
         var content = mapper.createArrayNode();
         content.addObject().put("type", "text").put("text", material);
         var figure = question.figure();
@@ -1126,7 +1125,7 @@ public class AgentController {
                                                @RequestHeader(name="X-Agent-Key",required=false) String key,
                                                Authentication auth, jakarta.servlet.http.HttpSession session) throws Exception {
         var question = NoteReview.find(session, id, requireUser(auth)).review.question(index);
-        if (!question.type().equals("short"))
+        if (!in.ai() && !question.type().equals("short"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "这道题请直接填写答案。");
         validateReviewPhoto(in.photo());
         var content = mapper.createArrayNode();

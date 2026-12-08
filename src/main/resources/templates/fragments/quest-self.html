@@ -1,0 +1,68 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<body>
+<section th:fragment="practice" class="review-panel self-practice">
+    <header class="review-header">
+        <h2>自己做题和背诵</h2>
+        <p>先看原题，做完自行核对参考答案。解答题也可以遮住答案，想起一段再揭开一段。</p>
+    </header>
+    <div class="review-entry">
+        <form th:if="${!#lists.isEmpty(reviewNotes)}" th:action="@{/quest}" class="self-picker">
+            <div>
+                <label class="picker-label" for="self-note">选择练习笔记</label>
+                <select class="picker-trigger" id="self-note" name="note" required>
+                    <option value="" th:selected="${selfItem == null}" disabled>请选择笔记</option>
+                    <option th:each="note : ${reviewNotes}" th:value="${note.slug}" th:text="${note.title}"
+                            th:selected="${selfItem != null and selfItem.slug == note.slug}"></option>
+                </select>
+            </div>
+            <button type="submit" class="review-action">打开原题</button>
+        </form>
+        <p th:if="${#lists.isEmpty(reviewNotes)}">先收录一份试卷或带参考答案的笔记，就可以在这里练习。</p>
+        <a class="review-text-action self-history" th:href="@{/quest(tab='chapters')}">背诵记录</a>
+        <p th:if="${selfItem != null and selfQuestion == null}">这篇笔记没有可练的原题。请选择一份试卷或带参考答案的笔记。</p>
+    </div>
+
+    <article th:if="${selfQuestion != null}" class="review-run" id="practice-question">
+        <header class="review-run-head"><h2 th:text="${selfItem.title}">原题</h2></header>
+        <nav th:if="${selfReview.questions().size() > 1}" class="review-number-nav" aria-label="练习题号">
+            <a th:each="q, row : ${selfReview.questions()}" class="review-number"
+               th:attr="aria-current=${row.index == selfIndex ? 'step' : null}"
+               th:href="@{/quest(note=${selfItem.slug},question=${row.index})} + '#practice-question'"
+               th:text="${q.number()}"></a>
+        </nav>
+        <div class="review-workspace">
+            <section class="review-question">
+                <div class="review-question-meta"><strong th:text="${selfQuestion.type() == 'choice' ? '选择题' : (selfQuestion.type() == 'blank' ? '填空题' : '解答题')}"></strong></div>
+                <div th:if="${selfQuestion.stem() != selfItem.title}" class="markdown self-stem" th:utext="${selfStem}"></div>
+                <ul th:if="${!#lists.isEmpty(selfQuestion.options())}" class="self-options">
+                    <li th:each="option : ${selfQuestion.options()}" class="exam-text" th:text="${option}"></li>
+                </ul>
+                <img th:if="${selfQuestion.figure() != null}" class="review-question-figure"
+                     th:src="@{${selfQuestion.figure().path()}}" alt="原题配图">
+                <p class="self-pending" th:if="${!selfQuestion.review().isBlank()}" th:text="${selfQuestion.review()}"></p>
+
+                <div th:if="${!#lists.isEmpty(selfAnswers)}" class="review-answer-actions">
+                    <button type="button" class="review-text-action" data-self-show aria-expanded="false"
+                            aria-controls="self-reference">查看参考答案</button>
+                    <button th:if="${selfQuestion.type() == 'short'}" type="button" class="review-text-action"
+                            data-self-recall aria-pressed="false" aria-controls="self-reference">遮住答案背诵</button>
+                </div>
+                <p th:if="${#lists.isEmpty(selfAnswers)}" class="self-pending">这道题还没有可看的参考答案。</p>
+                <section th:if="${!#lists.isEmpty(selfAnswers)}" id="self-reference" class="self-reference" hidden>
+                    <h3>参考答案和解析</h3>
+                    <div class="self-answer-part" th:each="part, row : ${selfAnswers}">
+                        <button type="button" class="review-text-action self-unmask" aria-expanded="false" hidden
+                                th:attr="aria-controls=|self-answer-${row.index}|,aria-label=|揭开第 ${row.count} 段答案|">揭开这段</button>
+                        <div class="markdown" th:id="|self-answer-${row.index}|" th:utext="${part}"></div>
+                    </div>
+                </section>
+                <a th:if="${selfIndex + 1 < selfReview.questions().size()}"
+                   th:href="@{/quest(note=${selfItem.slug},question=${selfIndex + 1})} + '#practice-question'"
+                   class="self-next review-text-action">下一题 <span aria-hidden="true">→</span></a>
+            </section>
+        </div>
+    </article>
+</section>
+</body>
+</html>

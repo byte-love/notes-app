@@ -4,7 +4,6 @@
 <body><header th:replace="~{fragments/layout :: nav}"></header>
 <main class="wrap guest-quest">
     <h1 class="section-title title-quest"><span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: questIcon}"></svg></span>知识考核</h1>
-    <p th:replace="~{fragments/learning-preview :: entry(@{/quest/preview/learning}, '体验新版练习样品')}"></p>
     <section class="guest-trial">
         <span class="guest-subject">示例关卡 · 网络与 Web</span>
         <h2>Session 和 Token 有什么区别？</h2>
@@ -13,7 +12,7 @@
     </section>
     <section class="guest-account-feature">
         <h2>我的考核进度</h2>
-        <p>登录后可以用自己的笔记生成复习题，核对答案，或请 AI 分析易错选项。章节练习另有通关记录。</p>
+        <p>登录后可以打开自己收录的题目，自主练习并查看参考答案，也可以输入答案或拍照请 AI 批改。</p>
         <a th:href="@{/login(next=quest)}">登录</a>
         <a th:if="${registerEnabled}" th:href="@{/register(next=quest)}">注册账号</a>
     </section>

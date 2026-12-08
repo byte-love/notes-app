@@ -9609,3 +9609,46 @@ main h1.section-title {
 .quest-wrap .review-panel .picker-book { color: var(--fg-2); }
 .quest-wrap .review-panel .picker-mark { color: var(--practice-ink); }
 .manage-list .filter-group[aria-label="每页条数"] a { min-height: 44px; display: inline-grid; place-items: center; }
+
+.self-picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .65rem;
+    align-items: end;
+}
+.self-picker select {
+    width: 100%;
+    min-width: 0;
+    display: block;
+    padding: .65rem .8rem;
+    font: inherit;
+}
+.self-history { display: inline-flex; margin-top: .7rem; }
+.self-practice .review-run { margin-top: .25rem; }
+.self-practice .review-number { display: inline-grid; place-items: center; text-decoration: none; }
+.self-practice .review-question { min-width: 0; overflow-wrap: anywhere; }
+.self-options { display: grid; gap: .45rem; margin-block: 1rem; padding: 0; list-style: none; }
+.self-options li { padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 8px; }
+.self-pending { color: var(--fg-2); }
+.self-next { display: inline-flex; margin-top: .85rem; }
+.self-reference {
+    margin-top: 1rem;
+    padding: clamp(.8rem, 3vw, 1.2rem);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg-2);
+}
+.self-reference h3 { margin-top: 0; font-size: 1rem; }
+.self-answer-part + .self-answer-part { margin-top: .85rem; }
+.self-answer-part .self-unmask { margin-bottom: .4rem; }
+.self-answer-part .markdown { margin: 0; }
+.self-answer-part .markdown > :last-child { margin-bottom: 0; }
+.self-answer-part.is-masked .markdown {
+    filter: blur(5px);
+    user-select: none;
+    pointer-events: none;
+}
+@media (max-width: 480px) {
+    .self-picker { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+    .self-picker > div { width: 100%; }
+}

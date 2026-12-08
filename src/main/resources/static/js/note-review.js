@@ -2,7 +2,6 @@
     const root = document.getElementById('note-review');
     const start = document.getElementById('review-start');
     if (!root || !start) return;
-    const generate = document.getElementById('review-generate');
     const select = root.querySelector('#review-note');
     const dialog = root.querySelector('#review-picker');
     const search = dialog.querySelector('input[type=search]');
@@ -44,6 +43,7 @@
         event.preventDefault();visible[next].focus();
     });
     dialog.addEventListener('close',()=>select.focus());
+    const selfTab = document.getElementById('self-practice-tab');
     const paper = root.querySelector('#review-paper');
     const status = root.querySelector('#review-status');
     const account = document.querySelector('meta[name="user-name"]').content;
@@ -77,13 +77,16 @@
     function syncUi(state) {
         if (select.value !== state.slug) return;
         status.textContent = state.message;
-        start.disabled = generate.disabled = state.busy;
+        start.disabled = state.busy;
         root.classList.toggle('review-section-active', state.pane.childElementCount > 0);
     }
 
     function selectNote(option) {
         for (const state of practices.values()) state.pane.hidden = state.slug !== option.value;
         select.value = option.value;
+        const selfUrl = new URL(selfTab.href);
+        selfUrl.searchParams.set('note', option.value);
+        selfTab.href = selfUrl.href;
         root.querySelector('#picker-current').textContent = option.querySelector('.picker-title').textContent;
         for (const row of options) row.setAttribute('aria-pressed', String(row === option));
         saveDraft(selectionKey, option.value);
@@ -631,6 +634,7 @@
         progress.id = deck.id;
         progress.original = deck.original;
         progress.responses ??= {};
+        progress.drafts ??= {};
         state.progress = progress;
         const persist = () => {
             if (state.progress === progress) saveDraft(stateKey(state.slug), JSON.stringify(progress));
@@ -638,7 +642,7 @@
         const run = element('section', '', 'review-run');
         const heading = element('div', '', 'review-run-head');
         const title = element('div');
-        title.append(element('span', deck.original ? '原题练习' : 'AI 练习', 'review-mode-tag'), element('h2', deck.title));
+        title.append(element('span', deck.original ? '原题批改' : 'AI 练习', 'review-mode-tag'), element('h2', deck.title));
         const progressLabel = element('span', '', 'review-run-progress');
         progressLabel.setAttribute('aria-live', 'polite');
         const runBody = element('div', '', 'review-run-body');
@@ -690,36 +694,21 @@
                 figure.loading = 'lazy';
                 field.append(figure);
             }
-            let picker;
-            let answerInput;
-            if (q.type === 'choice') {
-                for (const option of q.options) {
-                    const label = element('label');
-                    const radio = element('input');
-                    radio.type = 'radio';
-                    radio.name = 'question-' + i;
-                    radio.value = option;
-                    label.append(radio, element('span', option, 'exam-text'));
-                    field.append(label);
-                }
-            } else {
-                const input = element(q.type === 'short' ? 'textarea' : 'input');
-                answerInput = input;
-                if (q.type === 'blank') input.type = 'text';
-                input.placeholder = q.type === 'short' ? '写下解题步骤，或上传手写答案' : '填写答案';
-                input.maxLength = 6000;
-                input.setAttribute('aria-label', q.type === 'short' ? '解题步骤' : '填空答案');
-                if (q.type === 'short') {
-                    picker = photoPicker(resetHandwriting);
-                    const answerArea = element('div', '', 'review-response');
-                    answerArea.append(element('p', '你的解题过程', 'review-response-title'), input, picker.region);
-                    field.append(answerArea);
-                } else {
-                    field.append(input);
-                }
+            if (q.options.length) {
+                const choices = element('ul', '', 'self-options');
+                for (const option of q.options) choices.append(element('li', option, 'exam-text'));
+                field.append(choices);
             }
+            const answerInput = element('textarea');
+            answerInput.placeholder = '输入答案或解题过程';
+            answerInput.maxLength = 6000;
+            answerInput.setAttribute('aria-label', '你的作答');
+            const picker = photoPicker(resetHandwriting);
+            const answerArea = element('div', '', 'review-response');
+            answerArea.append(element('p', '你的作答', 'review-response-title'), answerInput, picker.region);
+            field.append(answerArea);
             const actions = element('div', '', 'review-answer-actions');
-            const submit = element('button', q.type === 'short' ? '提交给 AI 批改' : '核对答案', 'review-action');
+            const submit = element('button', '提交给 AI 批改', 'review-action');
             submit.type = 'submit';
             const reveal = button('查看参考答案', 'review-text-action', () => grade(true));
             reveal.hidden = true;
@@ -729,7 +718,11 @@
             feedback.id = 'review-feedback-' + deck.id + '-' + i;
             feedback.setAttribute('aria-live', 'polite');
             feedback.hidden = true;
-            field.append(actions, feedback);
+            const reference = element('div', '', 'review-feedback');
+            reference.id = feedback.id + '-reference';
+            reference.setAttribute('aria-live', 'polite');
+            reference.hidden = true;
+            field.append(actions, feedback, reference);
             let confirmedAnswer = null;
             let photoVersion = 0;
             let ready = false;
@@ -742,8 +735,8 @@
             const wait = element('div', '', 'review-ink-wait');
             wait.hidden = true;
             const transcript = element('textarea');
-            const editor = picker ? handwritingEditor(transcript) : null;
-            const checks = picker ? handwritingChecks(transcript, () => picker.original, editor.focus, saveProgress) : null;
+            const editor = handwritingEditor(transcript);
+            const checks = handwritingChecks(transcript, () => picker.original, editor.focus, saveProgress);
             const inkWorkspace = element('div', '', 'review-ink-workspace');
             const footer = element('div', '', 'review-handwriting-footer');
             const confirm = button('确认并批改', 'review-action', () => {
@@ -768,52 +761,49 @@
             const previous = progress.responses[i];
             const saved = previous?.stem === q.stem ? previous : null;
             if (saved) {
-                if (answerInput) answerInput.value = saved.answer;
-                else for (const choice of field.querySelectorAll('input[type=radio]')) {
-                    choice.checked = choice.value === saved.answer;
+                answerInput.value = saved.answer || '';
+                if (saved.feedback && !saved.reference) showGrade(saved.feedback);
+                if (saved.referenceData || saved.reference && saved.feedback) {
+                    showReferenceAnswer(saved.referenceData || saved.feedback);
+                    answered.add(i);
                 }
-                if (saved.feedback) showGrade(saved.feedback, saved.reference);
             }
             function saveAnswer() {
                 const row = progress.responses[i]?.stem === q.stem ? progress.responses[i] : {stem:q.stem};
-                row.answer = answerInput?.value ?? (field.querySelector('input:checked')?.value || '');
+                row.answer = answerInput.value;
                 progress.responses[i] = row;
                 persist();
                 return row;
             }
-            field.addEventListener('input', event => {
-                if (event.target === answerInput || event.target.matches('input[type=radio]')) saveAnswer();
-            });
-            if (picker) {
-                const header = element('div', '', 'review-handwriting-header');
-                header.append(element('h4', '核对手写作答'), reading);
-                inkWorkspace.append(checks.section, editor.section);
-                footer.append(confirm);
-                handwriting.append(header, wait, inkWorkspace, footer);
-                actions.before(handwriting);
-                transcript.addEventListener('input', saveProgress);
-                const draft = progress.drafts[i];
-                if (draft && draft.stem === q.stem) {
-                    ready = true;
-                    failed = draft.failed || '';
-                    transcript.value = draft.text;
-                    confirmedAnswer = draft.confirmed;
-                    const restore = picker.restore(getDraft(draft.photoKey || photoKey));
-                    const showDraft = () => {
-                        if (!ready) return;
-                        editor.show();
-                        checks.show(draft.checks.map(item => item.row), draft.checks.map(item => item.checked));
-                        if (saved?.feedback && confirmedAnswer !== null) {
-                            showGrade(saved.feedback, saved.reference);
-                        } else if (failed && confirmedAnswer !== null) {
-                            showFailure(failed);
-                        } else {
-                            showReview('已恢复这次手写校对。');
-                        }
-                    };
-                    if (restore) restore.then(showDraft, showDraft);
-                    else showDraft();
-                }
+            answerInput.addEventListener('input', saveAnswer);
+            const header = element('div', '', 'review-handwriting-header');
+            header.append(element('h4', '核对手写作答'), reading);
+            inkWorkspace.append(checks.section, editor.section);
+            footer.append(confirm);
+            handwriting.append(header, wait, inkWorkspace, footer);
+            actions.before(handwriting);
+            transcript.addEventListener('input', saveProgress);
+            const draft = progress.drafts[i];
+            if (draft && draft.stem === q.stem) {
+                ready = true;
+                failed = draft.failed || '';
+                transcript.value = draft.text;
+                confirmedAnswer = draft.confirmed;
+                const restore = picker.restore(getDraft(draft.photoKey || photoKey));
+                const showDraft = () => {
+                    if (!ready) return;
+                    editor.show();
+                    checks.show(draft.checks.map(item => item.row), draft.checks.map(item => item.checked));
+                    if (saved?.feedback && !saved.reference && confirmedAnswer !== null) {
+                        showGrade(saved.feedback);
+                    } else if (failed && confirmedAnswer !== null) {
+                        showFailure(failed);
+                    } else {
+                        showReview('已恢复这次手写校对。');
+                    }
+                };
+                if (restore) restore.then(showDraft, showDraft);
+                else showDraft();
             }
 
             function saveProgress() {
@@ -843,10 +833,10 @@
                 feedback.append(tools);
             }
 
-            function showGrade(row, showReference) {
+            function showGrade(row) {
                 feedback.hidden = false;
                 showFeedback(feedback, row.status, row);
-                if (!showReference && ready) {
+                if (ready) {
                     handwriting.hidden = true;
                     submit.hidden = true;
                     feedbackActions(false);
@@ -854,6 +844,18 @@
                 reveal.hidden = Boolean(row.reference || row.referencePending);
                 answered.add(i);
                 if (field.isConnected) typeset(feedback);
+            }
+
+            function showReferenceAnswer(row) {
+                reference.hidden = false;
+                reveal.hidden = true;
+                const detail = {...row};
+                if (detail.hint) {
+                    detail.reference = [detail.reference, detail.hint].filter(Boolean).join('\n\n');
+                    delete detail.hint;
+                }
+                showFeedback(reference, 'reference', detail, '参考答案和解析');
+                if (reference.isConnected) typeset(reference);
             }
 
             function showFailure(message) {
@@ -872,13 +874,17 @@
                 saveDraft(progress.drafts[i]?.photoKey || photoKey, null);
                 delete progress.drafts[i];
                 const response = progress.responses[i];
-                if (response) delete response.feedback;
+                if (response) {
+                    delete response.feedback;
+                    delete response.referenceData;
+                    delete response.reference;
+                }
                 answered.delete(i);
                 show(current);
                 checks.show([]);
                 wait.hidden = true;
                 handwriting.hidden = true;
-                feedback.hidden = true;
+                feedback.hidden = reference.hidden = reveal.hidden = true;
                 submit.hidden = false;
                 submit.textContent = picker.photo ? '识别手写答案' : '提交给 AI 批改';
             }
@@ -895,7 +901,7 @@
                 wait.hidden = false;
                 checks.show([]);
                 try {
-                    const row = await request('/' + deck.id + '/transcribe/' + i, {photo}, true);
+                    const row = await request('/' + deck.id + '/transcribe/' + i, {photo, ai: true}, true);
                 if (version !== photoVersion || !field.isConnected) return;
                     ready = true;
                     transcript.value = row.transcript;
@@ -922,7 +928,7 @@
 
             async function grade(showReference = false) {
                 if (submit.disabled) return;
-                if (!showReference && !picker?.loading && picker?.photo && confirmedAnswer === null) {
+                if (!showReference && !picker.loading && picker.photo && confirmedAnswer === null) {
                     if (!handwriting.hidden && !inkWorkspace.hidden) {
                         confirm.focus();
                         return;
@@ -930,10 +936,10 @@
                     await transcribe();
                     return;
                 }
-                const answer = confirmedAnswer ?? ((answerInput || field.querySelector('input:checked'))?.value.trim() || '');
-                const payload = showReference ? {reveal: true} : {answer};
-                if (!showReference && (picker?.loading || !answer)) {
-                    state.message = picker?.loading ? '照片还在读取，请稍等。' : '请先选择、填写答案或上传作答照片。';
+                const answer = confirmedAnswer ?? answerInput.value.trim();
+                const payload = showReference ? {reveal: true} : {answer, ai: true};
+                if (!showReference && (picker.loading || !answer)) {
+                    state.message = picker.loading ? '照片还在读取，请稍等。' : '请先选择、填写答案或上传作答照片。';
                     syncUi(state);
                     return;
                 }
@@ -941,20 +947,26 @@
                 const version = photoVersion;
                 state.message = '';
                 syncUi(state);
-                feedback.hidden = false;
-                showFeedback(feedback, 'pending', {}, q.type === 'short' && !showReference ? 'AI 正在核对你的作答…' : '正在核对…');
+                const resultPanel = showReference ? reference : feedback;
+                resultPanel.hidden = false;
+                showFeedback(resultPanel, 'pending', {}, showReference ? '正在读取参考答案…' : 'AI 正在核对你的作答…');
                 try {
                     const row = await request('/' + deck.id + '/grade/' + i, payload);
                     if (version !== photoVersion || !field.isConnected) return;
                     failed = '';
                     const response = saveAnswer();
-                    response.feedback = row;
-                    response.reference = showReference;
-                    showGrade(row, showReference);
+                    if (showReference) {
+                        response.referenceData = row;
+                        showReferenceAnswer(row);
+                    } else {
+                        response.feedback = row;
+                        response.reference = false;
+                        showGrade(row);
+                    }
                     saveProgress();
                     show(current);
-                    if (!state.pane.hidden && !runBody.hidden && q.type === 'short' && current === i && matchMedia('(max-width: 600px)').matches) {
-                        feedback.scrollIntoView({block: 'start'});
+                    if (!state.pane.hidden && !runBody.hidden && current === i && matchMedia('(max-width: 600px)').matches) {
+                        resultPanel.scrollIntoView({block: 'start'});
                     }
                 } catch (e) {
                     if (version !== photoVersion || !field.isConnected) return;
@@ -962,7 +974,7 @@
                         failed = e.message;
                         showFailure(failed);
                         saveProgress();
-                    } else showFeedback(feedback, 'unclear', {issue: e.message}, '这次批改未完成');
+                    } else showFeedback(resultPanel, 'unclear', {issue: e.message}, showReference ? '参考答案暂不可用' : '这次批改未完成');
                 } finally {
                     submit.disabled = reveal.disabled = false;
                 }
@@ -980,14 +992,18 @@
         typeset(run);
     }
 
-    async function startPractice(wantsNewQuestions) {
+    async function startPractice() {
         const state = practiceFor(select.value);
         if (state.busy) return;
+        if (state.pane.firstElementChild) {
+            paper.scrollIntoView({block: 'start'});
+            return;
+        }
         state.busy = true;
-        state.message = wantsNewQuestions ? 'AI 正在根据笔记出题…' : '正在准备练习…';
+        state.message = '正在读取原题…';
         syncUi(state);
         try {
-            const deck = await request('/start/' + encodeURIComponent(state.slug), {generate: wantsNewQuestions}, wantsNewQuestions);
+            const deck = await request('/start/' + encodeURIComponent(state.slug), {originalOnly: true});
             render(state, deck);
             state.message = '';
             if (!state.pane.hidden) paper.scrollIntoView({block: 'start'});
@@ -998,8 +1014,7 @@
             syncUi(state);
         }
     }
-    start.onclick = () => startPractice(false);
-    generate.onclick = () => startPractice(true);
+    start.onclick = startPractice;
 
     async function resumePractice(state) {
         state.opened = true;
@@ -1012,9 +1027,9 @@
             const response = await fetch(root.dataset.base + '/' + encodeURIComponent(progress.id) + '/resume');
             let deck;
             if (response.status === 404 && progress.original) {
-                deck = await request('/start/' + encodeURIComponent(state.slug), {generate:false});
+                deck = await request('/start/' + encodeURIComponent(state.slug), {originalOnly: true});
             } else if (response.status === 404) {
-                state.message = '这次 AI 练习已结束，请重新出题。';
+                state.message = '这次练习已结束，请重新打开原题。';
                 return;
             } else {
                 if (!response.ok || response.redirected) throw new Error();
@@ -1035,6 +1050,6 @@
     if (legacy?.id && options.some(option => option.value === legacy.slug) && !getDraft(stateKey(legacy.slug))) {
         saveDraft(stateKey(legacy.slug), JSON.stringify(legacy));
     }
-    const selected = getDraft(selectionKey) || legacy?.slug;
+    const selected = root.dataset.selectedNote || getDraft(selectionKey) || legacy?.slug;
     selectNote(options.find(option => option.value === selected) || options[0]);
 })();

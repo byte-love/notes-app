@@ -6,13 +6,13 @@
 
 <main class="wrap quest-wrap">
     <h1 class="section-title title-quest practice-title"><span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: questIcon}"></svg></span>知识考核</h1>
-    <p th:replace="~{fragments/learning-preview :: entry(@{/quest/preview/learning}, '体验新版练习样品')}"></p>
     <nav class="practice-tabs" aria-label="练习方式">
-        <a th:href="@{/quest}" th:attr="aria-current=${!chapterTab ? 'page' : null}">AI 辅助练习</a>
-        <a th:href="@{/quest(tab='chapters')}" th:attr="aria-current=${chapterTab ? 'page' : null}">章节练习</a>
+        <a id="self-practice-tab" th:href="@{/quest(note=${selectedNote})}" th:attr="aria-current=${!aiTab ? 'page' : null}">自主练习</a>
+        <a th:href="@{/quest(tab='ai',note=${selectedNote})}" th:attr="aria-current=${aiTab ? 'page' : null}">AI 批改</a>
     </nav>
-    <section class="review-panel" id="note-review" th:unless="${chapterTab}" th:data-base="@{/api/agent/review}">
-        <div class="review-header"><h2>按笔记练题</h2><p>可以练习已收录的原题，或请 AI 出新题。选择题和填空题自动核对，解答题由 AI 批改。</p></div>
+    <th:block th:if="${!aiTab and !chapterTab}"><section th:replace="~{fragments/quest-self :: practice}"></section></th:block>
+    <section class="review-panel" id="note-review" th:if="${aiTab}" th:data-selected-note="${selectedNote}" th:data-base="@{/api/agent/review}">
+        <div class="review-header"><h2>提交作答给 AI 批改</h2><p>打开笔记里的原题。做完后输入答案，或拍照上传手写作答。AI 会指出答对的地方和需要修改的步骤。</p></div>
         <div class="review-entry" th:if="${!#lists.isEmpty(reviewNotes)}">
             <span class="picker-label" id="picker-label">选择练习笔记</span>
             <button type="button" id="review-note" class="picker-trigger" aria-haspopup="dialog" aria-controls="review-picker" aria-labelledby="picker-label picker-current" th:value="${reviewNotes[0].slug}">
@@ -31,12 +31,11 @@
                 <p class="picker-empty" role="status" hidden>没有找到匹配的笔记</p>
             </dialog>
             <div class="review-start-actions">
-                <button type="button" class="review-action" id="review-start">开始练习</button>
-                <button type="button" class="review-analyze" id="review-generate">AI 出新题</button>
+                <button type="button" class="review-action" id="review-start">打开原题</button>
             </div>
         </div>
         <div class="review-entry review-first" th:if="${#lists.isEmpty(reviewNotes)}">
-            <p>先写下或收录一篇笔记，就可以用它出题。</p>
+            <p>先收录一份试卷或带参考答案的笔记，再提交作答。</p>
             <a class="review-action" th:href="@{/write}"><span class="study-icon icon-write" aria-hidden="true"></span>写第一篇笔记</a>
         </div>
         <p id="review-status" role="status" aria-live="polite"></p>
@@ -47,8 +46,9 @@
              th:with="showProgress=${totalItems > 0 or point.xp() > 0 or point.streakDays() > 0}">
     <div class="quest-head">
         <div>
-            <h2 id="chapter-heading">章节练习</h2>
-            <p class="chapter-caption">按章节做原题、填关键词或背诵。系统按规则判分或由你自评，通关累计 XP。</p>
+            <a class="back-link" th:href="@{/quest}">返回自主练习</a>
+            <h2 id="chapter-heading">背诵记录</h2>
+            <p class="chapter-caption">从已有记录继续背诵或自测。</p>
             <p class="quest-sub" th:if="${showProgress}" th:with="p=${point}">
                 <span th:text="|Lv.${p.level()} · 累计 ${p.xp()} XP|">Lv.1 · 累计 0 XP</span>
                 <span th:if="${p.streakDays() > 0}" th:text="|连续 ${p.streakDays()} 天|">连续 3 天</span>
@@ -107,6 +107,7 @@
 </main>
 
 <footer th:replace="~{fragments/layout :: foot}"></footer>
-<script th:unless="${chapterTab}" th:src="${@uiAssets.url('js/note-review.js')}" defer></script>
+<script th:if="${aiTab}" th:src="${@uiAssets.url('js/note-review.js')}" defer></script>
+<script th:if="${selfQuestion != null}" th:src="${@uiAssets.url('js/quest-self.js')}" defer></script>
 </body>
 </html>

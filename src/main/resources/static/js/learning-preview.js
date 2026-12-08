@@ -1,30 +1,4 @@
 (() => {
-    const papers = [
-        { id: "a", title: "期中模拟卷 A" },
-        { id: "b", title: "期中模拟卷 B" }
-    ];
-    const topics = [
-        { id: "linear", title: "一次函数" },
-        { id: "fractions", title: "分数运算" },
-        { id: "equations", title: "一元一次方程" }
-    ];
-    const questions = [
-        { id: "a-1", paper: "a", number: 1, topic: "linear", title: "读出斜率",
-            stem: "已知 y = 2x + 1，求这个一次函数的斜率。",
-            values: ["2"], explanation: "斜率是 2。一次函数 y = kx + b 中，x 的系数 k 就是斜率。" },
-        { id: "a-2", paper: "a", number: 2, topic: "linear", title: "求函数值",
-            stem: "已知 y = 2x + 1，求 x = 3 时 y 的值。",
-            values: ["7"], explanation: "y = 7。把 x = 3 代入原式，得到 2 × 3 + 1 = 7。" },
-        { id: "a-3", paper: "a", number: 3, topic: "fractions", title: "异分母分数相加",
-            stem: "计算 ½ + ⅓，把结果写成最简分数。",
-            values: ["5/6", "⅚"], explanation: "答案是 5/6。先把两个分数通分成 3/6 和 2/6，再将分子相加。" },
-        { id: "b-1", paper: "b", number: 1, topic: "linear", title: "辨认负斜率",
-            stem: "直线 y = −3x + 4 的斜率是多少？",
-            values: ["-3"], explanation: "斜率是 −3。保留 x 的系数前面的负号。" },
-        { id: "b-2", paper: "b", number: 2, suggestedTopic: "equations", title: "解一元一次方程",
-            stem: "解方程 3x − 2 = 10，填写 x 的值。",
-            values: ["4"], explanation: "x = 4。等式两边先加 2，得到 3x = 12，再同时除以 3。" }
-    ];
     const domains = [
         { id: "", title: "全部" },
         { id: "education", title: "学科教育" },
@@ -34,9 +8,9 @@
     ];
     const catalog = [
         { title: "数学 · 期中模拟卷 A", domain: "education", subject: "数学", format: "试卷", tags: ["初中", "一次函数", "分数运算"],
-            summary: "3 道题，涵盖斜率、函数值和分数通分。", excerpt: questions[0].stem, paper: "a" },
+            summary: "3 道题，涵盖斜率、函数值和分数通分。", excerpt: "已知 y = 2x + 1，求这个一次函数的斜率。" },
         { title: "数学 · 期中模拟卷 B", domain: "education", subject: "数学", format: "试卷", tags: ["初中", "一次函数"],
-            summary: "2 道题，涵盖负斜率与一元一次方程。", excerpt: questions[3].stem, paper: "b" },
+            summary: "2 道题，涵盖负斜率与一元一次方程。", excerpt: "直线 y = −3x + 4 的斜率是多少？" },
         { title: "语文 · 记叙文阅读练习", domain: "education", subject: "语文", format: "练习", tags: ["初中", "阅读理解"],
             summary: "根据人物的动作和对话，推断人物的感受。", excerpt: "读完开头与结尾后，找一处前后呼应的细节，解释它如何体现人物的变化。" },
         { title: "英语 · 校园活动阅读卷", domain: "education", subject: "英语", format: "试卷", tags: ["初中", "阅读理解"],
@@ -52,136 +26,6 @@
     ];
 
     const $ = (id) => document.getElementById(id);
-    const params = new URLSearchParams(location.search);
-    const preview = document.querySelector(".learning-preview");
-    const showingCatalog = preview.dataset.page === "explore";
-    const byTopic = params.get("mode") === "topic";
-    const storageKey = "byte-love-learning-preview-v1";
-    function practiceUrl({ topicMode = false, collection, question } = {}) {
-        const query = new URLSearchParams();
-        if (topicMode) query.set("mode", "topic");
-        if (collection) query.set(topicMode ? "topic" : "paper", collection);
-        if (question) query.set("q", question);
-        const suffix = query.toString();
-        return preview.dataset.practiceUrl + (suffix ? "?" + suffix : "");
-    }
-
-    function readProgress() {
-        try {
-            const saved = JSON.parse(localStorage.getItem(storageKey));
-            if (saved?.questions && typeof saved.questions === "object") return saved;
-        } catch {
-            // The current practice still works when storage is unavailable.
-        }
-        return { questions: {}, confirmed: false };
-    }
-
-    function initPractice() {
-        const progress = readProgress();
-        const persist = () => {
-            try {
-                localStorage.setItem(storageKey, JSON.stringify(progress));
-            } catch {
-                // Keep the answer available on the current page.
-            }
-        };
-        const belongsTo = (question, id) => byTopic
-            ? (question.topic || (progress.confirmed ? question.suggestedTopic : null)) === id
-            : question.paper === id;
-        const collections = byTopic ? topics : papers;
-        const requestedId = params.get(byTopic ? "topic" : "paper");
-        const collection = collections.find((item) => item.id === requestedId
-            && questions.some((question) => belongsTo(question, item.id))) || collections[0];
-        let currentQuestion;
-        const input = $("sample-answer");
-
-        $("paper-tab").setAttribute("aria-current", byTopic ? "false" : "page");
-        $("topic-tab").setAttribute("aria-current", byTopic ? "page" : "false");
-        $("source-heading").textContent = byTopic ? "选择知识点" : "选择试卷";
-        $("source-description").textContent = byTopic ? "汇集不同试卷里的同类原题。" : "按原卷的题号顺序练习。";
-
-        function render() {
-            const matching = questions.filter((question) => belongsTo(question, collection.id));
-            currentQuestion = matching.find((question) => question.id === params.get("q")) || matching[0];
-            const record = progress.questions[currentQuestion.id] || {};
-            const done = matching.filter((question) => progress.questions[question.id]?.solved).length;
-            $("exercise-progress").textContent = `已答对 ${done} / ${matching.length} 题`;
-            $("practice-progress").max = matching.length;
-            $("practice-progress").value = done;
-            const paper = papers.find((item) => item.id === currentQuestion.paper);
-            $("question-source").textContent = `${paper.title} · 第 ${currentQuestion.number} 题`;
-            $("exercise-title").textContent = currentQuestion.title;
-            $("question-stem").textContent = currentQuestion.stem;
-            $("answer-explanation").textContent = currentQuestion.explanation;
-            input.value = record.draft || "";
-
-            $("source-list").replaceChildren(...collections.filter((item) =>
-                questions.some((question) => belongsTo(question, item.id))).map((item) => {
-                const link = document.createElement("a");
-                link.className = "source-option";
-                link.href = practiceUrl({ topicMode: byTopic, collection: item.id });
-                if (item.id === collection.id) link.setAttribute("aria-current", "page");
-                const count = document.createElement("span");
-                count.textContent = `${questions.filter((question) => belongsTo(question, item.id)).length} 题`;
-                link.append(item.title, count);
-                return link;
-            }));
-            $("question-nav").replaceChildren(...matching.map((question, index) => {
-                const link = document.createElement("a");
-                link.href = practiceUrl({ topicMode: byTopic, collection: collection.id, question: question.id });
-                link.textContent = index + 1;
-                const correct = Boolean(progress.questions[question.id]?.solved);
-                link.dataset.correct = correct;
-                link.setAttribute("aria-label", `第 ${index + 1} 题${correct ? "，已答对" : ""}`);
-                if (question === currentQuestion) link.setAttribute("aria-current", "page");
-                return link;
-            }));
-            const next = matching[matching.indexOf(currentQuestion) + 1];
-            $("next-question").hidden = !next;
-            if (next) $("next-question").href = practiceUrl({ topicMode: byTopic, collection: collection.id, question: next.id });
-            const matchingTopic = currentQuestion.topic || (progress.confirmed ? currentQuestion.suggestedTopic : null);
-            $("paper-tab").href = practiceUrl({ collection: paper.id, question: currentQuestion.id });
-            $("topic-tab").href = matchingTopic
-                ? practiceUrl({ topicMode: true, collection: matchingTopic, question: currentQuestion.id })
-                : practiceUrl({ topicMode: true });
-            $("confirm-topic").hidden = progress.confirmed;
-            $("suggestion-status").textContent = progress.confirmed ? "已加入「一元一次方程」。可以按知识点练习。" : "样品中的归类建议";
-            const feedback = $("answer-result");
-            feedback.dataset.correct = record.correct === true;
-            feedback.textContent = record.correct === true ? "答对了。两个入口共用这道题的作答记录。"
-                : record.correct === false ? "答案还不对，可以修改后再核对。" : "";
-        }
-
-        input.addEventListener("input", () => {
-            const record = progress.questions[currentQuestion.id] || {};
-            progress.questions[currentQuestion.id] = { ...record, draft: input.value, correct: null };
-            $("answer-result").textContent = "";
-            persist();
-        });
-        $("answer-form").addEventListener("submit", (event) => {
-            event.preventDefault();
-            const normalized = input.value.trim()
-                .replace(/⅚/g, "5/6")
-                .normalize("NFKC").replace(/[−–]/g, "-").replace(/\s+/g, "");
-            if (!normalized) {
-                $("answer-result").textContent = "请先填写答案。";
-                return;
-            }
-            const correct = currentQuestion.values.includes(normalized);
-            const solved = progress.questions[currentQuestion.id]?.solved || correct;
-            progress.questions[currentQuestion.id] = { draft: input.value, correct, solved };
-            persist();
-            render();
-        });
-        $("confirm-topic").addEventListener("click", () => {
-            progress.confirmed = true;
-            persist();
-            render();
-            $("topic-suggestion").querySelector("summary").focus();
-        });
-        render();
-    }
-
     function initCatalog() {
         const search = $("discover-search");
         const dialog = $("catalog-detail");
@@ -219,8 +63,6 @@
             $("catalog-title").textContent = item.title;
             $("catalog-description").textContent = item.summary;
             $("catalog-excerpt").textContent = item.excerpt;
-            $("catalog-practice").hidden = !item.paper;
-            if (item.paper) $("catalog-practice").href = practiceUrl({ collection: item.paper });
             dialog.showModal();
         }
 
@@ -252,6 +94,5 @@
         render();
     }
 
-    if (showingCatalog) initCatalog();
-    else initPractice();
+    initCatalog();
 })();

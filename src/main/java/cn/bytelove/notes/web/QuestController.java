@@ -5,6 +5,9 @@ import cn.bytelove.notes.domain.ContentKind;
 import cn.bytelove.notes.repo.ContentItemRepository;
 import cn.bytelove.notes.service.InterviewOnboarding;
 import cn.bytelove.notes.service.MarkdownRenderer;
+import cn.bytelove.notes.service.NoteReview;
+import cn.bytelove.notes.service.PracticeMath;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import cn.bytelove.notes.service.QuestDeckService;
 import cn.bytelove.notes.service.QuestService;
 import cn.bytelove.notes.service.ViewerService;
@@ -41,31 +44,42 @@ public class QuestController {
     private final ContentItemRepository items;
     private final ViewerService viewers;
     private final MarkdownRenderer markdown;
+    private final ObjectMapper mapper;
 
     public QuestController(QuestService quests, QuestDeckService decks, ContentItemRepository items,
-                           ViewerService viewers, MarkdownRenderer markdown) {
+                           ViewerService viewers, MarkdownRenderer markdown, ObjectMapper mapper) {
         this.quests = quests;
         this.decks = decks;
         this.items = items;
         this.viewers = viewers;
         this.markdown = markdown;
+        this.mapper = mapper;
     }
 
     @GetMapping
     public String index(@RequestParam(name = "chapter", required = false) String chapter,
-                        @RequestParam(required = false) String tab, Model model, Authentication auth) {
+                        @RequestParam(required = false) String tab, @RequestParam(required = false) String note,
+                        @RequestParam(defaultValue = "0") int question, Model model, Authentication auth) {
         Viewer viewer = viewers.current(auth);
         if (!viewer.authenticated()) {
             model.addAttribute("tabActive", "quest");
             return "quest-guest";
         }
         boolean chapterTab = chapter != null || "chapters".equals(tab);
+        boolean aiTab = !chapterTab && "ai".equals(tab);
         model.addAttribute("chapterTab", chapterTab);
+        model.addAttribute("aiTab", aiTab);
         model.addAttribute("tabActive", "quest");
         model.addAttribute("pageTitle", "知识考核");
         if (!chapterTab) {
+            model.addAttribute("selectedNote", note);
             model.addAttribute("reviewNotes", items.findCardsByOwner(viewer.userId()).stream()
                     .filter(i -> !i.isFolder()).toList());
+            if (!aiTab && note != null && !note.isBlank()) {
+                ContentItem item = items.findByOwnerIdAndSlug(viewer.userId(), note).filter(i -> !i.isFolder())
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+                prepareSelfPractice(model, viewer, item, question);
+            }
             return "quest";
         }
         List<QuestService.Chapter> chapters = quests.chapters(viewer.userId());
@@ -93,6 +107,34 @@ public class QuestController {
         model.addAttribute("totalItems", total);
         model.addAttribute("totalPassed", passed);
         return "quest";
+    }
+
+    @GetMapping("/preview/learning")
+    public String retiredPracticePreview() {
+        return "redirect:/quest";
+    }
+
+    private void prepareSelfPractice(Model model, Viewer viewer, ContentItem item, int index) {
+        model.addAttribute("selfItem", item);
+        NoteReview review = NoteReview.fromNote(viewer.userId(), item, mapper);
+        if (review == null) return;
+        int active = Math.clamp(index, 0, review.questions().size() - 1);
+        NoteReview.Question question = review.question(active);
+        String answer = question.answer();
+        List<String> parts = new ArrayList<>(question.steps());
+        if (!answer.isBlank()) {
+            // Keep fenced code and display math intact when rendering a long note.
+            if (answer.contains("```") || answer.contains("$$") || answer.contains("\\[")) {
+                parts.add(answer);
+            } else {
+                parts.addAll(List.of(answer.split("\\R\\h*\\R", 16)));
+            }
+        }
+        model.addAttribute("selfReview", review);
+        model.addAttribute("selfIndex", active);
+        model.addAttribute("selfQuestion", question);
+        model.addAttribute("selfStem", PracticeMath.render(question.stem(), markdown));
+        model.addAttribute("selfAnswers", parts.stream().map(part -> PracticeMath.render(part, markdown)).toList());
     }
 
     @GetMapping("/{slug}")

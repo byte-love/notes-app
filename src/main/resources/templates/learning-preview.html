@@ -3,71 +3,14 @@
 <head th:replace="~{fragments/layout :: head(${pageTitle + ' · byte-love'})}"></head>
 <body>
 <header th:replace="~{fragments/layout :: nav}"></header>
-<main class="wrap learning-preview" th:data-practice-url="@{/quest/preview/learning}" th:data-page="${tabActive}">
-    <h1 class="section-title" th:classappend="${tabActive == 'quest' ? 'title-quest' : 'title-explore'}">
-        <span class="title-emblem" aria-hidden="true">
-            <th:block th:if="${tabActive == 'quest'}"><svg th:replace="~{fragments/layout :: questIcon}"></svg></th:block>
-            <th:block th:if="${tabActive == 'explore'}"><svg th:replace="~{fragments/layout :: exploreIcon}"></svg></th:block>
-        </span><span th:text="${tabActive == 'quest' ? '知识考核' : '知识广场'}"></span>
+<main class="wrap learning-preview">
+    <h1 class="section-title title-explore">
+        <span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: exploreIcon}"></svg></span><span>知识广场</span>
     </h1>
     <div class="preview-header">
-        <nav aria-label="样品页面">
-            <a th:href="@{/quest/preview/learning}" th:attr="aria-current=${tabActive == 'quest' ? 'page' : null}">练习样品</a>
-            <a th:href="@{/explore/preview}" th:attr="aria-current=${tabActive == 'explore' ? 'page' : null}">广场样品</a>
-        </nav>
-        <a class="action-link preview-return" th:href="@{${tabActive == 'quest' ? '/quest' : '/explore'}}">返回当前版本</a>
+        <a class="action-link preview-return" th:href="@{/explore}">返回当前版本</a>
     </div>
-    <section id="practice" th:if="${tabActive == 'quest'}">
-        <nav class="segments practice-tabs" aria-label="练习方式">
-            <a th:href="@{/quest/preview/learning}" id="paper-tab">按试卷练</a>
-            <a th:href="@{/quest/preview/learning(mode='topic')}" id="topic-tab">按知识点练</a>
-        </nav>
-
-        <div class="practice-layout">
-            <aside class="panel practice-source" aria-labelledby="source-heading">
-                <h2 id="source-heading"></h2>
-                <p id="source-description"></p>
-                <div id="source-list"></div>
-                <details class="suggestion" id="topic-suggestion">
-                    <summary>查看归类建议</summary>
-                    <p>《期中模拟卷 B》第 2 题建议归入<strong>一元一次方程</strong>。</p>
-                    <button class="button quiet" id="confirm-topic" type="button">确认归类</button>
-                    <p class="muted" id="suggestion-status" role="status"></p>
-                </details>
-            </aside>
-            <section class="panel exercise" aria-labelledby="exercise-title">
-                <header class="exercise-head">
-                    <div>
-                        <p class="question-source" id="question-source"></p>
-                        <h2 id="exercise-title"></h2>
-                    </div>
-                    <span class="progress-label" id="exercise-progress"></span>
-                    <progress class="practice-progress" id="practice-progress" aria-labelledby="exercise-progress"></progress>
-                </header>
-                <div class="exercise-body">
-                    <nav class="question-nav" id="question-nav" aria-label="选题"></nav>
-                    <p class="question-stem" id="question-stem"></p>
-                    <form id="answer-form">
-                        <label for="sample-answer">你的答案</label>
-                        <div class="answer-actions">
-                            <input id="sample-answer" name="answer" type="text" maxlength="40" autocomplete="off" required>
-                            <button type="submit" class="button primary">核对答案</button>
-                        </div>
-                    </form>
-                    <p class="feedback" id="answer-result" role="status"></p>
-                    <div class="exercise-actions">
-                        <details id="explanation">
-                            <summary>查看参考答案</summary>
-                            <p id="answer-explanation"></p>
-                        </details>
-                        <a class="button quiet" id="next-question" th:href="@{/quest/preview/learning}">下一题 <span aria-hidden="true">→</span></a>
-                    </div>
-                </div>
-            </section>
-        </div>
-    </section>
-
-    <section id="discover" th:if="${tabActive == 'explore'}">
+    <section id="discover">
         <section class="discover-controls" aria-label="搜索与分类">
             <label class="search-label">
                 <span class="visually-hidden">搜索资料</span>
@@ -94,7 +37,7 @@
         </section>
     </section>
 
-    <dialog th:if="${tabActive == 'explore'}" id="catalog-detail" aria-labelledby="catalog-title">
+    <dialog id="catalog-detail" aria-labelledby="catalog-title">
         <header class="dialog-head">
             <p class="question-source" id="catalog-path"></p>
             <form method="dialog"><button class="close" aria-label="关闭资料预览">×</button></form>
@@ -105,10 +48,9 @@
             <h3>内容节选</h3>
             <p id="catalog-excerpt"></p>
         </div>
-        <a th:href="@{/quest/preview/learning}" class="button primary" id="catalog-practice">练这份卷 <span aria-hidden="true">→</span></a>
     </dialog>
 
-    <template th:if="${tabActive == 'explore'}" id="catalog-card">
+    <template id="catalog-card">
         <article class="panel catalog-card">
             <p class="card-path"></p>
             <h3></h3>
@@ -121,7 +63,7 @@
     </template>
 </main>
 <footer th:replace="~{fragments/layout :: foot}"></footer>
-<script th:if="${tabActive == 'explore'}" th:src="${@uiAssets.url('js/plaza-domains.js')}" defer></script>
+<script th:src="${@uiAssets.url('js/plaza-domains.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/learning-preview.js')}" defer></script>
 </body>
 </html>
