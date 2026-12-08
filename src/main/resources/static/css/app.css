@@ -8438,20 +8438,29 @@ button.ai-rename:hover {text-decoration:underline;}
 }
 
 /* 发布记录由当日摘要和按月归档的短条目组成。 */
-.release-journal {max-width: 58rem; padding: clamp(1.2rem,3.8vw,3rem) clamp(1rem,3vw,2rem) 4rem;}
-.release-journal .section-head h1 {font-size: clamp(1.7rem,3.4vw,2.45rem); letter-spacing: -.045em; line-height: 1.2;}
-.release-journal .cl-timeline {margin-top: 1.25rem;}
+.release-journal {
+    --journal-accent: #98645d;
+    --journal-ink: color-mix(in srgb, var(--journal-accent) 42%, var(--fg));
+    --journal-line: color-mix(in srgb, var(--journal-accent) 26%, var(--line));
+    --journal-wash: color-mix(in srgb, var(--journal-accent) 11%, var(--doc-bg));
+    max-width: 58rem;
+    padding-inline: clamp(1rem,3vw,2rem);
+    padding-bottom: 4rem;
+}
+.journal-heading {display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem 1rem;}
+.journal-heading h1 {margin: 0;}
+.release-journal .cl-timeline {margin-top: 1rem;}
 .release-journal .cl-card {margin: 0; padding: 0; background: var(--doc-bg); min-width: 0;}
 .release-journal .cl-card-head {
     position: relative; min-width: 0; margin: 0; gap: clamp(.7rem,2vw,1.45rem);
     border-radius: inherit; padding: 1.05rem .65rem; background: transparent; color: var(--fg);
 }
-.release-journal .cl-card-head:focus-visible {outline: 3px solid var(--accent); outline-offset: 2px;}
+.release-journal .cl-card-head:focus-visible {outline: 2px solid var(--journal-ink); outline-offset: 2px;}
 .journal-copy {display: grid; min-width: 0; flex: 1; gap: .3rem;}
 .journal-title {font-size: clamp(1rem,2vw,1.2rem); letter-spacing: -.024em; line-height: 1.45; overflow-wrap: anywhere;}
 .journal-meta {display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; font-size: .78rem; line-height: 1.5; font-variant-numeric: tabular-nums;}
 .journal-meta:empty {display:none;}
-.journal-version {font-family: var(--mono); color: var(--accent); font-weight: 600;}
+.journal-version {font-family: var(--mono); color: var(--journal-ink); font-weight: 600;}
 .journal-day {width: 3.6rem; flex: none; text-align: center; color: var(--fg-2); line-height: 1;}
 .journal-day time {font-family: Georgia, serif; font-size: 1.9rem; font-variant-numeric: lining-nums tabular-nums;}
 .journal-day small {margin-left: .12rem; font-size: .65rem;}
@@ -8468,34 +8477,45 @@ button.ai-rename:hover {text-decoration:underline;}
 .journal-entry .cl-card-head:hover {background: var(--bg-2);}
 .release-journal .cl-body {padding: 1.15rem clamp(1rem, 3vw, 2rem); border-top: 1px solid var(--line);}
 .release-journal .cl-card:not(.collapsed) .journal-excerpt {display: none;}
-.release-journal .journal-feature {border: 1px solid var(--line); border-radius: 18px;}
+.release-journal .journal-feature {border: 1px solid var(--journal-line); border-radius: 18px;}
 .journal-feature .cl-card-head {
-    isolation: isolate; overflow: hidden; padding: clamp(1.2rem,4vw,2.45rem); min-height: 12.5rem;
-    background: linear-gradient(110deg,#132641,#21446d 70%,#2e6380); color: white;
+    padding: clamp(1.05rem,2.8vw,1.75rem);
+    background: linear-gradient(110deg,var(--journal-wash),var(--doc-bg));
 }
+.journal-feature .cl-card-head:hover {background: linear-gradient(110deg,color-mix(in srgb,var(--journal-accent) 16%,var(--doc-bg)),var(--doc-bg));}
 .journal-feature:not(.collapsed) .cl-card-head {border-radius: 17px 17px 0 0;}
-.journal-feature .journal-copy {gap: .7rem; max-width: 76%;}
-.journal-feature .journal-title {color: white; font-size: clamp(1.45rem,3.6vw,2.15rem); line-height: 1.22;}
-.journal-feature .journal-meta, .journal-feature .journal-excerpt {color: #d8e7f4;}
-.journal-feature .journal-version {color: #fff;}
-.journal-feature .journal-current {background: #c7efe4; border-radius: 5px; color: #183e3c; padding: .14rem .5rem; font-size: .72rem;}
+.journal-feature .journal-copy {gap: .5rem;}
+.journal-feature .journal-title {font-size: clamp(1.35rem,3vw,1.85rem); line-height: 1.28;}
+.journal-feature .journal-meta {color: var(--fg-2);}
+.journal-feature .journal-current {
+    background: color-mix(in srgb,var(--journal-accent) 16%,var(--doc-bg));
+    border: 1px solid var(--journal-line);
+    border-radius: 5px;
+    color: var(--journal-ink);
+    padding: .14rem .5rem;
+    font-size: .72rem;
+}
 .journal-feature .journal-excerpt {display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal;}
 .journal-feature .journal-excerpt code {color: inherit; background: transparent;}
-.journal-feature .journal-toggle {margin-left: auto; align-self: flex-end; border-color: #a1bacc; background: #274b67;}
-.journal-paper {position: absolute; z-index: -1; right: 9%; top: 16%; width: 4.3rem; height: 5.7rem; border-radius: 4px 12px 4px 4px;
-    transform: rotate(14deg); border: 1px solid #add3e6; opacity: .46;
-    background: repeating-linear-gradient(0deg,transparent 0 10px,#89b3ca 10px 11px) center/63% 51% no-repeat,#426785;
-    box-shadow: 7px 6px #365a76, 8px 7px #b4d5e2, 15px 13px #325670, 16px 14px #abcbdc;}
+.journal-feature .journal-toggle {margin-left: auto; color: var(--journal-ink);}
+.journal-paper {
+    flex: none;
+    width: 3.25rem;
+    height: 4.1rem;
+    margin-inline: .7rem;
+    transform: rotate(12deg);
+    border: 1px solid var(--journal-line);
+    border-radius: 4px 10px 4px 4px;
+    background: repeating-linear-gradient(0deg,transparent 0 8px,var(--journal-line) 8px 9px) center/62% 50% no-repeat,var(--journal-wash);
+    box-shadow: 5px 4px var(--doc-bg), 6px 5px var(--journal-line);
+}
 @media(max-width:600px) {
     .release-journal .cl-card-head {gap: .55rem;}
     .journal-day {width: 2.55rem;}
     .journal-day time {font-size: 1.55rem;}
     .journal-day small {display: block; margin: .2rem 0 0;}
-    .journal-feature .cl-card-head {min-height: 10.8rem; padding: 1.15rem;}
-    .journal-feature .journal-copy {max-width: none;}
     .journal-paper {display:none;}
     .journal-meta {gap: .42rem;}
-    .journal-feature .journal-toggle {align-self: center;}
 }
 
 /* 指南里的三个入口各以练习中的操作作插图。 */
@@ -9302,7 +9322,7 @@ main h1.section-title {
 .title-explore { --section-ink: #94622d; }
 .title-quest { --section-ink: #6d6a9f; }
 .title-guide { --section-ink: #547d96; }
-.title-journal { --section-ink: #98645d; }
+.title-journal { --section-ink: var(--journal-accent); }
 .title-emblem {
     display: inline-grid;
     place-items: center;
@@ -9316,15 +9336,15 @@ main h1.section-title {
 }
 .title-emblem .nav-icon { display: block; width: .9em; height: .9em; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .notes-index .desk-heading {
+    --desk-accent: #6f9e90;
     padding: clamp(.85rem, 2vw, 1.4rem);
     background: var(--bg);
     border: 1px solid var(--line);
     border-radius: 18px;
 }
-.notes-index .desk-heading .title-emblem, .quest-wrap .practice-title .title-emblem {
-    background: var(--bg-2);
-    color: var(--fg-2);
-    border-color: var(--line);
+.notes-index .desk-heading .title-emblem {
+    background: color-mix(in srgb,var(--desk-accent) 12%,var(--bg));
+    border-color: color-mix(in srgb,var(--desk-accent) 24%,var(--line));
 }
 .notes-index .note-search { min-width: 0; }
 .notes-index .note-search input { border-radius: 10px; min-height: 44px; box-sizing: border-box; }
@@ -9393,9 +9413,10 @@ main h1.section-title {
 .notes-index .desk-create {
     display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box;
     padding: .45rem .8rem; border-radius: 10px; border: 1px solid var(--line);
-    background: var(--bg-2); color: var(--fg) !important; text-decoration: none;
+    background: color-mix(in srgb,var(--desk-accent) 10%,var(--bg));
+    color: var(--fg) !important; text-decoration: none;
 }
-.notes-index .desk-create:hover { background: color-mix(in srgb, var(--accent-soft) 55%, var(--bg-2)); }
+.notes-index .desk-create:hover { background: color-mix(in srgb,var(--desk-accent) 19%,var(--bg)); }
 
 /* 书架的工具行与展开的筛选条件分别占一行。 */
 .library-tools { display:grid; grid-template-columns:auto auto minmax(0,1fr); gap:.75rem .55rem; align-items:start; }
@@ -9550,6 +9571,7 @@ main h1.section-title {
 
 .practice-title { margin: 0 0 .9rem; }
 .practice-tabs {
+    --practice-tab-accent: #8a83ab;
     display: inline-flex;
     gap: .3rem;
     max-width: 100%;
@@ -9572,13 +9594,13 @@ main h1.section-title {
     font-weight: 650;
 }
 .practice-tabs a[aria-current="page"] {
-    background: var(--bg);
-    border-color: color-mix(in srgb, var(--fg-3) 24%, var(--line));
+    background: color-mix(in srgb,var(--practice-tab-accent) 13%,var(--bg));
+    border-color: color-mix(in srgb,var(--practice-tab-accent) 32%,var(--line));
     color: var(--fg);
     text-decoration: none;
 }
 .practice-tabs a:hover { color: var(--fg); text-decoration: none; }
-.practice-tabs a:focus-visible { outline: 2px solid var(--practice-ink); outline-offset: 2px; }
+.practice-tabs a:focus-visible { outline: 2px solid color-mix(in srgb,var(--practice-tab-accent) 55%,var(--fg)); outline-offset: 2px; }
 .review-header h2 { margin: 0; font-size: clamp(1.18rem, 3vw, 1.45rem); }
 .quest-wrap .review-panel .picker-book { color: var(--fg-2); }
 .quest-wrap .review-panel .picker-mark { color: var(--practice-ink); }
