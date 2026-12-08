@@ -8547,11 +8547,11 @@ button.ai-rename:hover {text-decoration:underline;}
 }
 
 /* 广场上区分浏览分组与加入空间。 */
-.explore-shelf .section-head h1 {font-size:clamp(1.8rem,3.5vw,2.4rem); letter-spacing:-.04em; margin:0;}
+.explore-shelf > h1 {margin:0;}
 .explore-shelf .filters {margin:1.1rem 0 1.7rem;}
 .explore-shelf .seg {display:flex; flex-wrap:wrap; gap:.2rem; padding:.25rem; border:1px solid var(--line); border-radius:12px; background:var(--bg-2);}
 .explore-shelf .seg a {border:1px solid transparent; border-radius:8px; padding:.4rem .8rem; min-height:2.2rem; display:inline-flex; align-items:center; color:var(--fg-2);}
-.explore-shelf .seg a.on {color:white; background:#294674; border-color:#294674; font-weight:650;}
+.explore-shelf .seg a.on {color:var(--fg); background:var(--doc-bg); border-color:var(--line); font-weight:650;}
 .explore-shelf section {--shelf-ink:#315b81; --shelf-wash:#e5eff7; margin-bottom:2.2rem;}
 .explore-shelf [data-area="bagu"] {--shelf-ink:#705530; --shelf-wash:#f5ecdc;}
 .explore-shelf [data-area="algo"] {--shelf-ink:#346a59; --shelf-wash:#e0f1e8;}
@@ -8579,7 +8579,7 @@ button.ai-rename:hover {text-decoration:underline;}
 .explore-shelf .tpl-foot .btn-small:disabled {background:var(--bg-2); color:var(--fg-2);}
 .explore-shelf :is(a,button):focus-visible,.practice-card:focus-visible {outline:2px solid var(--accent); outline-offset:2px;}
 @media(max-width:600px) {
-    .explore-shelf {padding:1.4rem 1rem 4rem;}
+    .explore-shelf {padding-inline:1rem; padding-bottom:4rem;}
     .explore-shelf .tpl-foot .btn-small {min-height:44px;}
     .explore-shelf .seg a {min-height:40px; padding:.3rem .65rem;}
 }

@@ -103,7 +103,7 @@ export function mountStars(chart, questions, methods) {
         svg.setAttribute('viewBox', '0 0 ' + count * width + ' ' + top);
         svg.setAttribute('aria-label', '题目与知识点的关联');
         const defs = draw(svg,'defs',{});
-        for (const [id, light, dark] of [['planet','#c6e3cf','#659c83'],['moon','#fee7aa','#b8753e']]) {
+        for (const [id, light, dark] of [['planet','#d4e0f8','#7792bd'],['moon','#fee7aa','#b8753e']]) {
             const fill = draw(defs,'radialGradient',{id:'star-'+id,cx:'.3',cy:'.25',r:'.85'});
             draw(fill,'stop',{offset:'0','stop-color':light});
             draw(fill,'stop',{offset:'1','stop-color':dark});
