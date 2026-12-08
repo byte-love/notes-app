@@ -31,7 +31,7 @@ public class SecurityConfig {
                         .requestMatchers("/explore", "/explore/**", "/guide",
                                                         "/changelog", "/updates").permitAll()
                         .requestMatchers(HttpMethod.HEAD, "/media/notes/*").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/media/notes/*", "/write", "/quest", "/settings",
+                        .requestMatchers(HttpMethod.GET, "/media/notes/*", "/write", "/quest", "/quest/preview/learning", "/settings",
                                 "/webjars/katex/0.18.11/dist/katex.min.js").permitAll()
                         .requestMatchers("/", "/notes", "/notes/**", "/projects", "/projects/**",
                                 "/bagu", "/bagu/**", "/interview", "/interview/**", "/algo", "/algo/**",

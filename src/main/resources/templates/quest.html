@@ -6,6 +6,7 @@
 
 <main class="wrap quest-wrap">
     <h1 class="section-title title-quest practice-title"><span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: questIcon}"></svg></span>知识考核</h1>
+    <p th:replace="~{fragments/learning-preview :: entry(@{/quest/preview/learning}, '体验新版练习样品')}"></p>
     <nav class="practice-tabs" aria-label="练习方式">
         <a th:href="@{/quest}" th:attr="aria-current=${!chapterTab ? 'page' : null}">AI 辅助练习</a>
         <a th:href="@{/quest(tab='chapters')}" th:attr="aria-current=${chapterTab ? 'page' : null}">章节练习</a>

@@ -4,6 +4,7 @@
 <body><header th:replace="~{fragments/layout :: nav}"></header>
 <main class="wrap guest-quest">
     <h1 class="section-title title-quest"><span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: questIcon}"></svg></span>知识考核</h1>
+    <p th:replace="~{fragments/learning-preview :: entry(@{/quest/preview/learning}, '体验新版练习样品')}"></p>
     <section class="guest-trial">
         <span class="guest-subject">示例关卡 · 网络与 Web</span>
         <h2>Session 和 Token 有什么区别？</h2>

@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<p th:fragment="entry(url, label)" th:if="${learningPreviewEnabled}" class="learning-preview-entry">
+    <a th:href="${url}" class="action-link"><span th:text="${label}"></span><span aria-hidden="true"> →</span></a>
+</p>
+</body>
+</html>

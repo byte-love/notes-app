@@ -53,20 +53,17 @@
 
     const $ = (id) => document.getElementById(id);
     const params = new URLSearchParams(location.search);
-    const showingCatalog = params.get("page") === "discover";
+    const preview = document.querySelector(".learning-preview");
+    const showingCatalog = preview.dataset.page === "explore";
     const byTopic = params.get("mode") === "topic";
     const storageKey = "byte-love-learning-preview-v1";
-    const currentPage = showingCatalog ? "discover" : "practice";
-    $(currentPage).hidden = false;
-    document.title = (showingCatalog ? "知识广场" : "知识考核") + " · byte-love 样品";
-    document.querySelectorAll(".site-nav a")[Number(showingCatalog)].setAttribute("aria-current", "page");
-
     function practiceUrl({ topicMode = false, collection, question } = {}) {
         const query = new URLSearchParams();
         if (topicMode) query.set("mode", "topic");
         if (collection) query.set(topicMode ? "topic" : "paper", collection);
         if (question) query.set("q", question);
-        return "?" + query;
+        const suffix = query.toString();
+        return preview.dataset.practiceUrl + (suffix ? "?" + suffix : "");
     }
 
     function readProgress() {

@@ -50,6 +50,8 @@
         })();
     </script>
     <link rel="stylesheet" th:href="${@uiAssets.url('css/app.css')}">
+    <meta name="robots" content="noindex, nofollow" th:if="${learningPreviewPage == true}">
+    <link rel="stylesheet" th:if="${learningPreviewPage == true}" th:href="${@uiAssets.url('css/learning-preview.css')}">
     <link rel="stylesheet" th:if="${settingsPage == true}" th:href="${@uiAssets.url('css/settings.css')}">
     <!-- 通用小工具（CSRF / POST / 转义）：页面自己的脚本都要用它，所以放 head 里先加载 -->
     <script th:src="${@uiAssets.url('js/base.js')}" defer></script>
