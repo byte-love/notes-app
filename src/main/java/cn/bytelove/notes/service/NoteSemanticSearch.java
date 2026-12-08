@@ -8,7 +8,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriUtils;
-import java.nio.charset.StandardCharsets;
 
 import java.io.IOException;
 import java.sql.ResultSet;
@@ -17,6 +16,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -36,6 +36,12 @@ public class NoteSemanticSearch {
     private static final int RESULT_LIMIT = 8;
     private static final double MIN_SIMILARITY = .44;
     private static final Pattern HEADING = Pattern.compile("^#{1,6}\\h+(.+)$");
+    private static final Pattern SEARCH_PREFIX = Pattern.compile(
+            "^(?:(?:请你?|麻烦你?|能不能|可以|你)\\h*)?(?:(?:帮我|给我)\\h*)?"
+                    + "(?:(?:看看|查查|找找|搜一下|找一下|有没有(?:什么)?|有什么|我想找|想找)\\h*){1,2}");
+    private static final Pattern SEARCH_SUFFIX = Pattern.compile(
+            "\\h*(?:相关的?(?:笔记|资料|内容|题目|练习)?|的(?:笔记|资料|内容|题目|练习)(?:有哪些|有什么))$");
+    private static final Pattern QUERY_END = Pattern.compile("[？。！!?]+$");
     private static final String VISIBLE_CHUNKS = """
             from note_search_chunk c join content_item i on i.id = c.note_id
             where i.owner_id = ? and i.deleted_at is null and not i.is_folder
@@ -96,8 +102,9 @@ public class NoteSemanticSearch {
 
     /** Refresh a bounded batch before searching. Older notes get indexed on subsequent searches. */
     public SearchResult search(long owner, String query, String kind) throws IOException, InterruptedException {
-        String term = query.strip();
-        if (term.isEmpty() || term.length() > 300) return new SearchResult(List.of(), false);
+        String input = query.strip();
+        if (input.isEmpty() || input.length() > 300) return new SearchResult(List.of(), false);
+        String term = searchTerm(input);
 
         List<Note> notes = jdbc.query("""
                 select i.id, i.title, i.body, i.updated_at from content_item i
@@ -130,6 +137,13 @@ public class NoteSemanticSearch {
                 limit 24
                 """, NoteSemanticSearch::ranked, term, owner, kind, kind, pattern, pattern, pattern);
         return new SearchResult(fuse(semantic, lexical), notes.size() > NOTE_BATCH);
+    }
+
+    private static String searchTerm(String query) {
+        String sentence = QUERY_END.matcher(query).replaceFirst("").strip();
+        String withoutPrefix = SEARCH_PREFIX.matcher(sentence).replaceFirst("");
+        String topic = SEARCH_SUFFIX.matcher(withoutPrefix).replaceFirst("").strip();
+        return !topic.equals(sentence) && topic.codePointCount(0, topic.length()) >= 2 ? topic : query;
     }
 
     private static Ranked ranked(ResultSet rs, int row) throws SQLException {
