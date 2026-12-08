@@ -1,7 +1,6 @@
 package cn.bytelove.notes.service;
 
 import cn.bytelove.notes.domain.ContentItem;
-import cn.bytelove.notes.domain.ContentKind;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -179,19 +178,10 @@ public record NoteReview(long owner, String slug, String title, String source, S
         String body = item.getBody();
         if (body == null || body.isBlank()) return null;
         var marker = ANSWER_HEADING.matcher(body);
-        String stem;
-        String answer;
-        if (marker.find()) {
-            stem = body.substring(0, marker.start()).strip();
-            answer = body.substring(marker.end()).strip();
-            if (marker.find()) return null;
-        } else if (item.getKind() == ContentKind.BAGU) {
-            stem = item.getTitle();
-            answer = body.strip();
-        } else {
-            return null;
-        }
-        if (stem.isBlank()) stem = item.getTitle();
+        if (!marker.find()) return null;
+        String stem = body.substring(0, marker.start()).strip();
+        String answer = body.substring(marker.end()).strip();
+        if (stem.isEmpty() || answer.isEmpty() || marker.find()) return null;
         String type = BLANK.matcher(stem).find() ? "blank" : "short";
         Question question = new Question(type, stem, List.of(), answer, "1", List.of(), "", null);
         return new NoteReview(owner, item.getSlug(), item.getTitle(), "", "", List.of(question));

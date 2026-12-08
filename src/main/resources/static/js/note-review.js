@@ -3,46 +3,8 @@
     const start = document.getElementById('review-start');
     if (!root || !start) return;
     const select = root.querySelector('#review-note');
-    const dialog = root.querySelector('#review-picker');
-    const search = dialog.querySelector('input[type=search]');
-    const options = Array.from(dialog.querySelectorAll('.picker-option'));
-    function filterNotes() {
-        const term=search.value.trim().toLocaleLowerCase();
-        let matches=0;
-        for (const option of options) {
-            option.hidden=!option.textContent.toLocaleLowerCase().includes(term);
-            if (!option.hidden) matches++;
-        }
-        dialog.querySelector('.picker-empty').hidden=matches>0;
-    }
-    select.addEventListener('click',()=>{
-        search.value=''; filterNotes(); dialog.showModal();
-        const selected=options.find(o=>o.value===select.value);
-        selected?.focus({preventScroll:true});
-        selected?.scrollIntoView({block:'nearest'});
-    });
-    dialog.querySelector('.picker-close').onclick=()=>dialog.close();
-    search.addEventListener('input',filterNotes);
-    dialog.addEventListener('click',event=>{
-        if (event.target===dialog) {
-            const r=dialog.getBoundingClientRect();
-            if(event.clientX<r.left || event.clientX>r.right || event.clientY<r.top || event.clientY>r.bottom) dialog.close();
-            return;
-        }
-        const option=event.target.closest('.picker-option');
-        if(!option) return;
-        selectNote(option);
-        dialog.close();
-    });
-    dialog.addEventListener('keydown',event=>{
-        if (!['ArrowDown','ArrowUp'].includes(event.key)) return;
-        const visible=options.filter(o=>!o.hidden);
-        if (!visible.length) return;
-        const index=visible.indexOf(document.activeElement);
-        const next=event.key==='ArrowDown'? Math.min(index+1,visible.length-1):Math.max(0,index-1);
-        event.preventDefault();visible[next].focus();
-    });
-    dialog.addEventListener('close',()=>select.focus());
+    const options = Array.from(root.querySelectorAll('.picker-option'));
+    select.addEventListener('practice-note-selected', event => selectNote(event.detail));
     const selfTab = document.getElementById('self-practice-tab');
     const paper = root.querySelector('#review-paper');
     const status = root.querySelector('#review-status');
@@ -1051,5 +1013,6 @@
         saveDraft(stateKey(legacy.slug), JSON.stringify(legacy));
     }
     const selected = root.dataset.selectedNote || getDraft(selectionKey) || legacy?.slug;
-    selectNote(options.find(option => option.value === selected) || options[0]);
+    const selectedOption = options.find(option => option.value === selected);
+    if (selectedOption) selectNote(selectedOption);
 })();

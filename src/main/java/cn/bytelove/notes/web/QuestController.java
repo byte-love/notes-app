@@ -72,14 +72,7 @@ public class QuestController {
         model.addAttribute("tabActive", "quest");
         model.addAttribute("pageTitle", "知识考核");
         if (!chapterTab) {
-            model.addAttribute("selectedNote", note);
-            model.addAttribute("reviewNotes", items.findCardsByOwner(viewer.userId()).stream()
-                    .filter(i -> !i.isFolder()).toList());
-            if (!aiTab && note != null && !note.isBlank()) {
-                ContentItem item = items.findByOwnerIdAndSlug(viewer.userId(), note).filter(i -> !i.isFolder())
-                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-                prepareSelfPractice(model, viewer, item, question);
-            }
+            loadPracticeNotes(model, viewer.userId(), note, aiTab, question);
             return "quest";
         }
         List<QuestService.Chapter> chapters = quests.chapters(viewer.userId());
@@ -114,10 +107,30 @@ public class QuestController {
         return "redirect:/quest";
     }
 
-    private void prepareSelfPractice(Model model, Viewer viewer, ContentItem item, int index) {
-        model.addAttribute("selfItem", item);
-        NoteReview review = NoteReview.fromNote(viewer.userId(), item, mapper);
-        if (review == null) return;
+    public record PracticeNote(String slug, String title, int questionCount) {}
+
+    private void loadPracticeNotes(Model model, long owner, String note, boolean aiTab, int question) {
+        List<PracticeNote> choices = new ArrayList<>();
+        NoteReview selected = null;
+        for (ContentItem item : items.findPracticeCandidates(owner)) {
+            NoteReview review = NoteReview.fromNote(owner, item, mapper);
+            if (review == null) continue;
+            choices.add(new PracticeNote(item.getSlug(), item.getTitle(), review.questions().size()));
+            if (item.getSlug().equals(note)) selected = review;
+        }
+        model.addAttribute("reviewNotes", choices);
+        if (selected != null) {
+            model.addAttribute("selectedNote", selected.slug());
+            model.addAttribute("selectedTitle", selected.title());
+            if (!aiTab) prepareSelfPractice(model, selected, question);
+        } else if (note != null && !note.isBlank()) {
+            items.findByOwnerIdAndSlug(owner, note).filter(i -> !i.isFolder())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+            model.addAttribute("unavailableNote", true);
+        }
+    }
+
+    private void prepareSelfPractice(Model model, NoteReview review, int index) {
         int active = Math.clamp(index, 0, review.questions().size() - 1);
         NoteReview.Question question = review.question(active);
         String answer = question.answer();

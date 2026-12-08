@@ -93,6 +93,14 @@ public interface ContentItemRepository
 
     List<ContentItem> findByOwnerIdOrderByKindAscSortOrderAsc(Long ownerId);
 
+    @Query("""
+            select i from ContentItem i
+            where i.ownerId = :ownerId and i.folder = false
+              and (i.studySheet is not null or locate('答案', i.body) > 0)
+            order by i.updatedAt desc, i.id desc
+            """)
+    List<ContentItem> findPracticeCandidates(@Param("ownerId") Long ownerId);
+
     Optional<ContentItem> findByOwnerIdAndSlug(Long ownerId, String slug);
 
     /** 挂在某一条下面的补充笔记（有多篇时取排最前面的那条）。 */

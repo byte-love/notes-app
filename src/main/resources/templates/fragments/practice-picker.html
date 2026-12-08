@@ -1,0 +1,34 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<body>
+<div th:fragment="picker(selfMode)" class="practice-picker">
+    <span class="picker-label" id="picker-label">练习笔记</span>
+    <button type="button" id="review-note" class="picker-trigger" aria-haspopup="dialog"
+            aria-expanded="false" aria-controls="review-picker" aria-labelledby="picker-label picker-current"
+            th:value="${selectedNote ?: ''}">
+        <span class="picker-book" aria-hidden="true"></span>
+        <strong id="picker-current" th:text="${selectedTitle ?: '选择练习笔记'}">选择练习笔记</strong>
+        <span class="picker-change" aria-hidden="true">选择</span>
+    </button>
+    <dialog id="review-picker" aria-labelledby="picker-heading">
+        <div class="picker-head">
+            <h2 id="picker-heading">选择练习笔记</h2>
+            <button type="button" class="picker-close" aria-label="关闭选择器">×</button>
+        </div>
+        <div class="picker-search">
+            <input type="search" placeholder="搜索笔记标题" aria-label="搜索笔记标题" autocomplete="off" autofocus>
+        </div>
+        <div class="picker-list" aria-label="可练习的笔记">
+            <button th:each="note : ${reviewNotes}" type="button" class="picker-option" th:value="${note.slug()}"
+                    th:attr="aria-pressed=${note.slug() == selectedNote},data-open-url=${selfMode} ? @{/quest(note=${note.slug()})} : null">
+                <span class="picker-book" aria-hidden="true"></span>
+                <span class="picker-title" th:text="${note.title()}"></span>
+                <span class="picker-count" th:text="|${note.questionCount()} 题|"></span>
+                <span class="picker-mark" aria-hidden="true"></span>
+            </button>
+        </div>
+        <p class="picker-empty" role="status" hidden>没有找到匹配的笔记</p>
+    </dialog>
+</div>
+</body>
+</html>
