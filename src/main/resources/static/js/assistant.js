@@ -368,7 +368,32 @@
         const edit = button('修改解析'), write = button('写入'), ignore = button('忽略');
         edit.classList.add('ai-edit-draft');
         actions.append(edit, write, ignore);
-        card.append(title, body, actions);
+        const destination = document.createElement('div');
+        destination.className = 'ai-proposal-destination';
+        let category;
+        if (Array.isArray(p.categoryOptions)) {
+            if (p.classification) {
+                const topic = document.createElement('p');
+                topic.textContent = '建议主题 · ' + p.classification;
+                destination.append(topic);
+            }
+            const label = document.createElement('label');
+            label.textContent = '保存到我的笔记';
+            category = document.createElement('select');
+            category.add(new Option('未分类', 'uncategorized'));
+            for (const choice of p.categoryOptions) category.add(new Option(choice.name, choice.slug));
+            if (p.newCategory) category.add(new Option('新建「' + p.newCategory.name + '」', p.newCategory.slug));
+            category.value = p.chosenCategory || p.category;
+            if (!category.value) category.value = 'uncategorized';
+            category.addEventListener('change', () => {
+                p.chosenCategory = category.value;
+                kept();
+            });
+            label.append(category);
+            destination.append(label);
+        }
+        const renderCard = () => card.replaceChildren(title, body, ...(category ? [destination] : []), actions);
+        renderCard();
         function preview() {
             title.textContent = p.title || p.slug || '';
             const sheet = p.studySheet && JSON.parse(p.studySheet);
@@ -476,7 +501,7 @@
             card.replaceChildren(editor);
             function close() {
                 preview();
-                card.replaceChildren(title, body, actions);
+                renderCard();
                 card.dispatchEvent(new Event('draft-closed'));
                 edit.focus();
             }
@@ -512,7 +537,7 @@
             card.dispatchEvent(new Event('draft-editing'));
             heading.focus();
         };
-        return {card, write, ignore, edit};
+        return {card, write, ignore, edit, category};
     }
 
     if (document.body.dataset.practice === 'ai') {
@@ -1157,17 +1182,21 @@
 
     const renderProposal = (p) => {
         const ownerChat = chat;
-        const {card, write, ignore, edit} = proposalControls(p, saveChats);
+        const {card, write, ignore, edit, category} = proposalControls(p, saveChats);
+        const setDisabled = (disabled) => {
+            write.disabled = edit.disabled = ignore.disabled = disabled;
+            if (category) category.disabled = disabled;
+        };
         write.addEventListener('click', async () => {
-            write.disabled = edit.disabled = ignore.disabled = true;
+            setDisabled(true);
             try {
                 const patch = !p.revised ? null : {title:p.title, body:p.studySheet ? null : p.body,
                     sheet:p.studySheet ? JSON.parse(p.studySheet) : null};
-                const res = await post(App.root + '/api/agent/apply', {id:p.id, edit:patch});
+                const res = await post(App.root + '/api/agent/apply', {id:p.id, edit:patch, category:category?.value});
                 const data = await res.json().catch(() => null);
                 if (!res.ok || !data || !data.ok) {
                     append('error', (data && data.error) || '写入失败');
-                    write.disabled = edit.disabled = ignore.disabled = false;
+                    setDisabled(false);
                     return;
                 }
                 card.replaceChildren();
@@ -1179,11 +1208,17 @@
                 saved.textContent = p.title || data.slug;
                 card.classList.add('ai-saved-note');
                 card.append(saved, link);
+                if (data.categoryName) {
+                    const filed = document.createElement('span');
+                    filed.className = 'muted';
+                    filed.textContent = '已保存到「' + data.categoryName + '」';
+                    card.append(filed);
+                }
                 ownerChat.pending = ownerChat.pending.filter((x) => x.id !== p.id);
                 saveChats();
             } catch (e) {
                 append('error', '写入失败');
-                write.disabled = edit.disabled = ignore.disabled = false;
+                setDisabled(false);
             }
         });
         ignore.addEventListener('click', () => {

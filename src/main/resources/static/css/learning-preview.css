@@ -239,6 +239,13 @@
 .plaza-catalog .plaza-search { display: flex; gap: 8px; margin-bottom: 10px; }
 .plaza-catalog .plaza-search input { flex: 1; }
 .plaza-catalog .plaza-search button { flex-shrink: 0; }
+.plaza-catalog .plaza-subjects { margin-top: 12px; }
+.plaza-catalog .plaza-subjects .segments { background: var(--doc-bg); }
+.plaza-catalog .plaza-subjects a[aria-current="page"] {
+    background: var(--teal-bg);
+    color: var(--teal);
+    border-color: transparent;
+}
 .plaza-catalog .tpl-card { min-width: 0; }
 .plaza-catalog .tpl-summary { overflow-wrap: anywhere; }
 .plaza-catalog .plaza-material-type {

@@ -62,6 +62,7 @@ public class RecommendController {
     @GetMapping("/explore")
     public String explore(@RequestParam(required = false) String kind,
                           @RequestParam(required = false) String area,
+                          @RequestParam(required = false) String subject,
                           @RequestParam(name = "q", required = false, defaultValue = "") String query,
                           @RequestParam(required = false) Integer copied,
                           Model model, Authentication auth) {
@@ -75,7 +76,7 @@ public class RecommendController {
         if (props.plazaCatalogEnabled()) {
             String term = query.strip();
             model.addAttribute("plazaCatalogPage", true);
-            model.addAttribute("catalog", catalog.browse(cardsOf, PlazaCatalog.Area.parse(area), term));
+            model.addAttribute("catalog", catalog.browse(cardsOf, PlazaCatalog.Area.parse(area), subject, term));
             model.addAttribute("searchTerm", term);
             model.addAttribute("filterKind", only);
             return "plaza-catalog";

@@ -15,6 +15,7 @@
              th:with="searchParam=${searchTerm.isEmpty() ? null : searchTerm}">
         <form class="plaza-search" th:action="@{/explore}" method="get" role="search">
             <input th:if="${catalog.selected() != null}" type="hidden" name="area" th:value="${catalog.selected().key()}">
+            <input th:if="${catalog.selectedSubject() != null}" type="hidden" name="subject" th:value="${catalog.selectedSubject()}">
             <input th:if="${filterKind != null}" type="hidden" name="kind" th:value="${#strings.toLowerCase(filterKind.name())}">
             <input type="search" name="q" aria-label="搜索资料" placeholder="搜索数学试卷、Java、劳动合同…" maxlength="120"
                    th:value="${searchTerm}">
@@ -32,6 +33,23 @@
                 </div>
                 <details class="domain-overflow" hidden>
                     <summary aria-label="更多分类">更多</summary>
+                    <div class="domain-menu"></div>
+                </details>
+            </div>
+        </nav>
+        <nav class="domain-picker plaza-subjects" th:if="${catalog.selected() != null and !catalog.subjects().isEmpty()}"
+             data-auto-layout th:attr="aria-label=${catalog.selected().label() + '二级分类'}">
+            <div class="segments domains">
+                <div class="domain-strip">
+                    <a th:href="@{/explore(area=${catalog.selected().key()},q=${searchParam})}"
+                       th:attr="aria-current=${catalog.selectedSubject() == null ? 'page' : null}">全部子类</a>
+                    <a th:each="subject : ${catalog.subjects()}"
+                       th:href="@{/explore(area=${catalog.selected().key()},subject=${subject},q=${searchParam})}"
+                       th:attr="aria-current=${subject == catalog.selectedSubject() ? 'page' : null}"
+                       th:text="${subject}">前端</a>
+                </div>
+                <details class="domain-overflow" hidden>
+                    <summary aria-label="更多子类">更多</summary>
                     <div class="domain-menu"></div>
                 </details>
             </div>

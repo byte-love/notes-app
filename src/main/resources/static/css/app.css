@@ -8716,6 +8716,10 @@ button.ai-rename:hover {text-decoration:underline;}
 .ai-down {bottom:.6rem;right:.8rem;}
 .ai-panel.need-key .ai-transcript {display:none;}
 .ai-proposal-actions {flex-wrap:wrap;gap:.6rem;}
+.ai-proposal-destination {display:grid;gap:.5rem;margin:.75rem 0;color:var(--fg-2);font-size:.875rem;}
+.ai-proposal-destination p {margin:0;overflow-wrap:anywhere;}
+.ai-proposal-destination label {display:grid;gap:.3rem;min-width:0;}
+.ai-proposal-destination select {width:100%;min-width:0;min-height:44px;padding:.4rem .65rem;border:1px solid var(--line);border-radius:8px;background:var(--doc-bg);color:var(--fg);font:inherit;}
 
 .ai-proposal:has(.ai-proposal-editor) {box-sizing:border-box;width:100%;align-self:stretch;padding:0;background:var(--doc-bg);border-radius:15px;overflow:clip;}
 .ai-proposal .ai-proposal-editor {display:grid;gap:.9rem;padding:clamp(.9rem,2.5vw,1.4rem);}
