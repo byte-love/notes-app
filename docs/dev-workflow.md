@@ -15,6 +15,19 @@
 
 换电脑时先检查工作区是否有本地改动，在项目目录切到目标分支并执行 `git pull --ff-only`，再读交接记录的最新一节。
 
+## 笔记语义搜索
+
+配置 OpenAI 兼容的 Embedding 地址并在目标 PostgreSQL 数据库启用 pgvector 后，「我的笔记」显示「语义搜索」。站内助手的 `search_notes` 同时使用这套检索，命中时返回原文片段和可打开的引用。未配置 Embedding 时，助手继续走现有关键词检索。
+
+| 设置 | 含义 |
+| --- | --- |
+| `NOTES_EMBEDDINGS_URL` | 完整的 Embedding 接口地址，例如 `http://127.0.0.1:17990/v1/embeddings` |
+| `NOTES_EMBEDDINGS_MODEL` | 与服务端一致的模型名，默认为 `BAAI/bge-small-zh-v1.5` |
+| `NOTES_EMBEDDINGS_DIMENSIONS` | 向量维度，默认为 512 |
+| `NOTES_EMBEDDINGS_KEY` | 如供应商需要，从服务环境读取密钥 |
+
+先让空库完成 Flyway 初始化，再按实例的 PostgreSQL 版本安装 pgvector 并在目标库运行 `CREATE EXTENSION IF NOT EXISTS vector`。切换模型后会按新模型逐批重建索引。笔记按段落和标题切片，搜索每次补索引最近的八篇。查询优先验证账号归属、软删除状态和原笔记更新时间，再合并关键词和向量排名。向量查询为精确检索，首版未建立 ANN 索引。正式和测试数据库共用服务，部署前核对扩展可用性。
+
 ## 环境一览
 
 | | 正式 | 测试 |

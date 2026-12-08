@@ -1117,12 +1117,13 @@
         const section = document.createElement('details');
         section.className = 'ai-web-sources';
         const summary = document.createElement('summary');
-        summary.textContent = '网页来源（' + sources.length + '）';
+        summary.textContent = (sources.some(source => source.path) ? '参考来源' : '网页来源') + '（' + sources.length + '）';
         section.append(summary);
         for (const source of sources) {
-            if (!/^https?:\/\//i.test(source.url)) continue;
+            const note = /^\/(?:notes|projects|bagu|interview|algo)\/[a-z0-9_%.-]+$/i.test(source.path || '');
+            if (!note && !/^https?:\/\//i.test(source.url || '')) continue;
             const link = document.createElement('a');
-            link.href = source.url;
+            link.href = note ? App.root + source.path : source.url;
             link.target = '_blank';
             link.rel = 'noopener noreferrer';
             link.textContent = '[' + source.id + '] ' + source.title;

@@ -17,6 +17,8 @@
                     <span class="search-status" role="status"></span>
                 </div></div>
             <a class="desk-create" th:if="${hasDirectory}" th:href="@{/write(kind=${kind.name()},category=${categorySlug})}" th:text="${writeCategoryName != null ? '在「' + writeCategoryName + '」写笔记' : '写笔记'}">写笔记</a>
+            <a class="btn-quiet note-semantic-entry" th:if="${navUser != null and @noteSemanticSearch.configured()}"
+               th:href="@{/note-search}">语义搜索</a>
         </header>
         <div class="page-head">
             <nav th:replace="~{fragments/layout :: mineTabs}"></nav>

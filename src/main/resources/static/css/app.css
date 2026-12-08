@@ -9650,3 +9650,36 @@ main h1.section-title {
     user-select: none;
     pointer-events: none;
 }
+
+.note-semantic { max-width: 860px; }
+.note-semantic .back-link { margin-bottom: .9rem; }
+.note-semantic-header, .note-semantic-hit {
+    padding: clamp(1rem, 4vw, 1.6rem);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--bg);
+}
+.note-semantic-header h1 { margin: 0; font-size: clamp(1.45rem, 4vw, 2rem); }
+.note-semantic-header p, .note-semantic-message { color: var(--fg-2); }
+.note-semantic-form { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:.65rem; }
+.note-semantic-form input {
+    box-sizing:border-box; min-width:0; min-height:44px; padding:.55rem .8rem;
+    border:1px solid var(--line); border-radius:10px; background:var(--bg-2); color:var(--fg);
+    font:inherit; font-size:16px;
+}
+.note-semantic-form button, .note-semantic-hit a {
+    display:inline-flex; align-items:center; gap:.4rem; white-space:nowrap; min-height:44px;
+    background:var(--bg-2); border-color:var(--line); color:var(--fg);
+}
+.note-semantic-results { display:grid; gap:.75rem; margin-top:1.4rem; }
+.note-semantic-results h2 { margin:0; font-size:1.15rem; }
+.note-semantic-hit header { display:flex; justify-content:space-between; align-items:flex-start; gap:.65rem; }
+.note-semantic-hit h3 { margin:0; overflow-wrap:anywhere; }
+.note-semantic-section { color:var(--fg-2); font-size:.88rem; margin:.5rem 0; }
+.note-semantic-excerpt { white-space:pre-line; overflow-wrap:anywhere; line-height:1.65; margin:.7rem 0 0; }
+.note-semantic-entry { display:inline-flex; align-items:center; min-height:40px; }
+@media (max-width: 420px) {
+    .note-semantic-form { grid-template-columns:1fr; }
+    .note-semantic-form button, .note-semantic-hit a { justify-self:start; }
+    .note-semantic-hit header { flex-wrap:wrap; }
+}
