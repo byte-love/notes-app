@@ -96,6 +96,13 @@
             if (!res.ok || res.redirected) throw new Error();
             const tpl = document.createElement('template');
             tpl.innerHTML = await res.text();
+            const lastGroup = more.previousElementSibling;
+            const nextGroup = tpl.content.firstElementChild;
+            const groupId = lastGroup?.dataset.projectGroup;
+            if (groupId && groupId === nextGroup?.dataset.projectGroup) {
+                lastGroup.querySelector('.item-list').append(...nextGroup.querySelector('.item-list').children);
+                nextGroup.remove();
+            }
             applyFolds(tpl.content);
             more.replaceWith(tpl.content);
             watch();

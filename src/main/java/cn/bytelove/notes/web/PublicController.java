@@ -314,7 +314,8 @@ public class PublicController {
             return "fragments/list :: titles";
         }
         // 双列书架按卡片分页，即使第一组很大也只渲染几屏。旧页面用组编号继续翻页。
-        List<ItemGroup> grouped = groups(all, leaves);
+        boolean projectShelf = kind == ContentKind.PROJECT;
+        List<ItemGroup> grouped = groups(all, leaves, projectShelf);
         List<ContentCard> pageCards;
         if (from == null || "card".equals(request.getParameter("unit"))) {
             List<ContentCard> ordered = grouped.stream().flatMap(g -> g.items().stream()).toList();
@@ -339,6 +340,13 @@ public class PublicController {
         }
         model.addAttribute("pageCards", pageCards);
         List<Long> pageIds = idsOf(pageCards);
+        if (projectShelf && grouped.stream().anyMatch(group -> group.id() != 0)) {
+            Set<Long> visibleIds = new LinkedHashSet<>(pageIds);
+            model.addAttribute("projectSections", grouped.stream()
+                    .map(group -> new ItemGroup(group.id(), group.title(), group.items().stream()
+                            .filter(item -> visibleIds.contains(item.getId())).toList()))
+                    .filter(group -> !group.items().isEmpty()).toList());
+        }
         supplementsOf.keySet().retainAll(new java.util.HashSet<>(pageIds));
         // 附件卡上写的体积要读正文长度：一次查一批，别每张卡片读一遍
         Map<Long, String> sizes = sizesOf(allIds(supplementsOf));
@@ -1011,7 +1019,7 @@ public class PublicController {
     }
 
     /** 分组顺序兼容已有的分页游标。 */
-    public record ItemGroup(List<ContentCard> items) {}
+    public record ItemGroup(long id, String title, List<ContentCard> items) {}
 
     /** 正文末尾那张附件卡：标题、slug、体积（KB）。 */
     public record AttachedNote(String title, String slug, String size) {
@@ -1110,7 +1118,7 @@ public class PublicController {
     }
 
     /** 按父节点把列表拆成小节，小节顺序跟左侧树一致（sortOrder + 标题）。 */
-    private List<ItemGroup> groups(List<ContentCard> all, List<ContentCard> leaves) {
+    private List<ItemGroup> groups(List<ContentCard> all, List<ContentCard> leaves, boolean groupByRoot) {
         Map<Long, ContentCard> byId = new LinkedHashMap<>();
         for (ContentCard item : all) {
             byId.put(item.getId(), item);
@@ -1120,6 +1128,14 @@ public class PublicController {
         for (ContentCard leaf : leaves) {
             Long pid = leaf.getParentId();
             Long key = (pid != null && byId.containsKey(pid)) ? pid : 0L;
+            if (groupByRoot && key != 0L) {
+                Set<Long> ancestors = new LinkedHashSet<>();
+                while (ancestors.add(key)) {
+                    Long ancestor = byId.get(key).getParentId();
+                    if (ancestor == null || !byId.containsKey(ancestor)) break;
+                    key = ancestor;
+                }
+            }
             buckets.computeIfAbsent(key, k -> new ArrayList<>()).add(leaf);
         }
         // 目录即使还空着也占一个分组，新建完立刻能在列表上看到它
@@ -1136,10 +1152,10 @@ public class PublicController {
                         .thenComparing(id -> byId.get(id).getTitle(), Comparator.nullsLast(String::compareTo)))
                 .forEach(id -> {
                     List<ContentCard> list = buckets.get(id);
-                    result.add(new ItemGroup(list));
+                    result.add(new ItemGroup(id, byId.get(id).getTitle(), list));
                 });
         if (buckets.containsKey(0L)) {
-            result.add(new ItemGroup(buckets.get(0L)));
+            result.add(new ItemGroup(0L, "未分组", buckets.get(0L)));
         }
         return result;
     }
