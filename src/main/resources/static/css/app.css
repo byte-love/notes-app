@@ -6993,7 +6993,8 @@ html[data-theme='dark'] .cl-latest {
     font-size: 0.78rem;
 }
 
-.ai-ctx[hidden] {
+.ai-ctx[hidden],
+.ai-ctx [hidden] {
     display: none;
 }
 
@@ -7018,7 +7019,8 @@ html[data-theme='dark'] .cl-latest {
 }
 
 .ai-ctx-x,
-.ai-ctx-restore {
+.ai-ctx-restore,
+.ai-ctx-choose {
     display: inline-grid;
     flex: none;
     place-items: center;
@@ -7044,13 +7046,22 @@ html[data-theme='dark'] .cl-latest {
     stroke-linecap: round;
 }
 
-.ai-ctx-restore {
+.ai-ctx-restore,
+.ai-ctx-choose {
     padding-inline: 0.55rem;
     border-color: var(--line);
 }
 
+.ai-ctx.is-active .ai-ctx-choose {
+    padding-inline: 0.35rem;
+    border-color: transparent;
+    color: var(--accent);
+}
+
 .ai-ctx-x:hover,
-.ai-ctx-restore:hover {
+.ai-ctx-restore:hover,
+.ai-ctx-choose:hover,
+.ai-ctx.is-active .ai-ctx-choose:hover {
     border-color: var(--line);
     color: var(--fg);
 }
@@ -9142,13 +9153,13 @@ body .ML__keyboard {--keyboard-zindex:5000;}
 .picker-change { margin-inline-start:auto; padding:.18rem .45rem; border-radius:6px; background:var(--bg-2); }
 .picker-book { width:31px; height:33px; display:grid; place-items:center; flex:none; border-radius:8px; background:var(--bg-2); color:var(--fg-2); }
 .picker-book::before { content:""; width:11px; height:15px; border:1.5px solid currentColor; border-left:3px solid currentColor; border-radius:2px; background:linear-gradient(currentColor,currentColor) center 4px/6px 1.5px no-repeat; }
-#review-picker {
+:is(#review-picker, #ai-reference-picker) {
     position:fixed; inset:0; margin:auto; width:min(33rem,calc(100vw - 2rem)); max-height:min(75dvh,38rem);
     box-sizing:border-box; padding:0; border:1px solid var(--line); border-radius:18px;
     color:var(--fg); background:var(--bg); box-shadow:0 18px 55px #211d2530;
 }
-#review-picker[open] { display:flex; flex-direction:column; overflow:hidden; }
-#review-picker::backdrop { background:#211d255f; }
+:is(#review-picker, #ai-reference-picker)[open] { display:flex; flex-direction:column; overflow:hidden; }
+:is(#review-picker, #ai-reference-picker)::backdrop { background:#211d255f; }
 .picker-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.85rem 1rem .55rem; }
 .picker-head h2 { font-size:1.15rem; margin:0; }
 .picker-close {
@@ -9165,7 +9176,7 @@ body .ML__keyboard {--keyboard-zindex:5000;}
 .picker-close svg { display:block; width:24px; height:24px; }
 .picker-search { padding:0 1rem .75rem; }
 .picker-search input { width:100%; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:.6rem .75rem; font:inherit; font-size:16px; }
-.practice-picker :is(button,input):focus-visible { outline:2px solid color-mix(in srgb,#8a83ab 56%,var(--fg)); outline-offset:2px; }
+:is(.practice-picker, #ai-reference-picker) :is(button,input):focus-visible { outline:2px solid color-mix(in srgb,#8a83ab 56%,var(--fg)); outline-offset:2px; }
 .picker-list { display:grid; align-content:start; gap:.3rem; overflow:auto; overscroll-behavior:contain; min-height:0; padding:.2rem .7rem .75rem; }
 .picker-option { width:100%; min-height:48px; padding:.45rem .6rem; border:1px solid transparent; border-radius:9px; background:transparent; }
 .picker-option[aria-pressed=true] { border-color:var(--line); background:var(--bg-2); font-weight:650; }
@@ -9174,8 +9185,10 @@ body .ML__keyboard {--keyboard-zindex:5000;}
 .picker-option[aria-pressed=true] .picker-mark { border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg); }
 .picker-option[hidden] { display:none; }
 .picker-empty { padding:0 1rem .8rem; color:var(--fg-2); }
+#ai-reference-picker .picker-close svg { stroke:currentColor; stroke-width:2; stroke-linecap:round; }
+#ai-reference-picker .picker-count { max-width:32%; overflow:hidden; text-overflow:ellipsis; }
 @media (max-width:600px) {
-    #review-picker { inset:auto 0 0; width:100%; max-width:none; margin:0; max-height:min(80dvh,38rem); border-radius:18px 18px 0 0; padding-bottom:env(safe-area-inset-bottom); }
+    :is(#review-picker, #ai-reference-picker) { inset:auto 0 0; width:100%; max-width:none; margin:0; max-height:min(80dvh,38rem); border-radius:18px 18px 0 0; padding-bottom:env(safe-area-inset-bottom); }
 }
 
 .contact-card .contact-intro {color:var(--fg-2);line-height:1.65;margin:1rem 0;}

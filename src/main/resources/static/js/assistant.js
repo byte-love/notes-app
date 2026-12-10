@@ -232,6 +232,7 @@
     const iconGallery = svg('M3 4h18v16H3zM3 16l5-5 4 4 3-3 6 5M16 8h.01');
     const iconFolder = svg('M3 6h7l2 3h9v11H3z');
 
+    const iconClose = svg('M6 6l12 12M18 6L6 18');
     const panel = document.createElement('section');
     panel.className = 'ai-panel';
     // iPad 的桌面模式会报告 Macintosh，触屏 Windows 电脑仍使用文件选择入口。
@@ -299,7 +300,13 @@
                     </div>
                     <details class="ai-model-info"><summary>模型与计费说明</summary><span class="ai-hint"></span></details>
                 </div>
-                <div class="ai-ctx" hidden></div>
+                <div class="ai-ctx" hidden>
+                    <span class="ai-ctx-label">当前引用</span>
+                    <span class="ai-ctx-title"></span>
+                    <button type="button" class="ai-ctx-choose" aria-haspopup="dialog" aria-controls="ai-reference-picker">选择引用</button>
+                    <button type="button" class="ai-ctx-x" aria-label="取消当前引用">${iconClose}</button>
+                    <button type="button" class="ai-ctx-restore">引用当前页</button>
+                </div>
                 <div class="ai-quotebar" hidden>
                     <span class="ai-quote-text"></span>
                     <button type="button" class="ai-quote-x" aria-label="取消引用">×</button>
@@ -319,7 +326,20 @@
                 <input class="ai-gallery-input" type="file" accept="image/*" multiple hidden>
                 <input class="ai-file-input" type="file" accept="image/*,.md,.txt,.pdf" multiple hidden>
             </div>
-        </div>`;
+        </div>
+        <dialog id="ai-reference-picker" aria-labelledby="ai-reference-heading">
+            <div class="picker-head">
+                <h2 id="ai-reference-heading">选择引用</h2>
+                <form method="dialog">
+                    <button class="picker-close" aria-label="关闭引用选择">${iconClose}</button>
+                </form>
+            </div>
+            <div class="picker-search">
+                <input type="search" maxlength="200" aria-label="搜索笔记或项目标题" placeholder="搜索笔记或项目标题">
+            </div>
+            <div class="picker-list"></div>
+            <div class="picker-empty" role="status" hidden></div>
+        </dialog>`;
     document.body.appendChild(panel);
     const bubbleToggle = panel.querySelector('.ai-bubble-toggle');
     const bubblePicker = panel.querySelector('.ai-bubble-picker');
@@ -688,6 +708,15 @@
     const keyStatus = keyBox.querySelector('.ai-key-status');
     const keyClear = keyBox.querySelector('.ai-keyclear');
     const ctxEl = panel.querySelector('.ai-ctx');
+    const ctxLabel = ctxEl.querySelector('.ai-ctx-label');
+    const ctxTitle = ctxEl.querySelector('.ai-ctx-title');
+    const ctxChoose = ctxEl.querySelector('.ai-ctx-choose');
+    const ctxRemove = ctxEl.querySelector('.ai-ctx-x');
+    const ctxRestore = ctxEl.querySelector('.ai-ctx-restore');
+    const referencePicker = panel.querySelector('#ai-reference-picker');
+    const referenceQuery = referencePicker.querySelector('input');
+    const referenceResults = referencePicker.querySelector('.picker-list');
+    const referenceStatus = referencePicker.querySelector('[role=status]');
     const usageEl = panel.querySelector('.ai-usage');
     const modelSel = panel.querySelector('.ai-model');
     const hintEl = panel.querySelector('.ai-hint');
@@ -744,7 +773,7 @@
         slug: holder.dataset.noteSlug,
         title: holder.dataset.noteTitle || holder.dataset.noteSlug,
     } : null;
-    let locked = currentPage;
+    let selectedReference = currentPage;
 
     /* ---------- 窗口拖动 / 缩放 ---------- */
     const narrow = window.matchMedia('(max-width: 560px)');
@@ -1020,8 +1049,8 @@
     };
 
     /* ---------- 消息渲染 ---------- */
-    const greetText = () => (locked
-        ? '直接问「这个项目」或「这篇笔记」就行。我会先看当前引用。'
+    const greetText = () => (selectedReference
+        ? '直接问「这个项目」或「这篇笔记」就行。我会先看选中的引用。'
         : '我是站内助手：可以解释笔记里的句子、整理成新笔记、搜以前的笔记。直接说就行。');
 
     const replySources = new WeakMap();
@@ -1540,7 +1569,7 @@
                 'content-type':'application/json', 'X-CSRF-TOKEN':App.csrf(), 'X-Agent-Key':readRaw(KEY) || ''
             };
             const payload = {messages, assistantName:AssistantName.get(),
-                contextSlug:(lastMessage.reference === undefined ? locked : lastMessage.reference)?.slug ?? null,
+                contextSlug:(lastMessage.reference === undefined ? selectedReference : lastMessage.reference)?.slug ?? null,
                 model:modelSel.value};
             let data;
             if (photo) {
@@ -1652,7 +1681,7 @@
         const greet = msgs.querySelector('.ai-greeting');
         if (greet) greet.remove();
         msgs.querySelectorAll('.ai-regen').forEach((el) => el.remove());
-        const reference = locked;
+        const reference = selectedReference;
         chat.messages.push({ role: 'user', content, reference });
         if (!chat.title) {
             chat.title = text ? text.slice(0, 24) : (blocks.find((b) => b.type === 'file') || {}).name || '图片';
@@ -1731,36 +1760,106 @@
     };
 
     const renderCtx = () => {
-        ctxEl.hidden = !currentPage;
-        if (!currentPage) return;
-        const button = document.createElement('button');
-        button.type = 'button';
-        if (locked) {
-            const label = document.createElement('span');
-            label.className = 'ai-ctx-label';
-            label.textContent = '当前引用';
-            const title = document.createElement('span');
-            title.className = 'ai-ctx-title';
-            title.textContent = locked.title;
-            title.title = locked.title;
-            button.className = 'ai-ctx-x';
-            button.setAttribute('aria-label', '取消当前页引用');
-            button.innerHTML = svg('M6 6l12 12M18 6L6 18');
-            ctxEl.replaceChildren(label, title, button);
-        } else {
-            button.className = 'ai-ctx-restore';
-            button.textContent = '引用当前页';
-            ctxEl.replaceChildren(button);
-        }
-        ctxEl.classList.toggle('is-active', !!locked);
-        button.addEventListener('click', () => {
-            locked = locked ? null : currentPage;
-            renderCtx();
-            const greeting = msgs.querySelector('.ai-greeting');
-            if (greeting) greeting.textContent = greetText();
-            ctxEl.querySelector('button').focus();
-        });
+        ctxEl.hidden = user === 'guide-demo';
+        const active = !!selectedReference;
+        ctxEl.classList.toggle('is-active', active);
+        ctxLabel.hidden = ctxTitle.hidden = ctxRemove.hidden = !active;
+        ctxTitle.textContent = ctxTitle.title = selectedReference?.title || '';
+        ctxChoose.textContent = active ? '更换' : '选择引用';
+        ctxChoose.setAttribute('aria-label', active ? '更换引用' : '选择引用');
+        ctxRestore.hidden = active || !currentPage;
     };
+
+    const selectReference = (reference) => {
+        selectedReference = reference;
+        renderCtx();
+        const greeting = msgs.querySelector('.ai-greeting');
+        if (greeting) greeting.textContent = greetText();
+    };
+
+    const referenceOption = (reference, label) => {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.className = 'picker-option';
+        option.setAttribute('aria-pressed', String(selectedReference?.slug === reference.slug));
+        const mark = document.createElement('span');
+        mark.className = 'picker-mark';
+        mark.setAttribute('aria-hidden', 'true');
+        const title = document.createElement('span');
+        title.className = 'picker-title';
+        title.textContent = reference.title;
+        const category = document.createElement('span');
+        category.className = 'picker-count';
+        category.textContent = label;
+        option.append(mark, title, category);
+        option.addEventListener('click', () => {
+            selectReference(reference);
+            referencePicker.close();
+        });
+        return option;
+    };
+
+    let referenceTimer;
+    let referenceRequest;
+    const searchReferences = (delay = 0) => {
+        clearTimeout(referenceTimer);
+        referenceRequest?.abort();
+        const request = new AbortController();
+        referenceRequest = request;
+        const term = referenceQuery.value.trim();
+        referenceResults.replaceChildren();
+        if (currentPage) referenceResults.append(referenceOption(currentPage, '当前页'));
+        referenceStatus.hidden = false;
+        referenceStatus.textContent = '正在查找…';
+        referenceTimer = setTimeout(async () => {
+            try {
+                const params = new URLSearchParams({q: term});
+                const response = await fetch(App.root + '/api/agent/references?' + params, {signal: request.signal});
+                if (!response.ok) throw new Error('引用列表加载失败');
+                const entries = (await response.json()).filter(row => row.slug !== currentPage?.slug);
+                if (request.signal.aborted) return;
+                referenceResults.append(...entries.map(row => referenceOption(row, row.label)));
+                referenceStatus.hidden = entries.length > 0;
+                referenceStatus.textContent = term ? '没有找到其他匹配项' : '暂无其他可引用的笔记或项目';
+            } catch {
+                if (!request.signal.aborted) referenceStatus.textContent = '暂时无法加载引用，请稍后重试';
+            }
+        }, delay);
+    };
+
+    ctxChoose.addEventListener('click', () => {
+        referenceQuery.value = '';
+        referencePicker.showModal();
+        referenceQuery.focus();
+        searchReferences();
+    });
+    ctxRemove.addEventListener('click', () => {
+        selectReference(null);
+        ctxChoose.focus();
+    });
+    ctxRestore.addEventListener('click', () => {
+        selectReference(currentPage);
+        ctxChoose.focus();
+    });
+    referenceQuery.addEventListener('input', () => searchReferences(160));
+    referencePicker.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            referencePicker.close();
+        }
+    });
+    referencePicker.addEventListener('close', () => {
+        if (referencePicker.open) return;
+        clearTimeout(referenceTimer);
+        referenceRequest?.abort();
+        if (!panel.hidden) ctxChoose.focus();
+    });
+    referencePicker.addEventListener('click', (event) => {
+        if (event.target !== referencePicker) return;
+        const {left, right, top, bottom} = referencePicker.getBoundingClientRect();
+        if (event.clientX < left || event.clientX > right ||
+            event.clientY < top || event.clientY > bottom) referencePicker.close();
+    });
 
     const updateDown = () => {
         const gap = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight;
@@ -1798,6 +1897,7 @@
 
     const close = () => {
         showBubbles(false);
+        if (referencePicker.open) referencePicker.close();
         panel.hidden = true;
         fab.setAttribute('aria-expanded', 'false');
     };
