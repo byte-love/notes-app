@@ -79,6 +79,7 @@ public class StudyCorrectionController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.getMessage());
         }
         ObjectNode stored = mapper.valueToTree(exam);
+        if (sheet.hasNonNull("legacyNote")) stored.set("legacyNote", sheet.get("legacyNote"));
         ArrayNode normalized = (ArrayNode) stored.get("questions");
         for (int i = 0; i < rows.size(); i++) {
             String revision = (i == index ? original : rows.get(i)).path("figure").asText(null);
@@ -94,8 +95,13 @@ public class StudyCorrectionController {
                 row.put("review", review.isBlank() ? "缺少题图。" : review);
             }
         }
-        item.setBody(ExamMarkdown.revisedBody(item.getBody(), ExamPhoto.parse(stored), index));
-        item.attachStudySheet(mapper.writeValueAsString(stored));
+        String structured = mapper.writeValueAsString(stored);
+        if (item.hasCanonicalStudySheet() || ExamMarkdown.onlyQuestions(item.getBody())) {
+            item.attachStudySheet(structured);
+        } else {
+            String revised = ExamMarkdown.revisedBody(item.getBody(), ExamPhoto.parse(stored), index);
+            item.updateLegacyStudySheet(revised, structured);
+        }
         tags.retag(item.getId(), item.getTitle(), item.getBody());
     }
 }

@@ -294,6 +294,7 @@ public class AdminController {
         model.addAttribute("itemId", id);
         model.addAttribute("editing", true);
         model.addAttribute("parents", parentOptions(id, item.getOwnerId()));
+        studyEditLink(item, model, request);
         // 从正文页点进来时，返回和保存后都回那一页
         String backPath = safeBack(back, basePathOf(item) + "/" + item.getSlug());
         model.addAttribute("back", backPath);
@@ -302,12 +303,15 @@ public class AdminController {
     }
 
     @PostMapping("/{id}/edit")
+    @org.springframework.transaction.annotation.Transactional
     public String edit(@PathVariable Long id, @Valid @ModelAttribute("form") ContentForm form,
                        BindingResult binding, Model model, Authentication auth,
                        @RequestParam(name = "back", required = false) String back,
                        HttpServletRequest request) {
         Viewer viewer = viewers.current(auth);
-        ContentItem item = owned(id, viewer);
+        ContentItem item = items.lockOwnedNote(id, viewer.userId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        boolean study = item.hasCanonicalStudySheet();
 
         if (!item.getSlug().equals(form.getSlug())
                 && items.existsByOwnerIdAndSlug(item.getOwnerId(), form.getSlug())) {
@@ -323,7 +327,10 @@ public class AdminController {
         if (!meta.isValid(form.getProjectDoc())) {
             binding.rejectValue("projectDoc", "invalid", "项目字段不是合法的 JSON");
         }
-        if (!form.isFolder() && (form.getBody() == null || form.getBody().isBlank())) {
+        if (study && (form.getKind() != item.getKind() || form.isFolder())) {
+            binding.rejectValue("kind", "study", "试卷必须保留为可阅读的笔记");
+        }
+        if (!study && !form.isFolder() && (form.getBody() == null || form.getBody().isBlank())) {
             binding.rejectValue("body", "blank", "正文不能为空");
         }
         String backPath = safeBack(back, basePathOf(item) + "/" + item.getSlug());
@@ -331,6 +338,7 @@ public class AdminController {
             model.addAttribute("editing", true);
             model.addAttribute("itemId", id);
             model.addAttribute("parents", parentOptions(id, item.getOwnerId()));
+            studyEditLink(item, model, request);
             model.addAttribute("back", backPath);
             model.addAttribute("backUrl", request.getContextPath() + backPath);
             return "admin/form";
@@ -342,7 +350,7 @@ public class AdminController {
         item.setSlug(form.getSlug());
         item.setTitle(form.getTitle());
         item.setSummary(form.getSummary());
-        item.setBody(bodyOf(form));
+        if (!study) item.setBody(bodyOf(form));
         item.setVisibility(form.getVisibility());
         item.setParentId(form.getParentId());
         item.setSortOrder(form.getSortOrder() == null ? 0 : form.getSortOrder());
@@ -360,6 +368,12 @@ public class AdminController {
         tags.retag(saved.getId(), saved.getTitle(), saved.getBody());
         // 保存后直接回文章页看效果，不用再从列表里找一遍
         return "redirect:" + safeBack(back, basePathOf(saved) + "/" + saved.getSlug());
+    }
+
+    private void studyEditLink(ContentItem item, Model model, HttpServletRequest request) {
+        if (item.hasCanonicalStudySheet()) {
+            model.addAttribute("studyEditUrl", request.getContextPath() + basePathOf(item) + "/" + item.getSlug());
+        }
     }
 
     /**
@@ -474,8 +488,12 @@ public class AdminController {
     }
 
     private ContentItem storeBody(Long id, String body, Authentication auth) {
-        ContentItem item = owned(id, viewers.current(auth));
+        ContentItem item = items.lockOwnedNote(id, viewers.current(auth).userId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (body != null) {
+            if (item.hasCanonicalStudySheet()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "请在试卷阅读页按题修改");
+            }
             item.setBody(body);
             // 摘要一直空着的话，用正文第一句补上：广场卡片上那行简介是从摘要来的，
             // 空着的话卡片上就什么都没有；已经写过摘要的不动

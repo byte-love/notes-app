@@ -2,6 +2,7 @@ package cn.bytelove.notes.service;
 
 import cn.bytelove.notes.domain.ContentItem;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.ArrayList;
@@ -13,17 +14,44 @@ import java.util.regex.Pattern;
 /** Read older, explicitly sectioned exam notes from their original Markdown, before HTML formatting. */
 public final class ExamMarkdown {
     private ExamMarkdown() {}
+    private static final ObjectMapper PROJECTION = new ObjectMapper()
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     private static final Pattern QUESTION = Pattern.compile("(?m)^#{2,3}\\h+第\\h*(\\d+)\\h*题\\h*[·：:、.．-]?\\h*([^\\r\\n]+)");
     private static final Pattern SECTION = Pattern.compile("(?m)^\\h*(?:#{3,4}\\h+|\\*\\*)?(解题过程|解题步骤|解析|答案|知识点)(?:\\*\\*)?\\h*[：:]?\\h*");
     private static final Pattern STEP = Pattern.compile("(?m)^\\h*\\d+[.、．)]\\h+");
     private static final Pattern FOOTER = Pattern.compile("(?m)^(?:>\\h|---\\h*$|#{1,3}\\h)");
     private record Part(int start, int end, ExamPhoto.Question question) {}
 
+    /** 通用阅读、导出和助手读取仍能取得 Markdown，题目本身只保存在结构化稿中。 */
+    public static String project(String title, String sheet) {
+        try {
+            var document = (ObjectNode) PROJECTION.readTree(sheet);
+            document.put("title", title);
+            String questions = PROJECTION.treeToValue(document, ExamPhoto.class).markdown();
+            String introduction = document.path("legacyNote").asText("");
+            return introduction.isBlank() ? questions : introduction + "\n\n" + questions;
+        } catch (JsonProcessingException invalid) {
+            throw new IllegalStateException("试卷题目无法读取", invalid);
+        }
+    }
+
+    public static boolean onlyQuestions(String body) {
+        var parsed = parts(body);
+        if (parsed.isEmpty()) return false;
+        int end = 0;
+        for (Part part : parsed) {
+            if (!body.substring(end, part.start()).isBlank()) return false;
+            end = part.end();
+        }
+        return body.substring(end).isBlank();
+    }
+
     public static String reader(ContentItem item, ObjectMapper mapper) {
         String stored = item.currentStudySheet();
         if (stored == null) return convert(item.getTitle(), item.getBody(), mapper);
         try {
-            var sheet = mapper.readTree(stored);
+            var sheet = (ObjectNode) mapper.readTree(stored);
+            sheet.put("title", item.getTitle());
             for (var question : sheet.path("questions")) {
                 if (question instanceof ObjectNode row) {
                     ExamPhoto.resolveChoices(row, sheet.path("title").asText());

@@ -249,6 +249,7 @@ public class AiController {
 
     /** 覆盖更新：必须 confirm=true，且先把旧版本存进 content_revision。 */
     @PutMapping("/notes/{slug}")
+    @org.springframework.transaction.annotation.Transactional
     public Map<String, Object> update(@RequestHeader(name = "Authorization", required = false) String auth,
                                       @PathVariable String slug, @RequestBody NoteIn in,
                                       HttpServletRequest request) {
@@ -258,7 +259,11 @@ public class AiController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "覆盖已有笔记必须带 confirm=true（请先把要覆盖的那篇标题告诉用户并得到同意）");
         }
-        ContentItem item = mine(userId, slug);
+        ContentItem item = items.lockOwnedNote(mine(userId, slug).getId(), userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (in.body() != null && item.hasCanonicalStudySheet()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "请在试卷阅读页按题修改");
+        }
         snapshot(item);
         if (in.title() != null && !in.title().isBlank()) {
             item.setTitle(clean(in.title(), "标题"));

@@ -107,9 +107,9 @@ public class NoteSemanticSearch {
         String term = searchTerm(input);
 
         List<Note> notes = jdbc.query("""
-                select i.id, i.title, i.body, i.updated_at from content_item i
+                select i.id, i.title, note_body_text(i.body, i.study_sheet) as body, i.updated_at from content_item i
                 where i.owner_id = ? and i.deleted_at is null and not i.is_folder
-                  and trim(i.body) <> '' and (? = '' or i.kind = ?)
+                  and (i.study_sheet is not null or trim(i.body) <> '') and (? = '' or i.kind = ?)
                   and not exists (select 1 from note_search_chunk c where c.note_id = i.id
                     and c.source_updated_at = i.updated_at and c.embedding_model = ?)
                 order by i.updated_at desc, i.id desc limit ?
@@ -129,10 +129,11 @@ public class NoteSemanticSearch {
         String pattern = "%" + term.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
         List<Ranked> lexical = jdbc.query("""
                 select i.id, 0, i.slug, i.title, i.kind, '',
-                       substring(i.body from greatest(strpos(lower(i.body), lower(?)) - 100, 1) for 650)
+                       substring(note_body_text(i.body, i.study_sheet) from greatest(
+                           strpos(lower(note_body_text(i.body, i.study_sheet)), lower(?)) - 100, 1) for 650)
                 from content_item i
                 where i.owner_id = ? and i.deleted_at is null and not i.is_folder
-                  and (? = '' or i.kind = ?) and (i.title ilike ? escape '!' or i.body ilike ? escape '!')
+                  and (? = '' or i.kind = ?) and (i.title ilike ? escape '!' or note_body_text(i.body, i.study_sheet) ilike ? escape '!')
                 order by (i.title ilike ? escape '!') desc, i.updated_at desc, i.id desc
                 limit 24
                 """, NoteSemanticSearch::ranked, term, owner, kind, kind, pattern, pattern, pattern);

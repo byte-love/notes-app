@@ -148,7 +148,8 @@
 
         <section class="manage-section">
             <h2>编辑正文</h2>
-        <div class="field">
+        <a th:if="${studyEditUrl != null}" class="action-link" th:href="${studyEditUrl}">打开试卷修改题目</a>
+        <div class="field" th:if="${studyEditUrl == null}">
             <div class="field-label">
                 <span>正文</span>
                 <span class="help" role="button" tabindex="0"

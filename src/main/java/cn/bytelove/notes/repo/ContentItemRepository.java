@@ -63,7 +63,8 @@ public interface ContentItemRepository
         String getOpening();
     }
 
-    @Query("select i.id as id, substring(i.body, 1, 1800) as opening from ContentItem i where i.id in :ids")
+    @Query(value = "select id, substring(note_body_text(body, study_sheet), 1, 1800) as opening " +
+            "from content_item where id in (:ids) and deleted_at is null", nativeQuery = true)
     List<BodyPreview> findBodyPreviews(@Param("ids") java.util.Collection<Long> ids);
 
     interface ExploreSlot {
@@ -81,7 +82,7 @@ public interface ContentItemRepository
      * 卡片附件上显示的体积：正文的 UTF-8 字节数。走原生查询是因为 JPQL 的 length() 数字符，
      * 中文按字符算会小三分之二，卡片上的「9.1 KB」就变成「3.1 KB」了。
      */
-    @Query(value = "select id, octet_length(body) from content_item where id in (:ids)", nativeQuery = true)
+    @Query(value = "select id, octet_length(note_body_text(body, study_sheet)) from content_item where id in (:ids)", nativeQuery = true)
     List<Object[]> bodySizes(@Param("ids") Collection<Long> ids);
 
     /** 某个用户自己的某一类内容（含正文）。 */

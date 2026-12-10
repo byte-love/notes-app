@@ -63,9 +63,9 @@
                                 <button type="submit" th:classappend="${bookmarked} ? 'act-item on' : 'act-item'"
                                         th:text="${bookmarked} ? '已加书签（再点取消）' : '加书签'">加书签</button>
                             </form>
-                            <button th:if="${canRate == true and item.body != null and #strings.length(item.body) > 65536}"
+                            <button th:if="${canRate == true and !item.hasCanonicalStudySheet() and item.body != null and #strings.length(item.body) > 65536}"
                                     type="button" class="act-item" id="body-edit">编辑</button>
-                            <button th:if="${canRate == true}" type="button" class="act-item" id="doc-tidy">整理排版</button>
+                            <button th:if="${canRate == true}" type="button" class="act-item" th:unless="${item.hasCanonicalStudySheet()}" id="doc-tidy">整理排版</button>
                             <button th:if="${canRate == true}" type="button" class="act-item" data-act="supplement">插入笔记卡片</button>
                         </div>
                     </div>
@@ -74,7 +74,7 @@
 
             <!-- 超长正文的降级编辑（正常情况用不到，正文本身就是可编辑的） -->
             <div class="body-editor" id="body-editor" hidden
-                 th:if="${canRate == true and item.body != null and #strings.length(item.body) > 65536}"
+                 th:if="${canRate == true and !item.hasCanonicalStudySheet() and item.body != null and #strings.length(item.body) > 65536}"
                  th:attr="data-save=@{/admin/{id}/body(id=${item.id})}">
                 <textarea class="body-source" spellcheck="false" th:text="${item.body}"></textarea>
                 <div class="body-editor-actions">
@@ -109,9 +109,9 @@
 
             <div class="markdown" th:utext="${html}"
                  th:attr="data-slug=${item.slug},data-anchors=${bookmarkAnchorCsv},data-resume=${resumeProgress},
-                          data-save=${canRate == true} ? @{/admin/{id}/body(id=${item.id})} : null,
+                          data-save=${canRate == true and !item.hasCanonicalStudySheet()} ? @{/admin/{id}/body(id=${item.id})} : null,
                           data-upload=${canRate == true} ? @{/admin/upload} : null,
-                          contenteditable=${canRate == true and item.body != null and #strings.length(item.body) <= 65536} ? 'true' : null"></div>
+                          contenteditable=${canRate == true and !item.hasCanonicalStudySheet() and item.body != null and #strings.length(item.body) <= 65536} ? 'true' : null"></div>
 
             <!-- 正文末尾挂的补充笔记：像附件卡一样列出来，点开就是那篇；右边给个删除 -->
             <section class="attach-list" th:if="${attachedNotes != null and !#lists.isEmpty(attachedNotes)}">

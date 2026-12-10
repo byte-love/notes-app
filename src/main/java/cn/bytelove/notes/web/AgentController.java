@@ -541,12 +541,18 @@ public class AgentController {
             var category = placement.resolve(userId, destination, p.topic());
             if (category != null) item.setCategoryId(category.getId());
             if (destination == null) categories.attachDefault(item);
-            if (p.studySheet() != null) item.attachStudySheet(p.studySheet());
+            if (p.studySheet() != null && item.getBody().equals(ExamMarkdown.project(item.getTitle(), p.studySheet()))) {
+                item.attachStudySheet(p.studySheet());
+            }
             saved = items.save(item);
             if (!p.sourcePages().isEmpty()) studySourcePages.store(saved.getId(), p.sourcePages());
             catalog.assignTopic(saved.getId(), p.topic());
         } else {
-            ContentItem item = mine(userId, p.slug());
+            ContentItem item = items.lockOwnedNote(mine(userId, p.slug()).getId(), userId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+            if (p.body() != null && item.hasCanonicalStudySheet()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "请在试卷阅读页按题修改");
+            }
             snapshot(item);
             if (p.title() != null && !p.title().isBlank()) {
                 item.setTitle(cleanTitle(p.title()));
@@ -765,7 +771,7 @@ public class AgentController {
         StringBuilder sql = new StringBuilder(
                 "select slug, title, kind, updated_at from content_item"
                         + " where owner_id = ? and deleted_at is null"
-                        + " and (title ilike ? or body ilike ?)");
+                        + " and (title ilike ? or note_body_text(body, study_sheet) ilike ?)");
         List<Object> params = new ArrayList<>(List.of(userId, "%" + q + "%", "%" + q + "%"));
         if (!kind.isEmpty()) {
             sql.append(" and kind = ?");
@@ -869,6 +875,9 @@ public class AgentController {
         }
         if (summary != null && summary.isBlank()) {
             summary = null;
+        }
+        if (body != null && item.hasCanonicalStudySheet()) {
+            return Map.of("error", "这份试卷请在试卷阅读页使用「修改这道题」。");
         }
         if (title == null && body == null && summary == null) {
             return Map.of("error", "title / body / summary 至少要改一项");
@@ -1066,7 +1075,7 @@ public class AgentController {
     @GetMapping("/api/agent/review/{id}/resume")
     @ResponseBody
     public Map<String,Object> resumeReview(@PathVariable String id, Authentication auth, jakarta.servlet.http.HttpSession session) {
-        return NoteReview.find(session, id, requireUser(auth)).review.face(id);
+        return currentReview(session, id, requireUser(auth)).review.face(id);
     }
 
     @PostMapping("/api/agent/review/{id}/grade/{index}")
@@ -1074,7 +1083,7 @@ public class AgentController {
     public Map<String,String> gradeReview(@PathVariable String id, @PathVariable int index, @RequestBody ReviewGrade in,
                                          @RequestHeader(name="X-Agent-Key",required=false) String key,
                                          Authentication auth, jakarta.servlet.http.HttpSession session) throws Exception {
-        var attempt = NoteReview.find(session, id, requireUser(auth));
+        var attempt = currentReview(session, id, requireUser(auth));
         var review = attempt.review;
         var question = review.question(index);
         if (!question.review().isEmpty() || question.answer().isEmpty())
@@ -1148,7 +1157,7 @@ public class AgentController {
                                                @RequestBody ReviewPhoto in,
                                                @RequestHeader(name="X-Agent-Key",required=false) String key,
                                                Authentication auth, jakarta.servlet.http.HttpSession session) throws Exception {
-        var question = NoteReview.find(session, id, requireUser(auth)).review.question(index);
+        var question = currentReview(session, id, requireUser(auth)).review.question(index);
         if (!in.ai() && !question.type().equals("short"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "这道题请直接填写答案。");
         validateReviewPhoto(in.photo());
@@ -1168,7 +1177,7 @@ public class AgentController {
     @ResponseBody
     public Map<String,Object> checkReview(@PathVariable String id,@RequestBody ReviewAnswers in,
                                            Authentication auth,jakarta.servlet.http.HttpSession session) {
-        var attempt=NoteReview.find(session,id,requireUser(auth));
+        var attempt = currentReview(session, id, requireUser(auth));
         return Map.of("results",attempt.submit(in.answers()));
     }
 
@@ -1177,7 +1186,7 @@ public class AgentController {
     public Map<String,String> analyzeReview(@PathVariable String id,@PathVariable int index,
             @RequestHeader(name="X-Agent-Key",required=false) String key,Authentication auth,
             jakarta.servlet.http.HttpSession session) throws Exception {
-        var attempt=NoteReview.find(session,id,requireUser(auth));
+        var attempt = currentReview(session, id, requireUser(auth));
         if(attempt.answers()==null || index<0 || index>=attempt.review.questions().size())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"请先提交作答。");
         String input=mapper.writeValueAsString(Map.of("source",attempt.review.source(),"passage",attempt.review.passage(),"question",
@@ -1186,6 +1195,21 @@ public class AgentController {
         String analysis=reply.path("analysis").asText("").strip();
         if(analysis.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"本次没有生成解析，请重试。");
         return Map.of("analysis",analysis);
+    }
+
+    private NoteReview.Attempt currentReview(jakarta.servlet.http.HttpSession session, String id, long owner) {
+        var attempt = NoteReview.find(session, id, owner);
+        if (attempt.review.source().isEmpty()) {
+            var item = items.findByOwnerIdAndSlug(owner, attempt.review.slug())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "练习笔记已不存在"));
+            if (item.hasCanonicalStudySheet()) {
+                var current = NoteReview.fromNote(owner, item, mapper);
+                if (current == null || !current.questions().equals(attempt.review.questions())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "试卷题目已更新，请重新开始练习");
+                }
+            }
+        }
+        return attempt;
     }
 
     private JsonNode reviewReply(String key,String instruction,String material) throws Exception {
