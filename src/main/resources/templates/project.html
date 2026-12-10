@@ -4,7 +4,9 @@
 <body>
 <header th:replace="~{fragments/layout :: nav}"></header>
 
-<main class="project-wrap" data-area="project">
+<main class="project-wrap" data-area="project"
+      th:attr="data-note-slug=${canEditProject ? item.slug : null},
+               data-note-title=${canEditProject ? (project != null and project.title != null ? project.title : item.title) : null}">
     <a th:replace="~{fragments/layout :: back(${basePath})}"></a>
 
     <nav class="crumbs">

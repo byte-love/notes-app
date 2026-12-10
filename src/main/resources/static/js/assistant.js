@@ -254,7 +254,6 @@
         <div class="ai-bar">
             <button type="button" class="ai-icon ai-side-toggle" aria-label="会话列表">${iconMenu}</button>
             <span class="ai-title">AI 助手</span>
-            <span class="ai-ctx" hidden></span>
             <button type="button" class="ai-icon ai-key" aria-label="API Key">${iconKey}</button>
             <button type="button" class="ai-bubble-toggle" aria-controls="ai-bubble-picker" aria-expanded="false">
                 ${svg('M4 4h16v12H9l-5 4zM8 8h8M8 12h4')}气泡
@@ -300,6 +299,7 @@
                     </div>
                     <details class="ai-model-info"><summary>模型与计费说明</summary><span class="ai-hint"></span></details>
                 </div>
+                <div class="ai-ctx" hidden></div>
                 <div class="ai-quotebar" hidden>
                     <span class="ai-quote-text"></span>
                     <button type="button" class="ai-quote-x" aria-label="取消引用">×</button>
@@ -696,7 +696,6 @@
     const quoteTextEl = panel.querySelector('.ai-quote-text');
     const downBtn = panel.querySelector('.ai-down');
 
-    let locked = null;
     let sending = false;
     let sideOpen = !window.matchMedia('(max-width: 560px)').matches;
     let files = [];
@@ -740,18 +739,12 @@
         }).catch(() => {});
     }
 
-    // 正文页锁定当前笔记
     const holder = document.querySelector('[data-note-slug]');
-    const fromPath = () => {
-        const m = location.pathname.match(/^\/app\/(notes|bagu|algo|interview|projects)\/([a-z0-9-]+)$/);
-        if (!m) return null;
-        return { slug: m[2], kind: m[1], title: document.title.replace(/\s*·\s*byte-love$/, '') };
-    };
-    locked = holder ? {
+    const currentPage = holder ? {
         slug: holder.dataset.noteSlug,
-        kind: holder.dataset.noteKind,
         title: holder.dataset.noteTitle || holder.dataset.noteSlug,
-    } : fromPath();
+    } : null;
+    let locked = currentPage;
 
     /* ---------- 窗口拖动 / 缩放 ---------- */
     const narrow = window.matchMedia('(max-width: 560px)');
@@ -1028,7 +1021,7 @@
 
     /* ---------- 消息渲染 ---------- */
     const greetText = () => (locked
-        ? '我是站内助手：可以解释这篇里的句子、把内容整理成新笔记、改这篇，或者搜以前的笔记。直接说就行。'
+        ? '直接问「这个项目」或「这篇笔记」就行。我会先看当前引用。'
         : '我是站内助手：可以解释笔记里的句子、整理成新笔记、搜以前的笔记。直接说就行。');
 
     const replySources = new WeakMap();
@@ -1129,6 +1122,7 @@
             link.textContent = '[' + source.id + '] ' + source.title;
             section.append(link);
         }
+        section.open = sources.some(source => source.path && (bubble.textContent || '').includes('[' + source.id + ']'));
         bubble.after(section);
     }
 
@@ -1140,7 +1134,13 @@
         msgs.appendChild(el);
     };
 
-    const renderUserContent = (content) => {
+    const renderUserContent = (content, reference) => {
+        if (reference?.title) {
+            const label = document.createElement('div');
+            label.className = 'ai-quote-msg ai-context-msg';
+            label.textContent = '引用 · ' + reference.title;
+            msgs.appendChild(label);
+        }
         if (Array.isArray(content)) {
             const quotes = content.filter((b) => b.type === 'quote');
             if (quotes.length) {
@@ -1264,7 +1264,7 @@
         autoGrow();
         chat.messages.forEach((m) => {
             if (m.role === 'user') {
-                renderUserContent(m.content);
+                renderUserContent(m.content, m.reference);
             } else if (m.role === 'assistant') {
                 appendSources(append('assistant', m.content || ''), m.sources);
             }
@@ -1533,13 +1533,15 @@
             if (my !== reqId || chat !== target) return;
             signal.throwIfAborted();
             const messages = target.messages.slice(-20).map((m) => ({ role: m.role, content: apiContent(m.content) }));
-            const latest = messages[messages.length - 1].content;
+            const lastMessage = target.messages.at(-1);
+            const latest = messages.at(-1).content;
             const photo = !!target.photoTask || Array.isArray(latest) && latest.some(part => part.type === 'image_url');
             const headers = {
                 'content-type':'application/json', 'X-CSRF-TOKEN':App.csrf(), 'X-Agent-Key':readRaw(KEY) || ''
             };
             const payload = {messages, assistantName:AssistantName.get(),
-                contextSlug:locked ? locked.slug : null, model:modelSel.value};
+                contextSlug:(lastMessage.reference === undefined ? locked : lastMessage.reference)?.slug ?? null,
+                model:modelSel.value};
             let data;
             if (photo) {
                 const task = target.photoTask ??= {requestId:App.photoRequestId(), startedAt:Date.now(), contextSlug:payload.contextSlug};
@@ -1650,11 +1652,12 @@
         const greet = msgs.querySelector('.ai-greeting');
         if (greet) greet.remove();
         msgs.querySelectorAll('.ai-regen').forEach((el) => el.remove());
-        chat.messages.push({ role: 'user', content });
+        const reference = locked;
+        chat.messages.push({ role: 'user', content, reference });
         if (!chat.title) {
             chat.title = text ? text.slice(0, 24) : (blocks.find((b) => b.type === 'file') || {}).name || '图片';
         }
-        renderUserContent(content);
+        renderUserContent(content, reference);
         saveChats();
         await runRequest();
     };
@@ -1728,20 +1731,35 @@
     };
 
     const renderCtx = () => {
-        ctxEl.hidden = !locked;
-        if (!locked) return;
-        ctxEl.textContent = locked.title;
-        const x = document.createElement('button');
-        x.type = 'button';
-        x.className = 'ai-ctx-x';
-        x.setAttribute('aria-label', '取消上下文');
-        x.textContent = '×';
-        x.addEventListener('click', (e) => {
-            e.stopPropagation();
-            locked = null;
+        ctxEl.hidden = !currentPage;
+        if (!currentPage) return;
+        const button = document.createElement('button');
+        button.type = 'button';
+        if (locked) {
+            const label = document.createElement('span');
+            label.className = 'ai-ctx-label';
+            label.textContent = '当前引用';
+            const title = document.createElement('span');
+            title.className = 'ai-ctx-title';
+            title.textContent = locked.title;
+            title.title = locked.title;
+            button.className = 'ai-ctx-x';
+            button.setAttribute('aria-label', '取消当前页引用');
+            button.innerHTML = svg('M6 6l12 12M18 6L6 18');
+            ctxEl.replaceChildren(label, title, button);
+        } else {
+            button.className = 'ai-ctx-restore';
+            button.textContent = '引用当前页';
+            ctxEl.replaceChildren(button);
+        }
+        ctxEl.classList.toggle('is-active', !!locked);
+        button.addEventListener('click', () => {
+            locked = locked ? null : currentPage;
             renderCtx();
+            const greeting = msgs.querySelector('.ai-greeting');
+            if (greeting) greeting.textContent = greetText();
+            ctxEl.querySelector('button').focus();
         });
-        ctxEl.appendChild(x);
     };
 
     const updateDown = () => {

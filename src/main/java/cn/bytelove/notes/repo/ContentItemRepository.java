@@ -6,6 +6,7 @@ import cn.bytelove.notes.domain.ContentKind;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
@@ -103,6 +104,17 @@ public interface ContentItemRepository
     List<ContentItem> findPracticeCandidates(@Param("ownerId") Long ownerId);
 
     Optional<ContentItem> findByOwnerIdAndSlug(Long ownerId, String slug);
+
+    @Query("""
+            select i from ContentItem i
+            where i.ownerId = :ownerId and i.folder = false and i.id <> :currentId
+              and (i.slug in :slugs or i.parentId = :currentId
+                   or i.supplementOfId = :currentId or i.id = :supplementOfId)
+            order by i.sortOrder, i.id
+            """)
+    List<ContentItem> findAgentRelated(@Param("ownerId") long ownerId, @Param("currentId") long currentId,
+                                      @Param("supplementOfId") Long supplementOfId,
+                                      @Param("slugs") Collection<String> slugs, Pageable page);
 
     /** 挂在某一条下面的补充笔记（有多篇时取排最前面的那条）。 */
     Optional<ContentItem> findFirstBySupplementOfIdOrderBySortOrderAscIdAsc(Long supplementOfId);

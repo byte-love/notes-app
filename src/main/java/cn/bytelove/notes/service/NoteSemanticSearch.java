@@ -85,14 +85,18 @@ public class NoteSemanticSearch {
 
     public record Hit(String slug, String title, String kind, String heading, String excerpt) {
         public String path() {
-            return switch (kind) {
-                case "BAGU" -> "/bagu/";
-                case "INTERVIEW" -> "/interview/";
-                case "ALGO" -> "/algo/";
-                case "PROJECT" -> "/projects/";
-                default -> "/notes/";
-            } + UriUtils.encodePathSegment(slug, StandardCharsets.UTF_8);
+            return notePath(slug, kind);
         }
+    }
+
+    public static String notePath(String slug, String kind) {
+        return switch (kind) {
+            case "BAGU" -> "/bagu/";
+            case "INTERVIEW" -> "/interview/";
+            case "ALGO" -> "/algo/";
+            case "PROJECT" -> "/projects/";
+            default -> "/notes/";
+        } + UriUtils.encodePathSegment(slug, StandardCharsets.UTF_8);
     }
 
     public record SearchResult(List<Hit> hits, boolean indexing) {}

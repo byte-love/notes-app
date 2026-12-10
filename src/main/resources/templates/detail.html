@@ -5,7 +5,9 @@
 <header th:replace="~{fragments/layout :: nav}"></header>
 
 <div class="with-tree" th:classappend="${item.kind.name() != 'PROJECT'} ? 'has-tree' : ''"
-     th:attr="data-area=${#strings.toLowerCase(item.kind.name())},data-note-slug=${item.slug},data-note-kind=${#strings.toLowerCase(item.kind.name())},data-note-title=${item.title}">
+     th:attr="data-area=${#strings.toLowerCase(item.kind.name())},
+              data-note-slug=${canRate == true ? item.slug : null},
+              data-note-title=${canRate == true ? item.title : null}">
 
 
     <main class="doc-wrap">
