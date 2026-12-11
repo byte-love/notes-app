@@ -161,9 +161,19 @@
     <script th:src="${@uiAssets.url('js/assistant-name.js')}" defer></script>
 </th:block>
 
-<th:block th:fragment="foot">
+<th:block th:fragment="assistantLauncher">
 <script th:src="${@uiAssets.url('js/float.js')}" defer></script>
 <th:block th:replace="~{fragments/layout :: assistantName}"></th:block>
+</th:block>
+
+<script th:fragment="questionFields" th:data-exam-module="${@uiAssets.url('js/exam-photo.js')}"
+        th:data-math-lib="@{/webjars/katex/0.18.11/dist/katex.min.js}"
+        th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}"
+        th:data-option-url="@{/api/agent/exam-options}"
+        th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
+
+<th:block th:fragment="foot">
+<th:block th:replace="~{fragments/layout :: assistantLauncher}"></th:block>
 <div sec:authorize="!isAuthenticated()" class="guest-assistant">
     <button type="button" class="ai-fab" aria-label="AI 助手" aria-haspopup="dialog">
         <img th:src="@{/img/assistant-looks/A-still.webp(v=1)}" alt="" draggable="false">
@@ -183,7 +193,7 @@
     </dialog>
 </div>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/study-timer.js')}" defer></script>
-<script sec:authorize="isAuthenticated()" th:data-exam-module="${@uiAssets.url('js/exam-photo.js')}" th:data-math-lib="@{/webjars/katex/0.18.11/dist/katex.min.js}" th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}" th:data-option-url="@{/api/agent/exam-options}" th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
+<th:block sec:authorize="isAuthenticated()"><script th:replace="~{fragments/layout :: questionFields}"></script></th:block>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/assistant.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/csrf.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/confirm.js')}" defer></script>

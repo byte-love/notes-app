@@ -4,12 +4,16 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
+    <meta th:if="${guideReader != true}" name="app-root" th:content="@{/}">
     <meta th:if="${guideReader != true}" name="_csrf" th:content="${_csrf.token}">
+    <meta th:if="${guideReader != true}" name="csrf-endpoint" th:content="@{/csrf}">
     <meta th:if="${guideReader != true}" name="user-name" th:content="${#authentication.name}">
     <title th:text="${item.title + ' · byte-love'}">试卷解析</title>
     <link th:replace="~{fragments/layout :: tabIcon}">
+    <link rel="stylesheet" th:if="${guideReader != true}" th:href="${@uiAssets.url('css/app.css')}">
     <link rel="stylesheet" th:href="${@uiAssets.url('css/study-sheet.css')}">
-<script th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}" th:data-option-url="@{/api/agent/exam-options}" th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
+    <script th:if="${guideReader != true}" th:src="${@uiAssets.url('js/base.js')}" defer></script>
+    <script th:replace="~{fragments/layout :: questionFields}"></script>
     <script defer th:src="${@uiAssets.url('js/study-sheet.js')}"
             th:attr="data-exam-module=${@uiAssets.url('js/exam-photo.js')},data-math-lib=@{/webjars/katex/0.18.11/dist/katex.min.js}"></script>
 </head>
@@ -24,7 +28,9 @@
     </div>
 </header>
 <div class="study-spread">
-    <main class="frame" id="study-content">
+    <main class="frame" id="study-content"
+          th:attr="data-note-slug=${guideReader == true ? null : item.slug},
+                   data-note-title=${guideReader == true ? null : item.title}">
         <noscript><h1 th:text="${item.title}"></h1><a th:href="${studyLink + '?view=source'}">查看笔记原文</a></noscript>
     </main>
     <dialog id="source-viewer" aria-labelledby="source-viewer-title"
@@ -76,4 +82,9 @@
 </dialog>
 <template id="study-data" th:attr="data-guide=${guideReader == true} ? 'true' : null,
     data-source-base=${guideReader == true or item.copiedFromId != null} ? null : @{/study/source/{id}/(id=${item.id})}" th:text="${studySheet}"></template>
+<th:block th:unless="${guideReader == true}">
+    <th:block th:replace="~{fragments/layout :: assistantLauncher}"></th:block>
+    <script th:src="${@uiAssets.url('js/assistant.js')}" defer></script>
+    <script th:src="${@uiAssets.url('js/csrf.js')}" defer></script>
+</th:block>
 </body></html>
