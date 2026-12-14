@@ -12,6 +12,7 @@ import cn.bytelove.notes.service.ExploreSearchService;
 import cn.bytelove.notes.service.ExamPhoto;
 import cn.bytelove.notes.service.ExamMarkdown;
 import cn.bytelove.notes.service.NoteReview;
+import cn.bytelove.notes.service.NoteDrill;
 import cn.bytelove.notes.service.NoteSemanticSearch;
 import cn.bytelove.notes.service.PhotoJobs;
 import cn.bytelove.notes.service.PlazaCatalog;
@@ -1109,6 +1110,24 @@ public class AgentController {
         throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "没有读到完整选项，请只拍这道题的选项再试。");
     }
 
+    @PostMapping("/api/agent/drill/{slug}")
+    @ResponseBody
+    public ResponseEntity<?> drill(@PathVariable String slug, @RequestBody NoteDrill.Input input,
+                                   @RequestHeader(name="X-Agent-Key", required=false) String key,
+                                   Authentication auth, jakarta.servlet.http.HttpSession session) throws Exception {
+        long owner = requireUser(auth);
+        var item = noteContext.find(owner, slug).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        try {
+            var result = NoteDrill.step(session, owner, slug, input,
+                    focus -> noteContext.drillSources(item, focus),
+                    (prompt, data) -> reviewReply(key, prompt, mapper.writeValueAsString(data), model, true));
+            return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(result);
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode()).body(Map.of("message",
+                    java.util.Objects.toString(e.getReason(), "考核暂不可用，请重试。")));
+        }
+    }
+
     @PostMapping("/api/agent/review/start/{slug}")
     @ResponseBody
     public Map<String,Object> startReview(@PathVariable String slug, @RequestHeader(name="X-Agent-Key",required=false) String key,
@@ -1279,7 +1298,7 @@ public class AgentController {
         return reviewReply(key, instruction, material, modelName, false);
     }
 
-    private JsonNode reviewReply(String key,String instruction,Object material,String modelName,boolean transcription) throws Exception {
+    private JsonNode reviewReply(String key,String instruction,Object material,String modelName,boolean concise) throws Exception {
         if(key==null || key.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"请先在笔记助手里保存 DeepSeek API Key。");
         try {
             var request = new LinkedHashMap<String,Object>();
@@ -1287,7 +1306,7 @@ public class AgentController {
             request.put("response_format", Map.of("type", "json_object"));
             request.put("messages", List.of(Map.of("role", "system", "content", instruction),
                     Map.of("role", "user", "content", material)));
-            if (transcription) {
+            if (concise) {
                 request.put("thinking", Map.of("type", "disabled"));
                 request.put("max_tokens", 4096);
             }

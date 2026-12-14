@@ -69,11 +69,26 @@ public class AgentNoteContext {
                 || current.getKind() == ContentKind.PROJECT && projects.docsOf(current.getId()).contains(item.getSlug());
     }
 
-    public Related related(ContentItem current, String query) {
+    private List<ContentItem> linkedNotes(ContentItem current) {
         List<String> slugs = current.getKind() == ContentKind.PROJECT ? projects.docsOf(current.getId()) : List.of();
         // The nonempty parameter works for both projects and notes without explicit links.
-        List<ContentItem> linked = items.findAgentRelated(current.getOwnerId(), current.getId(),
+        return items.findAgentRelated(current.getOwnerId(), current.getId(),
                 current.getSupplementOfId(), slugs.isEmpty() ? List.of(current.getSlug()) : slugs, PageRequest.of(0, 30));
+    }
+
+    public List<NoteDrill.Source> drillSources(ContentItem current, String focus) {
+        var sources = new ArrayList<NoteDrill.Source>();
+        sources.add(NoteDrill.source(current, material(current), focus, 7000));
+        if (current.getKind() == ContentKind.PROJECT) {
+            linkedNotes(current).stream().limit(8)
+                    .map(item -> NoteDrill.source(item, material(item), focus, 950))
+                    .filter(source -> !source.text().isBlank()).forEach(sources::add);
+        }
+        return List.copyOf(sources);
+    }
+
+    public Related related(ContentItem current, String query) {
+        var linked = linkedNotes(current);
         var terms = Arrays.stream(query.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}_-]+"))
                 .filter(term -> term.length() >= 2).distinct().limit(12).toList();
         var matches = new ArrayList<Match>();

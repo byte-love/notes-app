@@ -115,7 +115,7 @@
             return '';
         }
     }
-    window.AssistantName = {get: () => name, open, ask};
+    window.AssistantName = {get: () => name, sync, open, ask};
 
     const guest = document.querySelector('.guest-assistant');
     if (!guest) return;

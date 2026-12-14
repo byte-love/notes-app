@@ -33,6 +33,7 @@
                 <form sec:authorize="isAuthenticated()" th:action="@{/star/{s}(s=${item.slug})}" method="post" data-favorite="★ 已收藏">
                     <button th:attr="aria-pressed=${starred}" th:text="${starred ? '★ 已收藏' : '☆ 收藏'}"></button>
                 </form>
+        <button type="button" th:if="${canRate == true}" class="drill-open" aria-haspopup="dialog" aria-controls="drill">考考我</button>
                 <a th:if="${studyLink != null}" th:href="${studyLink}">试卷解析</a>
                 <a class="primary-action" th:if="${canRate == true}" th:href="@{/admin/{id}/edit(id=${item.id})}">编辑笔记</a></div>
 
@@ -180,5 +181,8 @@
 
 <footer th:replace="~{fragments/layout :: foot}"></footer>
 
+<th:block th:if="${canRate == true}">
+    <th:block th:replace="~{fragments/drill :: panel}"></th:block>
+</th:block>
 </body>
 </html>

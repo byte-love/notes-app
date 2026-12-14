@@ -16,6 +16,7 @@
     </nav>
 
     <article class="project">
+        <button type="button" th:if="${canEditProject}" class="drill-open" aria-haspopup="dialog" aria-controls="drill">考考我</button>
         <a th:if="${canEditProject}" th:href="@{/admin/{id}/edit(id=${item.id})}">编辑笔记</a>
         <h1 th:text="${project != null and project.title != null} ? ${project.title} : ${item.title}"
             th:attr="contenteditable=${canRate == true} ? 'true' : null, data-item-id=${canRate == true} ? ${item.id} : null">标题</h1>
@@ -144,5 +145,8 @@
 <script th:src="${@uiAssets.url('js/project.js')}" defer></script>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/rate.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/gl-tip.js')}" defer></script>
+<th:block th:if="${canEditProject}">
+    <th:block th:replace="~{fragments/drill :: panel}"></th:block>
+</th:block>
 </body>
 </html>

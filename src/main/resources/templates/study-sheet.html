@@ -24,6 +24,7 @@
         <a class="identity" th:href="@{/notes}">
             <span class="brand-mark" aria-hidden="true">▤</span><span class="brand">byte-love</span>
         </a>
+        <button type="button" th:if="${guideReader != true}" class="drill-open" aria-haspopup="dialog" aria-controls="drill">考考我</button>
         <a class="source-link" id="original-note" th:href="${studyLink + '?view=source'}">原文与操作</a>
     </div>
 </header>
@@ -86,5 +87,8 @@
     <th:block th:replace="~{fragments/layout :: assistantLauncher}"></th:block>
     <script th:src="${@uiAssets.url('js/assistant.js')}" defer></script>
     <script th:src="${@uiAssets.url('js/csrf.js')}" defer></script>
+</th:block>
+<th:block th:if="${guideReader != true}">
+    <th:block th:replace="~{fragments/drill :: panel}"></th:block>
 </th:block>
 </body></html>

@@ -1,0 +1,30 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="panel">
+    <link rel="stylesheet" th:href="${@uiAssets.url('css/drill.css')}">
+    <dialog id="drill" aria-labelledby="drill-heading" th:attr="data-slug=${item.slug}">
+        <div class="drill-top">
+            <img alt="" width="44" height="44" th:src="@{/img/assistant-looks/A-still.webp}">
+            <div>
+                <strong id="drill-heading">考考我</strong>
+                <div class="drill-source" th:text="${item.title}" th:title="${item.title}"></div>
+            </div>
+            <button type="button" class="drill-close" aria-label="关闭考考我">×</button>
+        </div>
+        <div class="drill-scroll">
+            <div id="drill-content" aria-live="polite"></div>
+            <p id="drill-error" role="alert" hidden></p>
+        </div>
+        <form id="drill-controls">
+            <label for="drill-focus">想练哪一部分？<span>选填</span></label>
+            <input id="drill-focus" maxlength="80" placeholder="留空，由我挑一个重点">
+            <textarea id="drill-answer" aria-label="我的回答" hidden maxlength="2000" rows="3"
+                      placeholder="用自己的话讲一讲，不确定也可以试试…" required></textarea>
+            <div class="drill-actions">
+                <button type="button" id="drill-finish" hidden>结束并复盘</button>
+                <button type="button" id="drill-reset" hidden>再练一次</button>
+                <span role="status" id="drill-status"></span>
+                <button type="submit" id="drill-submit">开始出题</button>
+            </div>
+        </form>
+    </dialog>
+    <script defer th:src="${@uiAssets.url('js/drill.js')}"></script>
+</th:block>
