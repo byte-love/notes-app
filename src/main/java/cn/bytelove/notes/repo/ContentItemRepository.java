@@ -95,29 +95,7 @@ public interface ContentItemRepository
 
     List<ContentItem> findByOwnerIdOrderByKindAscSortOrderAsc(Long ownerId);
 
-    @Query("""
-            select i from ContentItem i
-            where i.ownerId = :ownerId and i.folder = false
-              and (i.studySheet is not null or locate('答案', i.body) > 0)
-            order by i.updatedAt desc, i.id desc
-            """)
-    List<ContentItem> findPracticeCandidates(@Param("ownerId") Long ownerId);
-
-    // 考考我不要求预设题目。只取选择器所需的字段，项目正文可以单独存在 project_meta。
-    interface DrillChoice {
-        String getSlug();
-        String getTitle();
-        String getKind();
-    }
-
-    @Query(value = """
-            select i.slug, i.title, i.kind from content_item i
-            where i.owner_id = :ownerId and i.deleted_at is null and not i.is_folder
-              and (i.study_sheet is not null or trim(i.body) <> ''
-                   or (i.kind = 'PROJECT' and exists (select 1 from project_meta p where p.item_id = i.id)))
-            order by i.updated_at desc, i.id desc
-            """, nativeQuery = true)
-    List<DrillChoice> findDrillChoices(@Param("ownerId") long ownerId);
+    List<ContentItem> findByOwnerIdAndIdIn(Long ownerId, Collection<Long> ids);
 
     Optional<ContentItem> findByOwnerIdAndSlug(Long ownerId, String slug);
 

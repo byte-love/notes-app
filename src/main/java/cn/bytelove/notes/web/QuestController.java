@@ -6,8 +6,8 @@ import cn.bytelove.notes.repo.ContentItemRepository;
 import cn.bytelove.notes.service.InterviewOnboarding;
 import cn.bytelove.notes.service.MarkdownRenderer;
 import cn.bytelove.notes.service.NoteReview;
+import cn.bytelove.notes.service.LearningCatalog;
 import cn.bytelove.notes.service.PracticeMath;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import cn.bytelove.notes.service.QuestDeckService;
 import cn.bytelove.notes.service.QuestService;
 import cn.bytelove.notes.service.ViewerService;
@@ -44,22 +44,22 @@ public class QuestController {
     private final ContentItemRepository items;
     private final ViewerService viewers;
     private final MarkdownRenderer markdown;
-    private final ObjectMapper mapper;
+    private final LearningCatalog catalog;
 
     public QuestController(QuestService quests, QuestDeckService decks, ContentItemRepository items,
-                           ViewerService viewers, MarkdownRenderer markdown, ObjectMapper mapper) {
+                           ViewerService viewers, MarkdownRenderer markdown, LearningCatalog catalog) {
         this.quests = quests;
         this.decks = decks;
         this.items = items;
         this.viewers = viewers;
         this.markdown = markdown;
-        this.mapper = mapper;
+        this.catalog = catalog;
     }
 
     @GetMapping
     public String index(@RequestParam(name = "chapter", required = false) String chapter,
                         @RequestParam(required = false) String tab, @RequestParam(required = false) String note,
-                        @RequestParam(defaultValue = "0") int question, Model model, Authentication auth) {
+                        @RequestParam(required = false) String scope, @RequestParam(defaultValue = "0") int question, Model model, Authentication auth) {
         Viewer viewer = viewers.current(auth);
         if (!viewer.authenticated()) {
             model.addAttribute("tabActive", "quest");
@@ -73,12 +73,37 @@ public class QuestController {
         model.addAttribute("aiTab", aiTab);
         model.addAttribute("tabActive", "quest");
         model.addAttribute("pageTitle", "学习中心");
-        if (drillTab) {
-            loadDrillNotes(model, viewer.userId(), note);
-            return "quest";
-        }
         if (!chapterTab) {
-            loadPracticeNotes(model, viewer.userId(), note, aiTab, question);
+            var choices = catalog.list(viewer.userId(), drillTab);
+            model.addAttribute("reviewNotes", choices);
+            if (drillTab && scope != null && !scope.isBlank()) {
+                var scoped = choices.stream().filter(choice -> choice.within(scope)).toList();
+                if (scoped.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+                var path = scoped.getFirst().path();
+                int depth = 0;
+                while (!path.get(depth).key().equals(scope)) depth++;
+                model.addAttribute("selectedScope", scope);
+                model.addAttribute("selectedTitle", path.get(depth).name() + " · " + scoped.size() + " 篇");
+                model.addAttribute("sampleSize", Math.min(LearningCatalog.SAMPLE, scoped.size()));
+            } else if (note != null && !note.isBlank()) {
+                var selected = choices.stream().filter(i -> i.slug().equals(note)).findFirst();
+                if (selected.isEmpty()) {
+                    items.findByOwnerIdAndSlug(viewer.userId(), note).filter(i -> !i.isFolder())
+                            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+                    model.addAttribute("unavailableNote", true);
+                } else {
+                    model.addAttribute("selectedNote", note);
+                    model.addAttribute("selectedTitle", selected.get().title());
+                    if (!drillTab && !aiTab) {
+                        var item = items.findByOwnerIdAndSlug(viewer.userId(), note)
+                                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+                        var review = catalog.review(viewer.userId(), item);
+                        if (review != null) prepareSelfPractice(model, review, question);
+                        else model.addAttribute("unavailableNote", true);
+                    }
+                }
+            }
+            if (drillTab) model.addAttribute("recentNotes", choices.stream().limit(3).toList());
             return "quest";
         }
         List<QuestService.Chapter> chapters = quests.chapters(viewer.userId());
@@ -113,43 +138,13 @@ public class QuestController {
         return "redirect:/quest";
     }
 
-    public record PracticeNote(String slug, String title, String badge) {}
-
-    private void loadDrillNotes(Model model, long owner, String note) {
-        var choices = items.findDrillChoices(owner).stream()
-                .map(i -> new PracticeNote(i.getSlug(), i.getTitle(),
-                        "PROJECT".equals(i.getKind()) ? "项目" : "笔记"))
-                .toList();
-        model.addAttribute("reviewNotes", choices);
-        if (note == null || note.isBlank()) {
-            model.addAttribute("recentNotes", choices.stream().limit(3).toList());
-            return;
-        }
-        var selected = choices.stream().filter(i -> i.slug().equals(note)).findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        model.addAttribute("selectedNote", selected.slug());
-        model.addAttribute("selectedTitle", selected.title());
-    }
-
-    private void loadPracticeNotes(Model model, long owner, String note, boolean aiTab, int question) {
-        List<PracticeNote> choices = new ArrayList<>();
-        NoteReview selected = null;
-        for (ContentItem item : items.findPracticeCandidates(owner)) {
-            NoteReview review = NoteReview.fromNote(owner, item, mapper);
-            if (review == null) continue;
-            choices.add(new PracticeNote(item.getSlug(), item.getTitle(), review.questions().size() + " 题"));
-            if (item.getSlug().equals(note)) selected = review;
-        }
-        model.addAttribute("reviewNotes", choices);
-        if (selected != null) {
-            model.addAttribute("selectedNote", selected.slug());
-            model.addAttribute("selectedTitle", selected.title());
-            if (!aiTab) prepareSelfPractice(model, selected, question);
-        } else if (note != null && !note.isBlank()) {
-            items.findByOwnerIdAndSlug(owner, note).filter(i -> !i.isFolder())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-            model.addAttribute("unavailableNote", true);
-        }
+    @GetMapping("/picker/matches")
+    @ResponseBody
+    public org.springframework.http.ResponseEntity<List<String>> search(@RequestParam String q, Authentication auth) {
+        var viewer = viewers.current(auth);
+        if (!viewer.authenticated()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        return org.springframework.http.ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(catalog.search(viewer.userId(),q));
     }
 
     private void prepareSelfPractice(Model model, NoteReview review, int index) {

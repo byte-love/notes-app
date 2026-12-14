@@ -69,6 +69,14 @@
                 node('h3', view.question));
             if (n) content.append(turnCard(view.turns[n - 1], n - 1));
         }
+        if (view && dialog.dataset.scope && view.materials?.length) {
+            const materials = node('details','', 'drill-materials');
+            materials.append(node('summary', '本次选取的笔记 · ' + view.materials.length + ' 篇'));
+            const list = node('ol', '');
+            for (const title of view.materials) list.append(node('li', title));
+            materials.append(list);
+            content.append(materials);
+        }
         controls();
         content.parentElement.scrollTop = 0;
         if ((inline || dialog.open) && view && !recap) answer.focus({preventScroll:true});
@@ -110,7 +118,8 @@
             const key = localStorage.getItem('agent-key:' + account);
             if (!key) throw new Error('请先在右下角笔记助手的钥匙图标里设置 DeepSeek 密钥，再回来出题。');
             const body = view ? {id:view.id, round:view.turns.length + 1, answer:answer.value.trim()} : {focus:focus.value.trim()};
-            const res = await fetch(App.root + '/api/agent/drill/' + encodeURIComponent(dialog.dataset.slug), {
+            const endpoint = dialog.dataset.scope ? 'drill-scope/' : 'drill/';
+            const res = await fetch(App.root + '/api/agent/' + endpoint + encodeURIComponent(dialog.dataset.scope || dialog.dataset.slug), {
                 method:'POST', headers:{'Content-Type':'application/json', 'X-CSRF-TOKEN':App.csrf(), 'X-Agent-Key':key},
                 body:JSON.stringify(body), redirect:'error'
             });

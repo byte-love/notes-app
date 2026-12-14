@@ -13,6 +13,7 @@ import cn.bytelove.notes.service.ExamPhoto;
 import cn.bytelove.notes.service.ExamMarkdown;
 import cn.bytelove.notes.service.NoteReview;
 import cn.bytelove.notes.service.NoteDrill;
+import cn.bytelove.notes.service.LearningCatalog;
 import cn.bytelove.notes.service.NoteSemanticSearch;
 import cn.bytelove.notes.service.PhotoJobs;
 import cn.bytelove.notes.service.PlazaCatalog;
@@ -120,6 +121,7 @@ public class AgentController {
     private final JdbcTemplate jdbc;
     private final NoteSemanticSearch semanticSearch;
     private final AgentNoteContext noteContext;
+    private final LearningCatalog learning;
     private final ObjectMapper mapper;
     private final ViewerService viewers;
     private final TagService tags;
@@ -139,11 +141,12 @@ public class AgentController {
                            ViewerService viewers, TagService tags, CategoryService categories,
                            ExploreSearchService explore, PhotoJobs photoJobs, QuestionFigures questionFigures,
                            StudySourcePages studySourcePages, AgentNotePlacement placement, PlazaCatalog catalog,
-                           NoteSemanticSearch semanticSearch, AgentNoteContext noteContext) {
+                           NoteSemanticSearch semanticSearch, AgentNoteContext noteContext, LearningCatalog learning) {
         this.items = items;
         this.jdbc = jdbc;
         this.semanticSearch = semanticSearch;
         this.noteContext = noteContext;
+        this.learning = learning;
         this.mapper = mapper;
         this.viewers = viewers;
         this.tags = tags;
@@ -1110,16 +1113,19 @@ public class AgentController {
         throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "没有读到完整选项，请只拍这道题的选项再试。");
     }
 
-    @PostMapping("/api/agent/drill/{slug}")
+    @PostMapping({"/api/agent/drill/{slug}", "/api/agent/drill-scope/{scope}"})
     @ResponseBody
-    public ResponseEntity<?> drill(@PathVariable String slug, @RequestBody NoteDrill.Input input,
+    public ResponseEntity<?> drill(@PathVariable(required=false) String slug, @PathVariable(required=false) String scope,
+                                   @RequestBody NoteDrill.Input input,
                                    @RequestHeader(name="X-Agent-Key", required=false) String key,
                                    Authentication auth, jakarta.servlet.http.HttpSession session) throws Exception {
         long owner = requireUser(auth);
-        var item = noteContext.find(owner, slug).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         try {
-            var result = NoteDrill.step(session, owner, slug, input,
-                    focus -> noteContext.drillSources(item, focus),
+            var item = scope != null ? null : noteContext.find(owner, slug)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+            var result = NoteDrill.step(session, owner, scope == null ? slug : "scope/" + scope, input,
+                    (focus, seed) -> scope == null ? noteContext.drillSources(item, focus)
+                            : learning.sources(owner, scope, focus, seed, noteContext),
                     (prompt, data) -> reviewReply(key, prompt, mapper.writeValueAsString(data), model, true));
             return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(result);
         } catch (ResponseStatusException e) {
@@ -1137,7 +1143,7 @@ public class AgentController {
         var item=items.findByOwnerIdAndSlug(owner,slug).filter(i -> !i.isFolder())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (request == null || !request.generate()) {
-            NoteReview original = NoteReview.fromNote(owner, item, mapper);
+            NoteReview original = learning.review(owner, item);
             if (original != null) return original.start(session);
             if (request != null && request.originalOnly())
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "这篇笔记没有可练的原题。请选择一份试卷或带参考答案的笔记。");
@@ -1280,11 +1286,9 @@ public class AgentController {
         if (attempt.review.source().isEmpty()) {
             var item = items.findByOwnerIdAndSlug(owner, attempt.review.slug())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "练习笔记已不存在"));
-            if (item.hasCanonicalStudySheet()) {
-                var current = NoteReview.fromNote(owner, item, mapper);
-                if (current == null || !current.questions().equals(attempt.review.questions())) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "试卷题目已更新，请重新开始练习");
-                }
+            var current = learning.review(owner, item);
+            if (!attempt.review.equals(current)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "题目或参考内容已更新，请重新开始练习");
             }
         }
         return attempt;

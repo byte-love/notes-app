@@ -2,7 +2,9 @@ package cn.bytelove.notes.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpSession;
-import cn.bytelove.notes.repo.ContentItemRepository;
+import cn.bytelove.notes.domain.ContentItem;
+import cn.bytelove.notes.domain.ContentKind;
+import cn.bytelove.notes.domain.Visibility;
 import cn.bytelove.notes.web.QuestController;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.web.server.ResponseStatusException;
@@ -28,39 +30,77 @@ public class NoteDrillCheck {
                 return new VisibilityService.Viewer(7L, false, true);
             }
         };
-        var project = new ContentItemRepository.DrillChoice() {
-            public String getSlug() { return "project"; }
-            public String getTitle() { return "无原题的项目"; }
-            public String getKind() { return "PROJECT"; }
+        var project = new LearningCatalog.Choice(1, "project", "无原题的项目", "项目",
+                List.of(new LearningCatalog.Group("c1","项目"), new LearningCatalog.Group("f2","实习")));
+        var catalog = new LearningCatalog(null, null, null, mapper) {
+            @Override public List<Choice> list(long owner, boolean drill) {
+                check(owner == 7L);
+                return drill ? List.of(project) : List.of();
+            }
         };
-        var items = (ContentItemRepository) Proxy.newProxyInstance(ContentItemRepository.class.getClassLoader(),
-                new Class[]{ContentItemRepository.class}, (proxy, method, args) -> {
-                    check(args[0].equals(7L));
-                    return switch (method.getName()) {
-                        case "findDrillChoices" -> List.of(project);
-                        case "findPracticeCandidates" -> List.of();
-                        default -> throw new AssertionError(method);
-                    };
-                });
-        var controller = new QuestController(null, null, items, viewers, null, mapper);
+        var controller = new QuestController(null, null, null, viewers, null, catalog);
         for (String tab : List.of("self", "ai", "drill")) {
             var model = new ExtendedModelMap();
-            check(controller.index(null, tab, null, 0, model, null).equals("quest"));
+            check(controller.index(null, tab, null, null, 0, model, null).equals("quest"));
             check(model.get("drillTab").equals(tab.equals("drill")));
             check(model.get("aiTab").equals(tab.equals("ai")));
             check(((List<?>) model.get("reviewNotes")).size() == (tab.equals("drill") ? 1 : 0));
         }
         var chosen = new ExtendedModelMap();
-        controller.index(null, "drill", "project", 0, chosen, null);
-        check(chosen.get("selectedTitle").equals(project.getTitle()));
+        controller.index(null, "drill", "project", null, 0, chosen, null);
+        check(chosen.get("selectedTitle").equals(project.title()));
         try {
-            controller.index(null, "drill", "missing", 0, new ExtendedModelMap(), null);
+            controller.index(null, "drill", null, "f999", 0, new ExtendedModelMap(), null);
             throw new AssertionError();
         } catch (ResponseStatusException expected) { check(expected.getStatusCode().value() == 404); }
+        for (String group : List.of("f2","c1")) {
+            var scope = new ExtendedModelMap();
+            controller.index(null, "drill", null, group, 0, scope, null);
+            check(scope.get("sampleSize").equals(1));
+        }
+        var question = new ContentItem(7L, ContentKind.BAGU, "a", "什么是链？", "","依次执行的步骤", Visibility.MEMBER);
+        var fixed = NoteReview.fromNote(7,question,mapper);
+        check(fixed.questions().getFirst().stem().equals(question.getTitle()));
+        check(fixed.questions().getFirst().answer().equals(question.getBody()));
+        for (String stub : List.of("待补","第十章","2、3、4题答案在讲义阶段二、第六章")) {
+            question.setBody(stub);
+            check(NoteReview.fromNote(7,question,mapper)==null);
+        }
+        var algo = new ContentItem(7L, ContentKind.ALGO, "algo", "两数之和", "",
+                "给定一个整数数组，找两个数。\n\n## 我的思路\n使用哈希表。", Visibility.MEMBER);
+        var q = NoteReview.fromNote(7,algo,mapper).questions().getFirst();
+        check(!q.stem().contains("哈希") && q.answer().contains("哈希"));
+        check(NoteReview.projectQuestions(7,question,ProjectView.parse("""
+            {"action":{"zh":["推送：发送结果","缺说明：没有可核对的依据"]},"notes":{"zh":{"0":"选择 SSE 的原因"}}}
+            """).orElseThrow()).questions().size()==1);
         System.out.println("PASS learning center modes, no-paper project, owner scope and unknown selection");
     }
 
+    static void directory() throws Exception {
+        var docs = List.of(source, new Source("另一篇", "/notes/two", "分支按条件顺序选择。"));
+        long[] seed = new long[1];
+        var start = step(session, 7, "scope/f2", new Input(null,0,"",null), (focus,random) -> {
+            seed[0] = random;
+            return docs;
+        }, (prompt,data) -> mapper.createObjectNode().put("question","如何路由？"));
+        check(start.materials().equals(List.of("示例","另一篇")));
+        var input = new Input(start.id(),1,null,"顺序判断");
+        var reply = mapper.createObjectNode().put("status","correct").put("sourceId",2)
+                .put("feedback","正确").put("next","推送呢？");
+        var result = step(session, 7, "scope/f2", input, (focus,random) -> {
+            check(seed[0] == random);
+            return docs;
+        }, (p,d)->reply);
+        check(result.turns().getFirst().evidence().path().equals("/notes/two"));
+        try {
+            step(session, 7, "scope/f2", input, (focus,random)->List.of(source), (p,d)->reply);
+            throw new AssertionError();
+        } catch (ResponseStatusException expected) { check(expected.getStatusCode().value()==410); }
+        System.out.println("PASS stable scope sample, multi-note evidence and invalidation");
+    }
+
     public static void main(String[] args) throws Exception {
+        directory();
         learningCenter();
         var sources = List.of(source);
         var start = step(session, 1, "one", new Input(null,0,"",null), f -> sources,

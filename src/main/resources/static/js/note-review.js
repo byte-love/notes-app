@@ -607,7 +607,7 @@
         const run = element('section', '', 'review-run');
         const heading = element('div', '', 'review-run-head');
         const title = element('div');
-        title.append(element('span', deck.original ? '原题批改' : 'AI 练习', 'review-mode-tag'), element('h2', deck.title));
+        title.append(element('span', deck.original ? '作答批改' : 'AI 练习', 'review-mode-tag'), element('h2', deck.title));
         const progressLabel = element('span', '', 'review-run-progress');
         progressLabel.setAttribute('aria-live', 'polite');
         const runBody = element('div', '', 'review-run-body');
@@ -965,7 +965,7 @@
             return;
         }
         state.busy = true;
-        state.message = '正在读取原题…';
+        state.message = '正在读取题目…';
         syncUi(state);
         try {
             const deck = await request('/start/' + encodeURIComponent(state.slug), {originalOnly: true});
@@ -994,7 +994,7 @@
             if (response.status === 404 && progress.original) {
                 deck = await request('/start/' + encodeURIComponent(state.slug), {originalOnly: true});
             } else if (response.status === 404) {
-                state.message = '这次练习已结束，请重新打开原题。';
+                state.message = '这次练习已结束，请重新打开题目。';
                 return;
             } else {
                 if (!response.ok || response.redirected) throw new Error();
