@@ -68,12 +68,12 @@ public record ProjectView(
         for (int i = 0; i < actionTexts.size(); i++) {
             String text = actionTexts.get(i);
             String note = i < actionNotes.size() ? actionNotes.get(i) : null;
-            actions.add(new Item(text, inline(text), note, inline(note)));
+            actions.add(new Item(text, sectionText(text), note, inline(note)));
         }
 
         List<Result> results = new ArrayList<>();
         for (String r : strings(root, "result")) {
-            results.add(new Result(r, inline(r).replace("→", "<span class=\"arr\">→</span>")));
+            results.add(new Result(r, sectionText(r).replace("→", "<span class=\"arr\">→</span>")));
         }
 
         List<Shot> shots = new ArrayList<>();
@@ -122,6 +122,16 @@ public record ProjectView(
             out.add(n.isTextual() && !n.asText().isBlank() ? n.asText() : null);
         }
         return out;
+    }
+
+    // 仅提取简短的主题前缀。保留原始 text 供检索、练习和编辑使用，先做排版再标注术语。
+    static String sectionText(String raw) {
+        int split = raw.indexOf('：');
+        if (split < 2 || split > 18 || raw.substring(split + 1).isBlank()) return inline(raw);
+        String title = raw.substring(0, split).strip();
+        if (!title.matches("[\\p{L}\\p{N} +/·_-]{2,18}")) return inline(raw);
+        return "<strong class=\"project-topic\"><span>" + inline(title) + "</span></strong>"
+                + inline(raw.substring(split + 1).stripLeading());
     }
 
     /**

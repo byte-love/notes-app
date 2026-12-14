@@ -22,7 +22,7 @@
             node('p', turn.feedback));
         if (turn.evidence) {
             const evidence = node('details', '');
-            const link = node('a', turn.evidence.title + ' ↗');
+            const link = node('a', turn.evidence.title);
             link.href = App.root + turn.evidence.path;
             link.target = '_blank';
             link.rel = 'noopener';

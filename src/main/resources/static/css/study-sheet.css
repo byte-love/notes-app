@@ -42,31 +42,31 @@
     display:grid;grid-template-columns:1.85rem minmax(0,1fr);align-items:baseline;gap:.7rem;
     padding:.64rem .82rem;border:1px solid var(--line,#dae3ef);border-radius:9px;background:var(--paper,#fff);
 }
-.exam-option-letter {color:var(--blue,#2757a5);font-size:.9rem;}
+.exam-option-letter {color:var(--sheet-accent);font-size:.9rem;}
 .choice-options-tools {
     display:grid;justify-items:start;gap:.65rem;margin-block:.45rem 1rem;padding:.9rem 1rem;
     border:1px solid #d7e1eb;border-radius:12px;background:#f5f8fc;
 }
 .choice-photo-button {
     padding:.47rem .8rem;border:1px solid #bdcde0;border-radius:8px;background:white;
-    color:var(--blue);font:650 .87rem/1.4 system-ui,sans-serif;cursor:pointer;
+    color:var(--sheet-accent);font:650 .87rem/1.4 system-ui,sans-serif;cursor:pointer;
 }
 .choice-options-tools label {display:flex;align-items:center;gap:.45rem;}
 .choice-options-tools input[type=checkbox] {width:auto;min-height:0;}
 
 :root {
     color-scheme: light;
-    --ink: #182033;
-    --body: #334057;
-    --muted: #495467;
+    --ink: #232a27;
+    --body: #38413d;
+    --muted: #525e58;
     --faint: #dce3ee;
     --page: #fff;
     --surface: #f4f7fc;
-    --selected: #e6edff;
-    --selected-border: #a9bad6;
-    --control-ink: #415573;
-    --blue: #294fb5;
-    --blue-pale: #eaf0ff;
+    --selected: #e7f2ec;
+    --selected-border: #aac3b5;
+    --control-ink: #45554d;
+    --sheet-accent: #35634f;
+    --sheet-wash: #edf5f0;
     --teal: #146b64;
     --sans: Inter,"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
     --serif: "Noto Serif SC","Songti SC",SimSun,serif;
@@ -190,7 +190,7 @@ a,button,label,input {
     width: 31px;
     height: 31px;
     border-radius: 8px;
-    background: #294db3;
+    background: var(--sheet-accent);
     color: #fff;
 }
 
@@ -202,7 +202,7 @@ a,button,label,input {
 .brand {
     font: 700 19px/1 Inter,"Segoe UI",sans-serif;
     letter-spacing: -.65px;
-    color: #132943;
+    color: var(--ink);
 }
 
 .folio {
@@ -268,7 +268,7 @@ a,button,label,input {
     border-radius: 8px;
     min-height: 36px;
     padding: 5px 14px;
-    color: #52647e;
+    color: var(--control-ink);
     font-size: 14px;
     font-weight: 580;
     white-space: nowrap;
@@ -277,12 +277,12 @@ a,button,label,input {
 .view-switch a[aria-current=page] {
     background: white;
     border-color: #d8e2f1;
-    color: var(--blue);
+    color: var(--sheet-accent);
     box-shadow: 0 1px 3px #20376512;
 }
 
 .view-switch a:hover {
-    color: #2247a7;
+    color: var(--sheet-accent);
 }
 
 .view-switch .icon {
@@ -305,7 +305,7 @@ a,button,label,input {
 
 .rail-title {
     font-size: 12px;
-    color: #546a85;
+    color: var(--control-ink);
     font-weight: 680;
     letter-spacing: .075em;
 }
@@ -328,7 +328,7 @@ a,button,label,input {
     padding: 5px 11px;
     border: 1px solid transparent;
     border-radius: 9px;
-    color: #425671;
+    color: var(--control-ink);
     font-size: 14px;
     font-weight: 540;
 }
@@ -347,8 +347,8 @@ a,button,label,input {
 
 .q-list a[aria-current=page] {
     border-color: #cbdaf9;
-    background: #e7eeff;
-    color: #264bab;
+    background: var(--sheet-wash);
+    color: var(--sheet-accent);
     font-weight: 700;
 }
 
@@ -360,7 +360,7 @@ a,button,label,input {
     flex: none;
     border-radius: 6px;
     background: #e7edf4;
-    color: #536681;
+    color: var(--control-ink);
     font: 650 14px/1 "Segoe UI",Arial,sans-serif;
     font-variant-numeric: tabular-nums;
 }
@@ -408,11 +408,11 @@ a,button,label,input {
 }
 
 .rail-notes a span {
-    color: #6a7e97;
+    color: var(--control-ink);
 }
 
 .rail-notes a:hover {
-    color: var(--blue);
+    color: var(--sheet-accent);
 }
 
 .questions {
@@ -451,7 +451,7 @@ a,button,label,input {
 
 .kicker {
     gap: 9px;
-    color: #50627b;
+    color: var(--control-ink);
     font-size: 13px;
     font-weight: 535;
 }
@@ -473,7 +473,7 @@ a,button,label,input {
 }
 
 .question-hero h2,.atlas-head h2 {
-    color: #182c49;
+    color: var(--control-ink);
     font: 750 clamp(25px,2.6vw,34px)/1.38 var(--serif);
     letter-spacing: -.9px;
     margin: 8px 0 12px;
@@ -493,7 +493,7 @@ a,button,label,input {
     font-size: 21px;
     line-height: 1.5;
     padding: 5px 0 4px;
-    color: #203c73;
+    color: var(--sheet-accent);
 }
 
 .visual {
@@ -527,7 +527,7 @@ a,button,label,input {
 .visual figcaption {
     display: block;
     text-align: center;
-    color: #4e647e;
+    color: var(--control-ink);
     font-size: 11px;
     font-weight: 520;
     line-height: 1.5;
@@ -605,7 +605,7 @@ math mtext {
     place-items: center;
     border: 1px solid #c6d7f3;
     border-radius: 50%;
-    color: #3056aa;
+    color: var(--sheet-accent);
     background: #f1f5fe;
     font: 640 13px/1 "Segoe UI",Arial,sans-serif;
 }
@@ -639,7 +639,7 @@ math mtext {
     border: 1px solid #e1e8f2;
     border-radius: 8px;
     background: #f5f8fc;
-    color: #203a64;
+    color: var(--sheet-accent);
     font-size: 17px;
     line-height: 1.6;
     margin: 8px 0;
@@ -654,7 +654,7 @@ math mtext {
 }
 
 .implies {
-    color: #6780a6;
+    color: var(--control-ink);
     margin: 0 8px;
 }
 
@@ -698,19 +698,19 @@ math mtext {
     justify-content: space-between;
     align-items: baseline;
     gap: 8px;
-    color: #385271;
+    color: var(--control-ink);
     font-size: 13px;
 }
 
 .sample-label b {
     font-size: 23px;
     line-height: 1.2;
-    color: #254aa7;
+    color: var(--sheet-accent);
 }
 
 .sample-label small {
     font: 550 14px "Segoe UI",sans-serif;
-    color: #62738b;
+    color: var(--control-ink);
 }
 
 .sample-dots {
@@ -734,7 +734,7 @@ math mtext {
     display: grid;
     grid-template-columns: repeat(6,1fr);
     gap: 3px;
-    color: #435a77;
+    color: var(--control-ink);
     font: 650 16px/2 "Segoe UI",sans-serif;
     text-align: center;
 }
@@ -746,8 +746,8 @@ math mtext {
 }
 
 .pascal-row strong {
-    color: #2b54ad;
-    background: #e5edff;
+    color: var(--sheet-accent);
+    background: var(--sheet-wash);
 }
 
 .filter {
@@ -755,14 +755,14 @@ math mtext {
     display: flex;
     align-items: center;
     gap: 6px;
-    color: #405b83;
+    color: var(--control-ink);
     font-size: 13px;
 }
 
 .filter input {
     width: 16px;
     height: 16px;
-    accent-color: #345bbb;
+    accent-color: var(--sheet-accent);
 }
 
 .table-frame {
@@ -782,7 +782,7 @@ table {
 
 thead {
     background: #f0f4f9;
-    color: #50627a;
+    color: var(--control-ink);
     font-size: 12px;
 }
 
@@ -801,7 +801,7 @@ tbody tr:last-child>* {
 
 tbody th {
     white-space: nowrap;
-    color: #2d4565;
+    color: var(--control-ink);
 }
 
 #count-table th:first-child {
@@ -819,14 +819,14 @@ tbody th {
     margin: 2px 4px 2px 0;
     border-radius: 5px;
     text-align: center;
-    color: #4d617a;
+    color: var(--control-ink);
     background: #edf1f5;
     font: 550 14px/24px "Segoe UI",Arial,sans-serif;
 }
 
 .number.hit {
-    background: #e8efff;
-    color: #234da9;
+    background: var(--sheet-wash);
+    color: var(--sheet-accent);
     font-weight: 700;
 }
 
@@ -863,7 +863,7 @@ tbody th {
 .note b {
     gap: 7px;
     font-size: 13px;
-    color: #405879;
+    color: var(--control-ink);
 }
 
 .solution .note p {
@@ -922,7 +922,7 @@ tbody th {
     place-items: center;
     background: #eef2f9;
     border-radius: 6px;
-    color: #405677;
+    color: var(--control-ink);
     font: 650 15px "Segoe UI",sans-serif;
 }
 
@@ -953,7 +953,7 @@ tbody th {
 .page-turn a {
     padding: 7px 5px;
     font-size: 13px;
-    color: #365ca0;
+    color: var(--sheet-accent);
 }
 
 .page-turn #next-q {
@@ -973,7 +973,7 @@ tbody th {
     border-top: 1px solid #d8e1eb;
     margin: 26px 0 0;
     padding: 13px 0 24px;
-    color: #596c84;
+    color: var(--control-ink);
     font-size: 12px;
 }
 
@@ -1135,7 +1135,7 @@ tbody th {
 .method-card a strong {
     display: block;
     font-size: 14px;
-    color: #274fa9;
+    color: var(--sheet-accent);
 }
 
 .method-card a span {
@@ -1459,15 +1459,15 @@ tbody th {
         background: #f4f7fd;
         border: 1px solid #d7e2f0;
         border-radius: 7px;
-        color: #365170;
+        color: var(--control-ink);
         padding: 6px 10px;
         font-size: 13px;
     }
 
     #mobile-methods a[aria-current=true] {
-        background: #2d53b1;
+        background: var(--sheet-accent);
         color: white;
-        border-color: #2d53b1;
+        border-color: var(--sheet-accent);
     }
 
     .method-card {
@@ -1506,7 +1506,7 @@ tbody th {
 }
 
 .derivation summary {
-    color: var(--blue);
+    color: var(--sheet-accent);
     font-size: 14px;
     font-weight: 580;
     cursor: pointer;
@@ -1625,7 +1625,7 @@ tbody th {
     border: 1px solid #d8e2ef;
     border-radius: 7px;
     padding: 4px 11px;
-    color: var(--blue);
+    color: var(--sheet-accent);
     font-size: 13px;
 }
 
@@ -1652,7 +1652,7 @@ tbody th {
     background: var(--selected);
 }
 .source-review-launcher:focus-visible, .source-panel :is(button,.source-canvas):focus-visible {
-    outline: 2px solid var(--blue);
+    outline: 2px solid var(--sheet-accent);
     outline-offset: 2px;
 }
 .source-review-launcher { margin-top: .8rem; }
@@ -2017,7 +2017,7 @@ body .ML__keyboard {--keyboard-zindex:5000;}
 .star-chart + .atlas-focus {margin-top:14px;}
 
 .figure-picker, .figure-remove {
-    color:#244f76;border:1px solid #cbdbe9;border-radius:9px;background:#f1f6fb;
+    color:var(--sheet-accent);border:1px solid #cbdbe9;border-radius:9px;background:#f1f6fb;
     padding:9px 15px;font:600 14px/1.4 var(--sans);cursor:pointer;
 }
 .solution-cover + .solution-cover {border-top:1px solid var(--faint);}
@@ -2046,7 +2046,7 @@ body .ML__keyboard {--keyboard-zindex:5000;}
 .figure-preview {margin:0 0 10px;max-height:24vh;}
 .figure-picker {display:inline-flex;position:relative;}
 .figure-picker input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;}
-.figure-picker:focus-within {outline:2px solid var(--blue);}
+.figure-picker:focus-within {outline:2px solid var(--sheet-accent);}
 
 .star:focus-visible {outline:none;}
 .star:focus-visible .star-halo {stroke-width:2.5;}
@@ -2070,7 +2070,7 @@ body .ML__keyboard {--keyboard-zindex:5000;}
 }
 .exam-reader :is(.question-hero h2, .atlas-head h2) { color: var(--ink); }
 .exam-reader .question-hero h2 { font-size: clamp(1.25rem, 2.6vw, 1.8rem); }
-.exam-reader :is(a, button, summary, select):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.exam-reader :is(a, button, summary, select):focus-visible { outline: 2px solid var(--sheet-accent); outline-offset: 2px; }
 .exam-reader .solution-cover > summary:focus-visible { outline-offset: -3px; }
 .exam-reader .page-turn a { color: var(--control-ink); }
 @media (max-width: 839px) {

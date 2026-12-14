@@ -39,13 +39,13 @@
     --ct-bar-l: 62%;
     --ct-fg-s: 45%;
     --ct-fg-l: 38%;
-    /* 分区色：闪念 松绿 / 项目 靛 / 八股 琥珀 / 算法 紫。挂 data-area 的容器（见下面那几条）
+    /* 分区色：闪念 松绿 / 项目 灰绿 / 八股 琥珀 / 算法 紫。挂 data-area 的容器（见下面那几条）
        把 --kh 换成对应色相，其余几个是跟主题走的旋钮，用的时候现算：
        hsl(var(--kh) var(--k-sat) var(--k-l-fg))。
        ⚠ 别预先算成一个 hsl(...) 色值塞进自定义属性再到处引用：自定义属性里的 var() 在
        **声明它的那个元素**上就替换完了，继承下去不会跟着 --kh 变，四个分区会全用松绿（已踩一次）。 */
     --hue-note: 170;
-    --hue-project: 214;
+    --hue-project: 155;
     --hue-bagu: 34;
     --hue-algo: 272;
     --kh: var(--hue-note);
@@ -3060,7 +3060,7 @@ html[data-tree-num="off"] .tree .locked {
 }
 
 .crumbs .here {
-    color: hsl(var(--kh) var(--k-sat) var(--k-l-fg));
+    color: var(--fg-2);
 }
 
 .crumbs a.here::after {
@@ -3709,151 +3709,174 @@ html[data-read-size='lg'] .markdown {
     margin: 0 0 1.4rem;
 }
 
-/* 小节标题：等宽小字 + 一小段分区色的短线，比纯灰小标题有节奏 */
+/* 项目正文按小节排印，序号、标题和注解共用一行。 */
+.project {
+    --project-ink: color-mix(in srgb, var(--fg) 75%, var(--fg-2));
+    --project-rule: color-mix(in srgb, var(--fg) 12%, transparent);
+    --project-tint: color-mix(in srgb, var(--accent) 5%, var(--doc-bg));
+    overflow-wrap: anywhere;
+}
 .project h2 {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    margin: 2.4rem 0 0.85rem;
-    font-family: var(--mono);
-    font-size: 0.78rem;
+    gap: .65rem;
+    margin: 2.3rem 0 1rem;
+    color: var(--fg);
+    font: 700 1.18rem/1.5 system-ui, sans-serif;
+}
+.project h2::before {
+    content: "";
+    width: .7rem;
+    height: .7rem;
+    border-radius: 60% 10% 60% 10%;
+    background: color-mix(in srgb, var(--accent) 75%, var(--bg));
+}
+.project-count {
+    margin-inline-start: auto;
+    font-size: .81rem;
     font-weight: 500;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
     color: var(--fg-3);
 }
-
-.project h2::before {
-    content: '';
-    width: 14px;
-    height: 2px;
-    border-radius: 2px;
-    background: hsl(var(--kh) var(--k-sat) var(--k-l-bar));
-}
-
-.project p {
-    margin: 0 0 0.9rem;
-    line-height: 1.85;
-}
-
-.project-lead {
-    font-size: 1.01rem;
-    line-height: 1.95;
-}
-
-/* 「我做了什么」：编号在左、细线串起来，像一条步骤条 */
-.project-steps {
-    counter-reset: step;
+.project p { margin: 0 0 .9rem; line-height: 1.85; }
+.project-lead { font-size: 1rem; color: var(--project-ink); }
+.project-steps, .project-metrics {
+    margin: 0;
+    padding: 0;
     list-style: none;
-    position: relative;
-    margin: 0 0 0.9rem;
-    padding: 0 0 0 2.3rem;
 }
-
-.project-steps::before {
-    content: '';
-    position: absolute;
-    left: 1.55rem;
-    top: 0.55rem;
-    bottom: 0.5rem;
-    width: 1px;
-    background: var(--line);
-}
-
-.project-steps li {
+.project-steps { counter-reset: step; }
+.project .project-steps > li {
+    --gutter: 2.7rem;
     counter-increment: step;
     position: relative;
-    margin: 0 0 0.72rem;
-    line-height: 1.8;
+    padding-inline-start: var(--gutter);
+    margin: 0;
+    line-height: 1.84;
+    color: var(--project-ink);
 }
-
-.project-steps li::before {
+.project .project-steps > li + li { margin-top: 1.22rem; }
+.project-steps > li::before {
     content: counter(step, decimal-leading-zero);
     position: absolute;
-    left: -2.3rem;
-    width: 1.3rem;
-    text-align: right;
-    padding-top: 0.24rem;
-    font-family: var(--mono);
-    font-size: 0.7rem;
-    color: var(--fg-3);
-    background: var(--bg);
+    inset-inline-start: 0;
+    top: 0;
+    font: italic 1.35rem/1.9rem Georgia, serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent);
 }
+.project-step-text { display: block; }
+.project-steps .project-topic {
+    display: flex;
+    gap: .85rem;
+    align-items: center;
+    min-height: 1.9rem;
+    font-size: 1.04rem;
+    line-height: 1.5;
+    color: var(--fg);
+    margin-bottom: .33rem;
+}
+.project-steps .project-topic::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(to right, var(--project-rule), color-mix(in srgb, var(--fg) 4%, transparent));
+}
+.project-steps .step-open .project-topic { padding-inline-end: 4.2rem; }
+.project-steps .step-open:not(:has(.project-topic)) { padding-inline-end: 4.2rem; }
+.project .note-btn {
+    position: absolute;
+    right: 0;
+    top: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .32rem;
+    min-height: 1.9rem;
+    padding: 0 .28rem;
+    font: 500 .8rem/1.45 system-ui, sans-serif;
+    border: 0;
+    border-radius: .45rem;
+    background: transparent;
+    color: var(--fg-2);
+    cursor: pointer;
+}
+.project .note-btn:hover, .project-step-text:hover + .note-btn,
+.project .note-btn:focus-visible { background: var(--accent-soft); color: var(--accent); }
+.project-step-text.step-open { cursor: pointer; }
+.project-step-text.step-open:focus-visible, .project-note-card:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 4px;
+}
+.project .gl, .note-body .gl { border-bottom-color: color-mix(in srgb, currentColor 45%, transparent); }
 
-/* 结果：一条一张小卡片，左侧一道分区色，数字用等宽对齐，箭头单独上色 */
+/* 成果共享一块浅色纸面。细分隔从文字列开始，保留数字和术语的原位置。 */
 .project-metrics {
-    list-style: none;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
-    gap: 0.55rem;
-    margin: 0 0 0.9rem;
-    padding: 0;
+    background: var(--project-tint);
+    border-radius: 1rem;
+    padding: .28rem 1.15rem;
 }
-
-.project-metrics li {
+.project .project-metrics > li {
+    margin: 0 0 0 1.6rem;
     position: relative;
-    padding: 0.7rem 0.95rem 0.7rem 1.05rem;
-    background: var(--bg-2);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    font-size: 0.95rem;
+    padding: .77rem 0;
+    font-size: .95rem;
+    color: var(--project-ink);
     line-height: 1.75;
     font-variant-numeric: tabular-nums;
 }
-
+.project-metrics li + li { border-top: 1px solid var(--project-rule); }
 .project-metrics li::before {
-    content: '';
+    content: "";
     position: absolute;
-    left: 0;
-    top: 0.62rem;
-    bottom: 0.62rem;
-    width: 2px;
-    border-radius: 2px;
-    background: hsl(var(--kh) var(--k-sat) var(--k-l-bar));
+    left: -1.48rem;
+    top: 1.29rem;
+    width: .58rem;
+    height: .31rem;
+    border: solid var(--accent);
+    border-width: 0 0 2px 2px;
+    transform: rotate(-45deg);
 }
+.project-metrics .project-topic { color: var(--fg); }
+.project-metrics .project-topic::after { content: " · "; color: var(--fg-3); }
+.project-metrics .arr { margin: 0 .12rem; color: var(--accent); }
 
-.project-metrics .arr {
-    margin: 0 0.18rem;
-    font-weight: 600;
-    color: hsl(var(--kh) var(--k-sat) var(--k-l-fg));
-}
-
-/* 说明：挂在项目下面的子条目，一卡一类（整体流程 / 功能拆解 / 规则……），点开是那一篇 */
-.project-notes {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
-    gap: 0.55rem;
-    margin: 0 0 0.9rem;
-}
-
+/* 项目说明采用单列目录，标题和摘要共用对齐线，整行可以进入。 */
+.project-notes { margin: 0; }
 .project-note-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-    padding: 0.8rem 0.95rem;
-    background: var(--bg-2);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    text-decoration: none;
-    transition: border-color 0.15s ease, transform 0.15s ease;
-}
-
-.project-note-card:hover {
-    border-color: hsl(var(--kh) var(--k-sat) 62%);
-    transform: translateY(-1px);
-}
-
-.project-note-title {
-    font-weight: 600;
-    font-size: 0.95rem;
-    line-height: 1.5;
+    display: grid;
+    grid-template-columns: 1.55rem minmax(0,1fr) 1.35rem;
+    align-items: start;
+    gap: .24rem .82rem;
+    padding: .95rem .2rem;
     color: var(--fg);
+    text-decoration: none;
 }
-
-.project-note-sum {
-    font-size: 0.86rem;
-    line-height: 1.62;
-    color: var(--fg-2);
+.project-note-card + .project-note-card { border-top: 1px solid var(--project-rule); }
+.project-note-card:first-child { padding-top: .12rem; }
+.project-note-card:is(:hover,:focus-visible) { text-decoration: none; }
+.project-file { grid-column: 1; margin-top: .14rem; color: var(--accent); }
+.project-note-title { grid-column: 2; font-weight: 650; font-size: 1rem; line-height: 1.6; }
+.project-note-sum { grid-column: 2; font-size: .88rem; line-height: 1.7; color: var(--fg-2); }
+.project-go { grid-area: 1 / 3 / 3; align-self: center; color: var(--fg-3); }
+.project-note-card:is(:hover,:focus-visible) .project-note-title {
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+    text-underline-offset: .22em;
+}
+.project-note-card:is(:hover,:focus-visible) .project-go { color: var(--accent); }
+@media (prefers-reduced-motion:no-preference) {
+    .project-go { transition: transform .16s ease; }
+    .project-note-card:hover .project-go { transform: translateX(3px); }
+}
+@media (max-width: 540px) {
+    .project-wrap { padding-inline: 1rem; }
+    .project .project-steps > li { --gutter: 2.1rem; padding-inline-start: 0; }
+    .project-steps .project-topic { padding-inline-start: var(--gutter); gap: .5rem; }
+    .project-steps > li::before { font-size: 1.13rem; }
+    .project-step-text:not(:has(.project-topic)) { padding-inline-start: var(--gutter); }
+    .project-metrics { padding-inline: .8rem; }
+    .project-note-card { column-gap: .6rem; }
 }
 
 .project-list,
@@ -3877,48 +3900,6 @@ html[data-read-size='lg'] .markdown {
     background: var(--bg-2);
     border-radius: 4px;
     padding: 0.05rem 0.3rem;
-}
-
-/* 「i」：点开看这一条的细节（旧静态站就是这个按钮，注解不占版面） */
-.note-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 16px;
-    height: 16px;
-    margin-left: 0.4rem;
-    padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 50%;
-    background: var(--bg);
-    color: var(--fg-3);
-    font-family: var(--mono);
-    font-size: 10px;
-    line-height: 1;
-    cursor: pointer;
-    vertical-align: 1px;
-}
-
-.note-btn:hover {
-    border-color: var(--fg-2);
-    color: var(--fg);
-    background: var(--bg-2);
-}
-
-/* 步骤正文：有细节时整行可点，点开的是同一个弹窗 */
-.project-step-text.step-open {
-    cursor: pointer;
-}
-
-.project-step-text.step-open:hover {
-    text-decoration: underline dotted;
-    text-underline-offset: 3px;
-}
-
-.project-step-text.step-open:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: 2px;
-    border-radius: 3px;
 }
 
 /* 弹窗里的示意图：撑满宽度，别让它撑破对话框 */
@@ -4265,12 +4246,13 @@ html[data-read-size='lg'] .markdown {
 
 .study-panel a {
     font-size: 0.8rem;
-    color: #58a6ff;
-    text-decoration: none;
+    color: var(--fg-2);
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 .study-panel a:hover {
-    text-decoration: underline;
+    color: var(--fg);
 }
 
 /* 不依赖浏览器对 dialog 的默认隐藏：WebView 里没 open 时会露出里面的空 img */
@@ -7523,7 +7505,7 @@ html[data-theme='dark'] .cl-latest {
 }
 
 .ai-keyrow a {
-    color: #58a6ff;
+    color: var(--fg-2);
     font-size: 0.75rem;
     text-decoration: none;
 }
@@ -8032,10 +8014,10 @@ html[data-theme='dark'] .cl-latest {
 }
 
 
-/* 左侧站点导航和笔记书架。浅色采用蓝白配色，其余手动主题沿用设置。 */
+/* 左侧站点导航和笔记书架。浅色采用纸白、炭灰与低饱和松绿，其余主题沿用各自设置。 */
 html[data-theme="light"] {
-    --bg:#fff; --doc-bg:#fff; --bg-2:#f4f7fc; --fg:#182033; --fg-2:#495467;
-    --fg-3:#66738a; --line:#dce3ee; --accent:#2156ec; --accent-soft:#e6edff;
+    --bg:#fff; --doc-bg:#fff; --bg-2:#f5f7f5; --fg:#252a28; --fg-2:#525b57;
+    --fg-3:#66716b; --line:#dfe5e1; --accent:#326652; --accent-soft:#e8f2ec;
 }
 html[data-bg="aurora"][data-theme="light"] body:not(.settings-body) {background:#fff}
 .site-header .nav-icon {display:none}
@@ -8062,7 +8044,7 @@ html[data-bg="aurora"][data-theme="light"] body:not(.settings-body) {background:
 :is(.notes-index,.note-reader) .with-tree.with-tree {display:block;padding:clamp(16px,2.6vw,40px);max-width:1320px;margin:auto}
 .desk-heading,.reader-tools {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .desk-heading h1 {margin:0 auto 0 0;font:700 clamp(1.6rem,2.5vw,2.2rem)/1.3 system-ui,sans-serif}
-.desk-create,.primary-action {background:#2355ed;color:white!important;border-radius:7px;padding:.55rem 1rem;font-weight:600;white-space:nowrap}
+.desk-create,.primary-action {background:#326652;color:white!important;border-radius:7px;padding:.55rem 1rem;font-weight:600;white-space:nowrap}
 .note-search,.library-tools details,.reader-tools details {position:relative}
 .note-search input,.library-tools summary,.reader-tools summary,.reader-tools button {border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);padding:.42rem .72rem;font:inherit}
 .note-search input {width:min(220px,100%)}
@@ -8100,7 +8082,7 @@ html.nav-opening::after {
 .read-banner h2 a {color:var(--fg)}
 .read-banner p {color:var(--fg-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .read-banner>.primary-action {margin-left:auto}
-.paper-icon {display:grid;place-items:center;flex:none;width:76px;height:76px;border-radius:12px;background:linear-gradient(135deg,#829cff,#204de3);color:white;font-size:40px}
+.paper-icon {display:grid;place-items:center;flex:none;width:76px;height:76px;border-radius:12px;background:linear-gradient(135deg,#8bb6a2,#396c5b);color:white;font-size:40px}
 .library-tools {display:flex;gap:.5rem;align-items:flex-start;margin-bottom:.85rem}
 .library-tools summary,.reader-tools summary {cursor:pointer}
 .notes-index .group-grid {display:block;max-width:none}
@@ -8237,8 +8219,8 @@ html.nav-opening::after {
 .note-writer label {display:grid; gap:.4rem;}
 .note-writer textarea {width:100%; resize:vertical; font:inherit; line-height:1.6;}
 
-.note-writer .stack button[data-auth] {background:#244dc7; color:#fff; border:1px solid #244dc7;}
-.note-writer .stack button[data-auth]:hover {background:#173bab; color:white;}
+.note-writer .stack button[data-auth] {background:#326652; color:#fff; border:1px solid #326652;}
+.note-writer .stack button[data-auth]:hover {background:#254f40; color:white;}
 
 #guest-assistant-login {box-sizing:border-box; max-width:min(26rem,92vw); padding:1.5rem; border:1px solid var(--line); border-radius:14px; background:var(--doc-bg); color:var(--fg);}
 #guest-assistant-login::backdrop {background:rgb(18 28 45 / 40%);}
@@ -8359,9 +8341,9 @@ html.nav-opening::after {
     cursor: pointer;
 }
 .assistant-name-dialog button[data-default] {background: var(--bg-2); color: var(--fg);}
-.assistant-name-dialog button[type="submit"] {background: #244dc7; border-color: #244dc7; color: white;}
+.assistant-name-dialog button[type="submit"] {background: #326652; border-color: #326652; color: white;}
 .assistant-name-dialog button:hover {border-color: var(--accent); color: var(--accent);}
-.assistant-name-dialog button[type="submit"]:hover {background: #193ead; color: white;}
+.assistant-name-dialog button[type="submit"]:hover {background: #254f40; color: white;}
 .assistant-name-dialog button:focus-visible {outline: 2px solid var(--accent); outline-offset: 2px;}
 @media (max-width: 400px) {
     .assistant-name-dialog .guest-assistant-actions {grid-template-columns: 1fr;}
@@ -8378,7 +8360,7 @@ button.ai-rename:hover {text-decoration:underline;}
 .login-card,
 .management {
     --control-radius: 10px;
-    --action-blue: #244dc7;
+    --action-fill: #326652;
     --card-shadow: 0 18px 55px -32px rgb(18 36 72 / 35%);
 }
 #guest-assistant-login {
@@ -8418,7 +8400,7 @@ button.ai-rename:hover {text-decoration:underline;}
 #guest-assistant-login a:not(.primary-action) {background: var(--accent-soft); color: var(--accent);}
 #guest-assistant-login .guest-assistant-actions a.primary-action,
 .login-card .stack button[type="submit"],
-.management :is(.btn-new, .btn-primary) {background: var(--action-blue); border-color: var(--action-blue); color: white;}
+.management :is(.btn-new, .btn-primary) {background: var(--action-fill); border-color: var(--action-fill); color: white;}
 #guest-assistant-login .guest-assistant-actions :is(button,a):hover,
 .management :is(.btn-new,.btn-ghost,.btn-primary):hover,
 .login-card button[type="submit"]:hover {border-color: var(--accent); filter: brightness(.95);}
@@ -8742,7 +8724,7 @@ button.ai-rename:hover {text-decoration:underline;}
 .group-reader .rec-list .rec-main {display:block;position:relative;padding-left:1rem;border-inline-start:3px solid color-mix(in srgb,var(--shelf-ink) 58%,var(--line));}
 .group-reader .rec-title {display:inline;font-weight:730;line-height:1.45;font-size:clamp(1.06rem,1.8vw,1.22rem);}
 .group-reader .rec-main :is(.rec-preview,.rec-locked) {margin:.55rem 0 0;font-size:.87rem;line-height:1.65;}
-.group-reader .rec-main .rec-preview,.explore-shelf .tpl-summary,.item-list .item-summary,.project-note-sum,.read-banner p {
+.group-reader .rec-main .rec-preview,.explore-shelf .tpl-summary,.item-list .item-summary,.read-banner p {
     display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;
 }
 .group-reader .rec-foot {display:flex;align-items:center;justify-content:flex-end;gap:.65rem;border-top:1px solid var(--line);padding-top:.65rem;}
