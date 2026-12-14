@@ -5,7 +5,7 @@
     const select = root.querySelector('#review-note');
     const options = Array.from(root.querySelectorAll('.picker-option'));
     select.addEventListener('practice-note-selected', event => selectNote(event.detail));
-    const selfTab = document.getElementById('self-practice-tab');
+    const relatedTabs = document.querySelectorAll('#self-practice-tab, #drill-tab');
     const paper = root.querySelector('#review-paper');
     const status = root.querySelector('#review-status');
     const account = document.querySelector('meta[name="user-name"]').content;
@@ -46,9 +46,12 @@
     function selectNote(option) {
         for (const state of practices.values()) state.pane.hidden = state.slug !== option.value;
         select.value = option.value;
-        const selfUrl = new URL(selfTab.href);
-        selfUrl.searchParams.set('note', option.value);
-        selfTab.href = selfUrl.href;
+        for (const tab of relatedTabs) {
+            const url = new URL(tab.href);
+            url.searchParams.set('note', option.value);
+            tab.href = url.href;
+        }
+        select.querySelector('.picker-change').textContent = '更换';
         root.querySelector('#picker-current').textContent = option.querySelector('.picker-title').textContent;
         for (const row of options) row.setAttribute('aria-pressed', String(row === option));
         saveDraft(selectionKey, option.value);

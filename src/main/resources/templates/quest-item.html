@@ -10,7 +10,7 @@
 
     <article class="practice-sheet">
     <header class="quest-level-head">
-        <p class="quest-crumb" th:if="${starterExercise}">知识考核 · 首次自测</p>
+        <p class="quest-crumb" th:if="${starterExercise}">学习中心 · 首次自测</p>
         <p class="quest-crumb" th:if="${!starterExercise and chapterTitle != null and chapterTitle != item.title}" th:text="${chapterTitle}">Java 基础</p>
         <h1 th:text="${item.title}">题目</h1>
         <p class="quest-meta" th:unless="${starterExercise}">

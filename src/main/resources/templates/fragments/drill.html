@@ -9,6 +9,11 @@
             </div>
             <button type="button" class="drill-close" aria-label="关闭考考我">×</button>
         </div>
+        <th:block th:replace="~{fragments/drill :: exercise}"></th:block>
+    </dialog>
+    <script defer th:src="${@uiAssets.url('js/drill.js')}"></script>
+</th:block>
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="exercise">
         <div class="drill-scroll">
             <div id="drill-content" aria-live="polite"></div>
             <p id="drill-error" role="alert" hidden></p>
@@ -25,6 +30,4 @@
                 <button type="submit" id="drill-submit">开始出题</button>
             </div>
         </form>
-    </dialog>
-    <script defer th:src="${@uiAssets.url('js/drill.js')}"></script>
 </th:block>

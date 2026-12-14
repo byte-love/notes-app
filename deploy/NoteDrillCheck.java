@@ -2,6 +2,9 @@ package cn.bytelove.notes.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpSession;
+import cn.bytelove.notes.repo.ContentItemRepository;
+import cn.bytelove.notes.web.QuestController;
+import org.springframework.ui.ExtendedModelMap;
 import org.springframework.web.server.ResponseStatusException;
 import java.lang.reflect.Proxy;
 import java.util.*;
@@ -19,7 +22,46 @@ public class NoteDrillCheck {
     static final Source source = new Source("示例", "/notes/one", "对话页采用 SSE 推送，表格采用 WebSocket。");
     static void check(boolean ok) { if (!ok) throw new AssertionError(); }
 
+    static void learningCenter() {
+        var viewers = new ViewerService(null) {
+            @Override public VisibilityService.Viewer current(org.springframework.security.core.Authentication auth) {
+                return new VisibilityService.Viewer(7L, false, true);
+            }
+        };
+        var project = new ContentItemRepository.DrillChoice() {
+            public String getSlug() { return "project"; }
+            public String getTitle() { return "无原题的项目"; }
+            public String getKind() { return "PROJECT"; }
+        };
+        var items = (ContentItemRepository) Proxy.newProxyInstance(ContentItemRepository.class.getClassLoader(),
+                new Class[]{ContentItemRepository.class}, (proxy, method, args) -> {
+                    check(args[0].equals(7L));
+                    return switch (method.getName()) {
+                        case "findDrillChoices" -> List.of(project);
+                        case "findPracticeCandidates" -> List.of();
+                        default -> throw new AssertionError(method);
+                    };
+                });
+        var controller = new QuestController(null, null, items, viewers, null, mapper);
+        for (String tab : List.of("self", "ai", "drill")) {
+            var model = new ExtendedModelMap();
+            check(controller.index(null, tab, null, 0, model, null).equals("quest"));
+            check(model.get("drillTab").equals(tab.equals("drill")));
+            check(model.get("aiTab").equals(tab.equals("ai")));
+            check(((List<?>) model.get("reviewNotes")).size() == (tab.equals("drill") ? 1 : 0));
+        }
+        var chosen = new ExtendedModelMap();
+        controller.index(null, "drill", "project", 0, chosen, null);
+        check(chosen.get("selectedTitle").equals(project.getTitle()));
+        try {
+            controller.index(null, "drill", "missing", 0, new ExtendedModelMap(), null);
+            throw new AssertionError();
+        } catch (ResponseStatusException expected) { check(expected.getStatusCode().value() == 404); }
+        System.out.println("PASS learning center modes, no-paper project, owner scope and unknown selection");
+    }
+
     public static void main(String[] args) throws Exception {
+        learningCenter();
         var sources = List.of(source);
         var start = step(session, 1, "one", new Input(null,0,"",null), f -> sources,
                 (p,d) -> mapper.createObjectNode().put("question","对话页怎么推送？"));

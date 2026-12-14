@@ -1,7 +1,9 @@
 (() => {
     const dialog = document.querySelector('#drill');
     const opener = document.querySelector('.drill-open');
-    if (!dialog || !opener) return;
+    if (!dialog) return;
+    const inline = dialog.classList.contains('drill-inline');
+    if (!inline && !opener) return;
     const get = id => dialog.querySelector('#drill-' + id);
     const content = get('content'), form = get('controls'), answer = get('answer'), focus = get('focus');
     const submit = get('submit'), finish = get('finish'), reset = get('reset'), error = get('error');
@@ -51,9 +53,9 @@
         error.hidden = true;
         content.replaceChildren();
         if (!view) {
-            content.append(node('h3', '合上笔记，试试能讲清多少。'),
-                node('p', '一共 3 轮。我会根据你的回答继续追问，最后对照笔记，帮你分清哪里没讲全、哪里理解错了。'),
-                node('p', '开始后，笔记及关联说明的摘录和回答将交给 DeepSeek 处理，使用你的助手额度。', 'drill-muted'));
+            if (!inline) content.append(node('h3', '合上笔记，试试能讲清多少。'),
+                node('p', '一共 3 轮。我会根据你的回答继续追问，最后对照笔记，帮你分清哪里没讲全、哪里理解错了。'));
+            content.append(node('p', '开始后，笔记及关联说明的摘录和回答将交给 DeepSeek 处理，使用你的助手额度。', 'drill-muted'));
         } else if (recap) {
             const count = key => view.turns.filter(t => t.status === key).length;
             content.append(node('h3', '本次复盘'), node('p', '已答 ' + view.turns.length + ' 轮 · ' +
@@ -69,16 +71,26 @@
         }
         controls();
         content.parentElement.scrollTop = 0;
-        if (dialog.open && view && !recap) answer.focus({preventScroll:true});
+        if ((inline || dialog.open) && view && !recap) answer.focus({preventScroll:true});
+        if (inline && view) content.scrollIntoView({block:'start'});
     }
-    opener.onclick = () => {
-        get('heading').textContent = (window.AssistantName?.get() || '笔记助手') + ' · 考考我';
-        dialog.showModal();
-        window.AssistantName?.sync().then(name => {
-            if (name) get('heading').textContent = name + ' · 考考我';
-        }).catch(() => {});
-    };
-    dialog.querySelector('.drill-close').onclick = () => dialog.close();
+    if (inline) {
+        // 点击已选页签只回到练习，避免重载导致本轮回答和复盘丢失。
+        document.getElementById('drill-tab').addEventListener('click', e => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            dialog.scrollIntoView({block:'nearest'});
+        });
+    } else {
+        opener.onclick = () => {
+            get('heading').textContent = (window.AssistantName?.get() || '笔记助手') + ' · 考考我';
+            dialog.showModal();
+            window.AssistantName?.sync().then(name => {
+                if (name) get('heading').textContent = name + ' · 考考我';
+            }).catch(() => {});
+        };
+        dialog.querySelector('.drill-close').onclick = () => dialog.close();
+    }
     finish.onclick = () => { recap = true; render(); };
     reset.onclick = () => {
         view = null;

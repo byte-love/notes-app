@@ -111,3 +111,18 @@ body:has(#drill[open]) { overflow:hidden; }
     #drill .drill-actions { margin-top:10px; }
     #drill textarea { height:86px; }
 }
+
+#drill.drill-inline {
+    --pad:clamp(1rem,4vw,2rem);
+    width:auto; max-height:none; border:none; box-shadow:none; border-radius:0; overflow:visible;
+}
+#drill.drill-inline .drill-scroll { padding:0 var(--pad) 1rem; overflow:visible; }
+#drill.drill-inline .drill-muted:first-child { margin:0; }
+#drill.drill-inline #drill-content { scroll-margin-top:6rem; }
+/* 内嵌练习的右下角留给悬浮助手，同时保留键盘操作顺序。 */
+#drill.drill-inline #drill-submit { margin-left:0; }
+#drill.drill-inline .drill-actions { padding-inline-end:clamp(52px, 10vw, 84px); }
+#drill.drill-inline #drill-status:empty { display:none; }
+#drill.drill-inline #drill-submit:hover { filter:brightness(.92); }
+#drill button:focus-visible { outline:2px solid var(--fg); outline-offset:2px; }
+#drill button:active:not(:disabled) { transform:translateY(1px); }

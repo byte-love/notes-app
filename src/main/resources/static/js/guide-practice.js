@@ -98,7 +98,7 @@
         }]]);
     }
     function quiz() {
-        step('点击站点导航的「知识考核」。', [[nav('/quest'), () => {
+        step('点击站点导航的「学习中心」。', [[nav('/quest'), () => {
             view('chapters');
             step('打开「网络与 Web」章节。', [['.quest-chapter', () => {
                 view('levels');

@@ -1,18 +1,19 @@
 <!doctype html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <body>
-<div th:fragment="picker(selfMode)" class="practice-picker">
-    <span class="picker-label" id="picker-label">练习笔记</span>
+<div th:fragment="picker(selfMode)" class="practice-picker"
+     th:with="prompt=${drillTab ? '选择笔记或项目' : '选择练习笔记'}">
+    <span class="picker-label" id="picker-label" th:text="${drillTab ? '出题范围' : '练习笔记'}">练习笔记</span>
     <button type="button" id="review-note" class="picker-trigger" aria-haspopup="dialog"
             aria-expanded="false" aria-controls="review-picker" aria-labelledby="picker-label picker-current"
             th:value="${selectedNote ?: ''}">
         <span class="picker-book" aria-hidden="true"></span>
-        <strong id="picker-current" th:text="${selectedTitle ?: '选择练习笔记'}">选择练习笔记</strong>
-        <span class="picker-change" aria-hidden="true">选择</span>
+        <strong id="picker-current" th:text="${selectedTitle ?: prompt}">选择练习笔记</strong>
+        <span class="picker-change" aria-hidden="true" th:text="${selectedNote != null ? '更换' : '选择'}">选择</span>
     </button>
     <dialog id="review-picker" aria-labelledby="picker-heading">
         <div class="picker-head">
-            <h2 id="picker-heading">选择练习笔记</h2>
+            <h2 id="picker-heading" th:text="${prompt}">选择练习笔记</h2>
             <button type="button" class="picker-close" aria-label="关闭选择器">
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <path d="M4.5 4.5l15 15m0-15l-15 15" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"/>
@@ -24,10 +25,10 @@
         </div>
         <div class="picker-list" aria-label="可练习的笔记">
             <button th:each="note : ${reviewNotes}" type="button" class="picker-option" th:value="${note.slug()}"
-                    th:attr="aria-pressed=${note.slug() == selectedNote},data-open-url=${selfMode} ? @{/quest(note=${note.slug()})} : null">
+                    th:attr="aria-pressed=${note.slug() == selectedNote},data-open-url=${drillTab} ? @{/quest(tab='drill',note=${note.slug()})} : (${selfMode} ? @{/quest(note=${note.slug()})} : null)">
                 <span class="picker-book" aria-hidden="true"></span>
                 <span class="picker-title" th:text="${note.title()}"></span>
-                <span class="picker-count" th:text="|${note.questionCount()} 题|"></span>
+                <span class="picker-count" th:text="${note.badge()}"></span>
                 <span class="picker-mark" aria-hidden="true"></span>
             </button>
         </div>

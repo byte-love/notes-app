@@ -31,7 +31,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 知识考核：章节进度 + 一题一关（读 → 背 → 考）。
+ * 学习中心：章节进度 + 一题一关（读 → 背 → 考）。
  * <p>
  * 只考自己空间里的内容，游客没有入口（八股是 MEMBER 可见，本来就进不来）。
  */
@@ -67,10 +67,16 @@ public class QuestController {
         }
         boolean chapterTab = chapter != null || "chapters".equals(tab);
         boolean aiTab = !chapterTab && "ai".equals(tab);
+        boolean drillTab = !chapterTab && "drill".equals(tab);
+        model.addAttribute("drillTab", drillTab);
         model.addAttribute("chapterTab", chapterTab);
         model.addAttribute("aiTab", aiTab);
         model.addAttribute("tabActive", "quest");
-        model.addAttribute("pageTitle", "知识考核");
+        model.addAttribute("pageTitle", "学习中心");
+        if (drillTab) {
+            loadDrillNotes(model, viewer.userId(), note);
+            return "quest";
+        }
         if (!chapterTab) {
             loadPracticeNotes(model, viewer.userId(), note, aiTab, question);
             return "quest";
@@ -107,7 +113,23 @@ public class QuestController {
         return "redirect:/quest";
     }
 
-    public record PracticeNote(String slug, String title, int questionCount) {}
+    public record PracticeNote(String slug, String title, String badge) {}
+
+    private void loadDrillNotes(Model model, long owner, String note) {
+        var choices = items.findDrillChoices(owner).stream()
+                .map(i -> new PracticeNote(i.getSlug(), i.getTitle(),
+                        "PROJECT".equals(i.getKind()) ? "项目" : "笔记"))
+                .toList();
+        model.addAttribute("reviewNotes", choices);
+        if (note == null || note.isBlank()) {
+            model.addAttribute("recentNotes", choices.stream().limit(3).toList());
+            return;
+        }
+        var selected = choices.stream().filter(i -> i.slug().equals(note)).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        model.addAttribute("selectedNote", selected.slug());
+        model.addAttribute("selectedTitle", selected.title());
+    }
 
     private void loadPracticeNotes(Model model, long owner, String note, boolean aiTab, int question) {
         List<PracticeNote> choices = new ArrayList<>();
@@ -115,7 +137,7 @@ public class QuestController {
         for (ContentItem item : items.findPracticeCandidates(owner)) {
             NoteReview review = NoteReview.fromNote(owner, item, mapper);
             if (review == null) continue;
-            choices.add(new PracticeNote(item.getSlug(), item.getTitle(), review.questions().size()));
+            choices.add(new PracticeNote(item.getSlug(), item.getTitle(), review.questions().size() + " 题"));
             if (item.getSlug().equals(note)) selected = review;
         }
         model.addAttribute("reviewNotes", choices);

@@ -46,7 +46,7 @@
         try {
             p = JSON.parse(read(posKey(id)) || 'null');
         } catch (e) {}
-        if (!p) return;
+        if (!p) return clamp(el);
         el.style.left = p.x + 'px';
         el.style.top = p.y + 'px';
         el.style.right = 'auto';
@@ -138,7 +138,9 @@
         if (isHidden(id)) el.hidden = true;
         restorePos(el, id);
         window.addEventListener('resize', () => {
-            clamp(el);
+            // 窄屏临时把助手挤到边缘，恢复宽屏时以用户保存的位置为准。
+            if (id === 'assistant' && !drag && !el.hidden) restorePos(el, id);
+            else clamp(el);
             if (anchor === el) placeMenu();
         });
 
