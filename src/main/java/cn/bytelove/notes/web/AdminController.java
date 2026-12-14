@@ -11,12 +11,13 @@ import cn.bytelove.notes.service.NoteTreeService;
 import cn.bytelove.notes.service.ProjectMetaService;
 import cn.bytelove.notes.service.TagService;
 import cn.bytelove.notes.service.TrashService;
+import cn.bytelove.notes.service.SupplementService;
 import cn.bytelove.notes.service.ViewerService;
 import cn.bytelove.notes.service.VisibilityService.Viewer;
 import cn.bytelove.notes.web.form.ContentForm;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Value;
+import cn.bytelove.notes.service.NoteImages;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -33,9 +34,6 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -47,7 +45,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -69,14 +66,8 @@ public class AdminController {
     /** 一次渲染多少行；剩下的滚动加载 */
     private static final int ADMIN_BATCH = 60;
 
-    /** 正文编辑器插图的上限和允许的扩展名（不收 svg：里面能带脚本）。 */
-    private static final long MAX_UPLOAD = 8L * 1024 * 1024;
-    private static final Set<String> IMAGE_EXT = Set.of("png", "jpg", "jpeg", "gif", "webp");
-
-    /** 上传目录：静态资源映射把整个 /srv/data/uploads 挂出来了，所以这里存进去就能用 /media/... 访问。 */
-    @Value("${notes.media-dir:/srv/data/uploads/media}")
-    private String mediaDir;
-
+    private final SupplementService supplements;
+    private final NoteImages images;
     private final ContentItemRepository items;
     private final NoteTreeService tree;
     private final ViewerService viewers;
@@ -87,10 +78,12 @@ public class AdminController {
     private final CategoryService categories;
     private final cn.bytelove.notes.repo.AdminPages adminPages;
 
-    public AdminController(ContentItemRepository items, NoteTreeService tree, ViewerService viewers,
+    public AdminController(SupplementService supplements, NoteImages images, ContentItemRepository items, NoteTreeService tree, ViewerService viewers,
                            ProjectMetaService meta, TrashService trash, TagService tags,
                            MarkdownRenderer markdown, CategoryService categories, cn.bytelove.notes.repo.AdminPages adminPages) {
+        this.supplements = supplements;
         this.adminPages = adminPages;
+        this.images = images;
         this.items = items;
         this.tree = tree;
         this.viewers = viewers;
@@ -121,6 +114,8 @@ public class AdminController {
     public String list(@RequestParam(required = false) String kind,
                        @RequestParam(required = false) Integer range,
                        @RequestParam(required = false) String q,
+                       @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(defaultValue = "5") int size,
                        @RequestParam(required = false) Integer from,
                        @RequestParam(defaultValue = "false") boolean fragment,
                        Model model, Authentication auth, HttpServletRequest request) {
@@ -131,8 +126,15 @@ public class AdminController {
         String needle = (q == null || q.isBlank()) ? null : q.trim().toLowerCase(Locale.ROOT);
 
         Long ownerId = viewer.admin() ? null : viewer.userId();
-        int start = Math.max(0, from == null ? 0 : from);
-        var found = adminPages.rows(ownerId, filterKind, since, needle, start, ADMIN_BATCH + 1);
+        List<Integer> sizes = List.of(5, 10, 20, 50);
+        int pageSize = sizes.contains(size) ? size : 5;
+        model.addAttribute("sizes", sizes);
+        model.addAttribute("pageSize", pageSize);
+        long total = fragment ? 0 : adminPages.count(ownerId, filterKind, since, needle);
+        long pages = Math.max(1L, Math.ceilDiv(total, pageSize));
+        long currentPage = Math.clamp((long) page, 1L, pages);
+        int start = fragment ? Math.max(0, from == null ? 0 : from) : Math.toIntExact((currentPage - 1) * pageSize);
+        var found = adminPages.rows(ownerId, filterKind, since, needle, start, fragment ? ADMIN_BATCH + 1 : pageSize);
         // 每行要用到的值在这里一次性算好：模板里 #temporals.format 每行都会新建一次
         // formatter，300 多行加起来是几十毫秒；枚举的 label、URL 也一样
         List<AdminRow> rows = new ArrayList<>(found.size());
@@ -145,7 +147,11 @@ public class AdminController {
         if (more) rows.remove(ADMIN_BATCH);
         model.addAttribute("rows", rows);
         model.addAttribute("nextFrom", more ? (long) start + ADMIN_BATCH : null);
-        if (!fragment) model.addAttribute("total", adminPages.count(ownerId, filterKind, since, needle));
+        model.addAttribute("total", total);
+        model.addAttribute("page", currentPage);
+        model.addAttribute("pages", pages);
+        model.addAttribute("firstPageLink", Math.max(1L, currentPage - 2));
+        model.addAttribute("lastPageLink", Math.min(pages, currentPage + 2));
         model.addAttribute("baseUrl", request.getContextPath() + "/admin" + querySuffix(filterKind, range, q));
         // 行内链接自己拼 URL（模板里 @{} 每行两个，313 行要多花几十毫秒）；
         // #request 在 Thymeleaf 3.1 里默认不给了，所以从控制器传 contextPath
@@ -251,7 +257,7 @@ public class AdminController {
         categories.attachDefault(item);
         ContentItem saved = items.save(item);
         saveProjectDoc(saved, form);
-        applySupplement(saved, form);
+        supplements.save(saved, form.getSupplementTitle(), form.getSupplementBody());
         tags.retag(saved.getId(), saved.getTitle(), saved.getBody());
         return "redirect:/admin";
     }
@@ -288,6 +294,7 @@ public class AdminController {
         model.addAttribute("itemId", id);
         model.addAttribute("editing", true);
         model.addAttribute("parents", parentOptions(id, item.getOwnerId()));
+        studyEditLink(item, model, request);
         // 从正文页点进来时，返回和保存后都回那一页
         String backPath = safeBack(back, basePathOf(item) + "/" + item.getSlug());
         model.addAttribute("back", backPath);
@@ -296,12 +303,15 @@ public class AdminController {
     }
 
     @PostMapping("/{id}/edit")
+    @org.springframework.transaction.annotation.Transactional
     public String edit(@PathVariable Long id, @Valid @ModelAttribute("form") ContentForm form,
                        BindingResult binding, Model model, Authentication auth,
                        @RequestParam(name = "back", required = false) String back,
                        HttpServletRequest request) {
         Viewer viewer = viewers.current(auth);
-        ContentItem item = owned(id, viewer);
+        ContentItem item = items.lockOwnedNote(id, viewer.userId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        boolean study = item.hasCanonicalStudySheet();
 
         if (!item.getSlug().equals(form.getSlug())
                 && items.existsByOwnerIdAndSlug(item.getOwnerId(), form.getSlug())) {
@@ -317,7 +327,10 @@ public class AdminController {
         if (!meta.isValid(form.getProjectDoc())) {
             binding.rejectValue("projectDoc", "invalid", "项目字段不是合法的 JSON");
         }
-        if (!form.isFolder() && (form.getBody() == null || form.getBody().isBlank())) {
+        if (study && (form.getKind() != item.getKind() || form.isFolder())) {
+            binding.rejectValue("kind", "study", "试卷必须保留为可阅读的笔记");
+        }
+        if (!study && !form.isFolder() && (form.getBody() == null || form.getBody().isBlank())) {
             binding.rejectValue("body", "blank", "正文不能为空");
         }
         String backPath = safeBack(back, basePathOf(item) + "/" + item.getSlug());
@@ -325,6 +338,7 @@ public class AdminController {
             model.addAttribute("editing", true);
             model.addAttribute("itemId", id);
             model.addAttribute("parents", parentOptions(id, item.getOwnerId()));
+            studyEditLink(item, model, request);
             model.addAttribute("back", backPath);
             model.addAttribute("backUrl", request.getContextPath() + backPath);
             return "admin/form";
@@ -336,7 +350,7 @@ public class AdminController {
         item.setSlug(form.getSlug());
         item.setTitle(form.getTitle());
         item.setSummary(form.getSummary());
-        item.setBody(bodyOf(form));
+        if (!study) item.setBody(bodyOf(form));
         item.setVisibility(form.getVisibility());
         item.setParentId(form.getParentId());
         item.setSortOrder(form.getSortOrder() == null ? 0 : form.getSortOrder());
@@ -350,10 +364,16 @@ public class AdminController {
         }
         ContentItem saved = items.save(item);
         saveProjectDoc(saved, form);
-        applySupplement(saved, form);
+        supplements.save(saved, form.getSupplementTitle(), form.getSupplementBody());
         tags.retag(saved.getId(), saved.getTitle(), saved.getBody());
         // 保存后直接回文章页看效果，不用再从列表里找一遍
         return "redirect:" + safeBack(back, basePathOf(saved) + "/" + saved.getSlug());
+    }
+
+    private void studyEditLink(ContentItem item, Model model, HttpServletRequest request) {
+        if (item.hasCanonicalStudySheet()) {
+            model.addAttribute("studyEditUrl", request.getContextPath() + basePathOf(item) + "/" + item.getSlug());
+        }
     }
 
     /**
@@ -363,24 +383,8 @@ public class AdminController {
     @PostMapping("/upload")
     @ResponseBody
     public Map<String, String> upload(@RequestParam("file") MultipartFile file,
-                                      HttpServletRequest request) throws IOException {
-        if (file == null || file.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "没有收到文件");
-        }
-        if (file.getSize() > MAX_UPLOAD) {
-            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "图片超过 8MB");
-        }
-        String original = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
-        int dot = original.lastIndexOf('.');
-        String ext = dot < 0 ? "" : original.substring(dot + 1).toLowerCase(Locale.ROOT);
-        if (!IMAGE_EXT.contains(ext)) {
-            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "只收 png / jpg / gif / webp");
-        }
-        Path dir = Paths.get(mediaDir, "notes");
-        Files.createDirectories(dir);
-        String name = UUID.randomUUID().toString().replace("-", "").substring(0, 16) + "." + ext;
-        file.transferTo(dir.resolve(name).toFile());
-        return Map.of("url", request.getContextPath() + "/media/notes/" + name);
+                                      Authentication auth, HttpServletRequest request) throws IOException {
+        return Map.of("url", request.getContextPath() + images.store(viewers.current(auth).userId(), file));
     }
 
     /** 编辑器右栏的实时预览：跟正文页同一个渲染器，看到的排版就是发出去的样子。 */
@@ -460,7 +464,7 @@ public class AdminController {
         ContentForm form = new ContentForm();
         form.setSupplementTitle(title);
         form.setSupplementBody(body);
-        applySupplement(item, form);
+        supplements.save(item, form.getSupplementTitle(), form.getSupplementBody());
         return "redirect:" + basePathOf(item) + "/" + item.getSlug();
     }
 
@@ -484,8 +488,12 @@ public class AdminController {
     }
 
     private ContentItem storeBody(Long id, String body, Authentication auth) {
-        ContentItem item = owned(id, viewers.current(auth));
+        ContentItem item = items.lockOwnedNote(id, viewers.current(auth).userId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (body != null) {
+            if (item.hasCanonicalStudySheet()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "请在试卷阅读页按题修改");
+            }
             item.setBody(body);
             // 摘要一直空着的话，用正文第一句补上：广场卡片上那行简介是从摘要来的，
             // 空着的话卡片上就什么都没有；已经写过摘要的不动
@@ -666,72 +674,4 @@ public class AdminController {
         return items.findFirstBySupplementOfIdOrderBySortOrderAscIdAsc(item.getId()).orElse(null);
     }
 
-    /**
-     * 「补充笔记」：编辑页里当场写一段（通常是 AI 整理好的），保存时建成挂在本文下面的一篇，
-     * 正文末尾就会多一张卡片。已经挂着的那篇就地更新；这次留空就把原来那篇挪进回收站。
-     */
-    private void applySupplement(ContentItem item, ContentForm form) {
-        String body = form.getSupplementBody() == null ? "" : form.getSupplementBody().trim();
-        ContentItem attached = attachedNote(item);
-        if (body.isEmpty()) {
-            if (attached != null) {
-                attached.setSupplementOfId(null);
-                items.save(attached);
-                trash.softDelete(attached.getId(), attached.getOwnerId());
-            }
-            return;
-        }
-        String title = supplementTitleOf(form.getSupplementTitle(), body, item);
-        if (attached == null) {
-            // 类型、可见性、排序都跟着本体走：卡片只在同类型之间渲染，权限也不该比本体更宽
-            ContentItem note = new ContentItem(item.getOwnerId(), item.getKind(),
-                    uniqueSupplementSlug(item.getOwnerId(), item.getSlug() + "-detail"),
-                    title, null, body, item.getVisibility());
-            note.setParentId(item.getParentId());
-            note.setCategoryId(item.getCategoryId());
-            note.setSortOrder(item.getSortOrder());
-            note.setRecommended(item.isRecommended());
-            note.setSupplementOfId(item.getId());
-            ContentItem saved = items.save(note);
-            tags.retag(saved.getId(), saved.getTitle(), saved.getBody());
-            return;
-        }
-        attached.setKind(item.getKind());
-        attached.setTitle(title);
-        attached.setBody(body);
-        attached.setVisibility(item.getVisibility());
-        attached.setRecommended(item.isRecommended());
-        ContentItem saved = items.save(attached);
-        tags.retag(saved.getId(), saved.getTitle(), saved.getBody());
-    }
-
-    /** 标题留空就用正文第一行（去掉 Markdown 的井号、星号），第一行也没字就叫「补充笔记」。 */
-    private static String supplementTitleOf(String raw, String body, ContentItem parent) {
-        if (raw != null && !raw.isBlank()) {
-            return raw.trim();
-        }
-        for (String line : body.split("\\R")) {
-            String text = line.replaceFirst("^\\s*#{1,6}\\s*", "")
-                    .replaceAll("[*_`>#\\-]+", " ").trim();
-            if (!text.isEmpty()) {
-                return text.length() > 40 ? text.substring(0, 40) : text;
-            }
-        }
-        return parent.getTitle() + " · 补充";
-    }
-
-    /** 补充笔记的地址：本体 slug 后面接 -detail，重名了往后挂数字。 */
-    private String uniqueSupplementSlug(Long ownerId, String base) {
-        String slug = base.length() > 60 ? base.substring(0, 60) : base;
-        if (!items.existsByOwnerIdAndSlug(ownerId, slug)) {
-            return slug;
-        }
-        for (int i = 2; i < 1000; i++) {
-            String candidate = slug + "-" + i;
-            if (!items.existsByOwnerIdAndSlug(ownerId, candidate)) {
-                return candidate;
-            }
-        }
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "同名的补充笔记太多了");
-    }
 }

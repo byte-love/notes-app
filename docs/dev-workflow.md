@@ -2,11 +2,33 @@
 
 这个站有两个环境，**所有改动先上测试环境，验收通过再上正式**。
 
+## 界面约定
+
+编辑、保存、练习等功能入口要在默认状态就能一眼看出可操作。用贴合动作的图标、明确的点击区域和克制的底色或描边区分主次，同组按钮对齐，提供悬停、按下及键盘焦点反馈。禁止仅靠换字色、加粗或悬停效果表达功能。正文链接保留轻量的跳转提示。 项目和普通笔记复用 `fragments/layout :: editNote`。
+
+页面入口、列表、练习详情和展开状态都要有清楚的分组、边界、间距与操作反馈。栏目标题沿用统一的页首间距。全站共享底色、正文色和边框，栏目选用各自的低饱和点缀色，用在图标、选中态或重点卡片上。默认蓝白配色保留浅蓝背景、蓝色图标与主按钮。带底色的选中导航可以用蓝色，纯文字链接、折叠和注解用中性墨色。主题用 `--ui-accent` 控制界面强调，文字用 `--accent`。点击提示用箭头、细下划线和焦点反馈。长段落靠主题标题、序号和细线分层，避免逐段套框或只加大间距。样式调整后运行 `node deploy/test-reading-colors.mjs` 并在实际页面检查。验收时沿入口点进详情，在桌面和手机宽度检查内容换行、按钮位置及真实题目的公式排版。练习页还要实际提交作答、打开参考答案和核对反馈区域，检查这些状态新增的控件与配色。
+
 ## 跨电脑接续开发
 
 每轮把代码与简短进度推送到对应分支。测试站使用 `dev`，正式发布使用 `main`。在本分支的 [交接记录](HANDOFF.md) 顶部写明本轮改动、已部署环境、实际验收结果和待办。需要等待收码等人工步骤时先推送进度，验收后再补结果。记录中省略账号凭证、验证码和私人联系方式。
 
+用户已持续授权测试站常规发布及验收（2026-12-07）。发布时可临时加载现有 SSH 身份，备份测试环境、部署并核验，结束后移除临时身份。正式站发布仍以用户明确指令为准。
+
+
 换电脑时先检查工作区是否有本地改动，在项目目录切到目标分支并执行 `git pull --ff-only`，再读交接记录的最新一节。
+
+## 笔记语义搜索
+
+配置 OpenAI 兼容的 Embedding 地址并在目标 PostgreSQL 数据库启用 pgvector 后，「我的笔记」显示「语义搜索」。站内助手的 `search_notes` 同时使用这套检索，命中时返回原文片段和可打开的引用。未配置 Embedding 时，助手继续走现有关键词检索。
+
+| 设置 | 含义 |
+| --- | --- |
+| `NOTES_EMBEDDINGS_URL` | 完整的 Embedding 接口地址，例如 `http://127.0.0.1:17990/v1/embeddings` |
+| `NOTES_EMBEDDINGS_MODEL` | 与服务端一致的模型名，默认为 `BAAI/bge-small-zh-v1.5` |
+| `NOTES_EMBEDDINGS_DIMENSIONS` | 向量维度，默认为 512 |
+| `NOTES_EMBEDDINGS_KEY` | 如供应商需要，从服务环境读取密钥 |
+
+先让空库完成 Flyway 初始化，再按实例的 PostgreSQL 版本安装 pgvector 并在目标库运行 `CREATE EXTENSION IF NOT EXISTS vector`。切换模型后会按新模型逐批重建索引。笔记按段落和标题切片，搜索每次补索引最近的八篇。查询优先验证账号归属、软删除状态和原笔记更新时间，再合并关键词和向量排名。向量查询为精确检索，首版未建立 ANN 索引。正式和测试数据库共用服务，部署前核对扩展可用性。
 
 ## 环境一览
 
@@ -219,14 +241,14 @@ sudo /opt/deploy/site.sh prod
 
    字段（都可以中英双语，写成 `{"zh":…,"en":…}` 或直接写字符串）：
     `title / subtitle / role / period / stack[] / problem / action[] / notes.zh{"0":…} / result[] / repo / diagram / shots[] / docs[]`。
-   `notes.zh` 的键是 `action` 的下标，页面上就是每条后面的那个「i」；
+   `notes.zh` 的键是 `action` 的下标，对应每个节点右侧的「注解」；
    正文里的反引号代码由 `ProjectView.inline()` 安全转成 `<code>`，`result` 里的 `→` 会单独上色。
 
-   **「说明」区（2026-11-17）**：项目页在「结果」和「截图」之间按 `docs` 里的 slug 列成卡片
+   **「说明」区（2026-11-17）**：项目页在「结果」和「截图」之间按 `docs` 里的 slug 列成单列文档目录
    （`PublicController.detail()` 的项目分支走 `ProjectMetaService.docsOf`，再过 `filtered` 过滤可见性）。
    这些说明条目**不挂在项目下面**，而是收在笔记的目录里（例：「上海经禾经验笔记 → 学科智能体 …」），所以：
    - 给项目加说明 = 建 NOTE 条目 + 把 slug 写进 `doc.docs`；没配 `docs` 的老项目仍回退到「parent_id 是项目」；
-   - **挪动或删除说明条目之前先搜一下 `project_meta.doc` 里有没有它的 slug**，否则项目页会静默少一张卡。
+   - **挪动或删除说明条目之前先搜一下 `project_meta.doc` 里有没有它的 slug**，否则项目页会静默少一条说明。
 
    **改 `doc` 之前先从库里取当前值**（`select doc::text from project_meta where item_id=…`），
    别拿上一次导出的 JSON 当底 —— 下标和步骤数会跟库里对不上，写回去就是回退（真发生过，见「踩过的坑」）。
@@ -257,9 +279,7 @@ ssh root@47.104.210.93 'docker exec -i notes-pg psql -U notes -d notes -f - < /r
 
 自动备份策略：每小时一份留 24 小时，每天 3 点那份留 14 天，位置 `/srv/backup/pg/`，日志 `/var/log/backup-pg.log`。
 
-**正文里上传的图片不在备份里**：它们存在 `/srv/data/uploads/media/`（`backup-pg.sh` 只管 PostgreSQL），
-删了就是真没了。要保就把这个目录一起备份（同步到对象存储或另一台机器都行）。
-目前它是应用静态资源的一部分（见 `application.yml` 的 `static-locations`），部署不会覆盖。
+**正文配图备份**：V36 之后新上传的图片及上传者关系存于数据库。旧图片沿用原文件名与磁盘目录，备份时需要同时保存数据库和旧媒体目录。
 
 ## 量一下再改（性能改动怎么验收）
 
@@ -360,7 +380,7 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
   `systemctl reload nginx`（配置备份在 `/root/nginx-backup/`），验证：
   `curl -sk --http2 -o /dev/null -w '%{http_version}' https://byte-love.cn/app/bagu` 应该打 `2`。
   测试站 8180 是明文端口，浏览器不会对 h2c 协商，所以没开
-- **分区配色**（2026-11-04）：按内容 kind 分色（和分类页签无关），闪念 170 松绿 / 项目 214 靛 / 八股 34 琥珀 / 算法 272 紫；
+- **分区配色**（2026-11-04）：按内容 kind 分色（和分类页签无关），闪念 170 松绿 / 项目 155 灰绿 / 八股 34 琥珀 / 算法 272 紫；
   面试（2026-11 新增）还没有自己的色相，沿用根上的默认 170（和闪念同色，待补）。
   容器上写 `data-area="note|project|bagu|algo|interview"`（`list.html`/`detail.html` 的 `.with-tree`、`explore.html` 的每个
   `<section>`、`explore-group.html`/`project.html` 的 `<main>`），里面用
@@ -379,16 +399,10 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
 - **正文末尾的「下一篇」**：按 `(sortOrder, id)` 在**同一个父级分类**里往后取一条（`PublicController.nextNoteOf`）；
   补充笔记不参与、锁着的条目不指过去；没有了就在页面上显示「已经是这个分类的最后一篇」。
   项目页（`project.html`）没有这个导航
-- **项目页的排式**（2026-11-05 照最初静态站（Astro）那一版重做）：`templates/project.html` 的顺序是
-  「返回胶囊 + 面包屑 + 大标题 + 副标题 + **架构图**（点开是大图）+ 事实面板 + 收藏/书签 +
-  背景 / 我做了什么 / 结果 / 界面截图 + 仓库」。五个要点：
-  ① **架构图在标题下面**，不是放最后——最初那版就是这样，先看图再看字；
-  ② 技术栈**一行内联**（` · ` 分隔），类名是 `.project-stack`，因为 `.stack` 已经被登录表单占了（见「踩过的坑」）；
-  ③ 小节标题是**等宽大写小字 + 一截分区色短线**（`.project h2::before`），不是彩色大标题；
-  ④ 「我做了什么」用 `ol.project-steps`：等宽序号在左、细线串起来，像一条步骤条；
-     每条后面那个 16px 的「i」是注解入口，内容挂在 `data-note` 上、由 `static/js/project.js` 塞进 `<dialog>`；
-  ⑤ 「结果」用 `ul.project-metrics`：一条一张小卡片（自动 1~2 列）、左侧一道分区色，
-     `→` 由 `ProjectView` 包成 `<span class="arr">` 单独上色，数字靠 `tabular-nums` 对齐。
+- **项目阅读页**（2026-12-14）沿用标题、架构图、技术栈、背景、节点、结果和说明的顺序。
+  `ProjectView.sectionText()` 在术语标注前提取中文冒号前的简短主题，标题与正文分别转义。没有短标题时保留全文。原文、编辑及出题材料保持不变。
+  节点的序号和主题与右侧「注解」共用一行，正文和注解入口都可打开说明，术语单独触发浮窗。
+  结果项共用一个浅色清单，说明按完整标题和摘要排成单列，窄屏不截字。
   正文里的反引号代码由 `ProjectView.inline()` 渲染成 `<code>`（**只认反引号，其余字符一律转义**，
   所以模板里能放心用 `th:utext`；别在模板里自己拼 HTML）
 - **旧版正文页的三处外观**（2026-11-04 的历史记录。当前开发版采用单栏阅读，评论位于文末；以下为当时的 `app.css`）：① 正文整块垫一层比页面底色更浅的底
@@ -570,12 +584,7 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
 - **正文编辑器**：正文页标题下面那排有「编辑」（只对自己内容显示），链接带 `back=<文章路径>`。
   编辑页左写右预览（`admin-editor.js`）：预览打 `POST /admin/preview`，用的是**服务端同一个
   `MarkdownRenderer`**，不是前端另写一套渲染；保存后 `redirect:` 到 `back`，所以改完直接回文章页看到效果。
-  `back` 只收站内路径（`safeBack` 挡 `//` 和 `://`）。插图走 `POST /admin/upload`：文件落在
-  `/srv/data/uploads/media/notes/<随机名>.<ext>`（`notes.media-dir` 可配），返回 `/app/media/notes/xxx.png`
-  写进正文。这个地址能通，是因为 `application.yml` 的 `static-locations` 把整个 `/srv/data/uploads/`
-  当静态目录挂了出来（所以文件在 `uploads/media/...` 下，URL 就是 `/media/...`），`/media/**` 在
-  `SecurityConfig` 里放行。上传的 CSRF 走 **`X-CSRF-TOKEN` 请求头**：multipart 的 body 在过滤器那一层
-  还读不到 `_csrf` 参数。上传上限在 `application.yml`（`spring.servlet.multipart.max-file-size: 8MB`）。
+  `back` 只收站内路径（`safeBack` 挡 `//` 和 `://`）。插图走 `POST /admin/upload`，使用 CSRF 请求头。编辑器与 AI 上传共用图片存储服务。新图从上传起绑定作者；旧图迁移按原笔记引用归属，缺失或归属不明时拒绝读取。原有图片链接由应用校验权限后返回，响应禁止缓存。上传上限在 `application.yml`（`spring.servlet.multipart.max-file-size: 8MB`）。
 
 - **AI 接入（V28）**：目标是「跟 AI 聊完 → 让它整理成 Markdown → 直接存进站里」。
   - **个人 token**：`app_user.api_token_hash / api_token_hint / api_token_created_at`，
@@ -611,8 +620,7 @@ sudo /opt/deploy/sync-db.sh    # 正式库整库覆盖到测试库
     覆盖前把旧版本写进 `content_revision`。新建永不覆盖（slug 由服务端生成 `ai-YYYYMMDD-xxxxxxxx`）。
   - **查重只提示不执行**：`similar` 用标题二元组 Jaccard（阈值 0.5），最多 3 条，让 AI 拿去问用户；
     别改成自动覆盖。
-  - **限流**：每人 10 分钟最多 60 次写操作。上传走 `/api/ai/upload`，落
-    `/srv/data/uploads/media/notes/`，和正文编辑器同一套目录。
+  - **限流**：每人 10 分钟最多 60 次写操作。上传走 `/api/ai/upload`，与正文编辑器共用受控的配图读取入口。
 
 - 「加入我的空间」是**幂等**的：`copyTo` 先查 `(owner_id, copied_from_id)` 有没有复制过，有就返回 0；
   页面上已加入的卡片显示「已加入」。重复复制产生的脏数据用

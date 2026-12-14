@@ -96,6 +96,13 @@
             if (!res.ok || res.redirected) throw new Error();
             const tpl = document.createElement('template');
             tpl.innerHTML = await res.text();
+            const lastGroup = more.previousElementSibling;
+            const nextGroup = tpl.content.firstElementChild;
+            const groupId = lastGroup?.dataset.projectGroup;
+            if (groupId && groupId === nextGroup?.dataset.projectGroup) {
+                lastGroup.querySelector('.item-list').append(...nextGroup.querySelector('.item-list').children);
+                nextGroup.remove();
+            }
             applyFolds(tpl.content);
             more.replaceWith(tpl.content);
             watch();
@@ -199,4 +206,44 @@
     document.addEventListener('click', e => {
         if (!input.parentElement.contains(e.target)) panel.hidden = true;
     });
+})();
+
+const shelfFilterToggle = document.getElementById('shelf-filter-toggle');
+if (shelfFilterToggle) {
+    const panel = document.getElementById('shelf-filters');
+    shelfFilterToggle.addEventListener('click', () => {
+        panel.hidden = !panel.hidden;
+        shelfFilterToggle.setAttribute('aria-expanded', String(!panel.hidden));
+    });
+}
+
+// 预览链接只影响这次打开的书架。只有点击应用后才记住主题。
+(() => {
+    const bar = document.querySelector('.palette-preview');
+    if (!bar) return;
+    const url = new URL(location.href);
+    const choices = Array.from(bar.querySelectorAll('[data-palette]'));
+    const initial = choices.find(button => button.dataset.palette === url.searchParams.get('previewTheme'));
+    if (!initial) return;
+    const root = document.documentElement;
+    const preview = button => {
+        root.dataset.theme = button.dataset.palette;
+        for (const option of choices) option.setAttribute('aria-pressed', String(option === button));
+        url.searchParams.set('previewTheme', button.dataset.palette);
+        history.replaceState(history.state, '', url);
+    };
+    const finish = () => {
+        bar.hidden = true;
+        url.searchParams.delete('previewTheme');
+        history.replaceState(history.state, '', url);
+    };
+    for (const button of choices) button.addEventListener('click', () => preview(button));
+    bar.querySelector('.palette-apply').addEventListener('click', () => {
+        try { localStorage.setItem('theme', root.dataset.theme); }
+        catch { bar.querySelector('[role="status"]').textContent = '浏览器无法保存设置，当前页仍可预览。'; return; }
+        finish();
+    });
+    document.querySelector('.theme-toggle')?.addEventListener('click', finish, {once:true});
+    preview(initial);
+    bar.hidden = false;
 })();

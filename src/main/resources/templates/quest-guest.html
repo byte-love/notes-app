@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head('知识考核 · byte-love')}"></head>
+<head th:replace="~{fragments/layout :: head('学习中心 · byte-love')}"></head>
 <body><header th:replace="~{fragments/layout :: nav}"></header>
 <main class="wrap guest-quest">
-    <h1>知识考核</h1>
+    <h1 class="section-title title-quest"><span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: questIcon}"></svg></span>学习中心</h1>
     <section class="guest-trial">
         <span class="guest-subject">示例关卡 · 网络与 Web</span>
         <h2>Session 和 Token 有什么区别？</h2>
@@ -11,8 +11,8 @@
         <a class="primary-action" th:href="@{/guide/practice/quiz}">体验这道题 →</a>
     </section>
     <section class="guest-account-feature">
-        <h2>我的考核进度</h2>
-        <p>登录后可以用自己的笔记生成复习题，核对答案，或请 AI 分析易错选项。章节练习另有通关记录。</p>
+        <h2>用自己的笔记练习</h2>
+        <p>登录后可以自主练习原题，输入答案或拍照请 AI 批改。没有原题也可以选「考考我」，让 AI 根据笔记或项目连续追问。</p>
         <a th:href="@{/login(next=quest)}">登录</a>
         <a th:if="${registerEnabled}" th:href="@{/register(next=quest)}">注册账号</a>
     </section>

@@ -11,7 +11,7 @@
     const timerSwitch = page.querySelector('[data-switch="float-timer"]');
     const strength = document.getElementById('bgStrength');
     const strengthValue = document.getElementById('bgStrengthVal');
-    const defaults = { theme: 'light', bg: 'aurora', 'read-size': 'md' };
+    const defaults = { theme: 'blue', bg: 'aurora', 'read-size': 'md' };
     const storageKey = key => key === 'pomodoro' ? 'pomodoro:' + user : key;
     const read = key => {
         try { return localStorage.getItem(key); } catch { return null; }
@@ -37,6 +37,9 @@
         group.addEventListener('click', event => {
             const button = event.target.closest('button[data-value]');
             if (!button) return;
+            if (group === themeGroup && button.dataset.value === 'dark' && root.dataset.theme && root.dataset.theme !== 'dark') {
+                write('last-light-theme', root.dataset.theme);
+            }
             write(group.dataset.setting, button.dataset.value);
             applyChoice(group, button.dataset.value);
         });

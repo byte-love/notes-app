@@ -207,12 +207,15 @@ public class CategoryService {
      * 优先落这个 kind 的默认分类；用户把默认分类删了（新账号本来就没有），
      * 就落到他这一类的第一个页签；一个同类分类都没有才留空。
      */
+    public Optional<NoteCategory> writerDefault(Long owner, ContentKind kind) {
+        return defaultOf(owner, kind).or(() -> categories.findFirstByOwnerIdAndKindOrderBySortOrderAscIdAsc(owner, kind));
+    }
+
     public void attachDefault(ContentItem item) {
         if (item == null || item.getCategoryId() != null || item.getOwnerId() == null) {
             return;
         }
-        defaultOf(item.getOwnerId(), item.getKind())
-                .or(() -> categories.findFirstByOwnerIdAndKindOrderBySortOrderAscIdAsc(item.getOwnerId(), item.getKind()))
+        writerDefault(item.getOwnerId(), item.getKind())
                 .ifPresent(c -> item.setCategoryId(c.getId()));
     }
 

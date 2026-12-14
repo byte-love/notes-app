@@ -1,5 +1,6 @@
 package cn.bytelove.notes.domain;
 
+import cn.bytelove.notes.service.ExamMarkdown;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import jakarta.persistence.Column;
@@ -14,11 +15,7 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.SQLRestriction;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.HexFormat;
 
 /**
  * 笔记和项目共用一张表：两者字段结构相同，只有 kind 不同，分成两张表只会多一份重复代码。
@@ -26,6 +23,7 @@ import java.util.HexFormat;
  */
 @Entity
 @Table(name = "content_item")
+@org.hibernate.annotations.DynamicUpdate
 @SQLRestriction("deleted_at is null")
 public class ContentItem {
 
@@ -56,30 +54,23 @@ public class ContentItem {
     @Column(name = "study_sheet", columnDefinition = "text")
     private String studySheet;
 
-    @JsonIgnore
-    @Column(name = "study_sheet_source_hash", length = 64)
-    private String studySheetSourceHash;
-
-    /** 作者改过原文后直接显示新原文，避免阅读稿继续展示旧题或旧答案。 */
     public String currentStudySheet() {
-        if (studySheet == null || studySheetSourceHash == null) {
-            return null;
-        }
-        return sourceHash().equals(studySheetSourceHash) ? studySheet : null;
+        return studySheet;
     }
 
     public void attachStudySheet(String sheet) {
+        body = "";
         studySheet = sheet;
-        studySheetSourceHash = sourceHash();
     }
 
-    private String sourceHash() {
-        try {
-            byte[] source = (title + "\n" + body).getBytes(StandardCharsets.UTF_8);
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(source));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+    /** 旧笔记可能还有试卷字段之外的原文，保留原有阅读稿和原文入口。 */
+    public void updateLegacyStudySheet(String text, String sheet) {
+        body = text;
+        studySheet = sheet;
+    }
+
+    public boolean hasCanonicalStudySheet() {
+        return studySheet != null && body.isEmpty();
     }
 
     @Enumerated(EnumType.STRING)
@@ -200,10 +191,12 @@ public class ContentItem {
     }
 
     public String getBody() {
-        return body;
+        return hasCanonicalStudySheet() ? ExamMarkdown.project(title, studySheet) : body;
     }
 
     public void setBody(String body) {
+        if (hasCanonicalStudySheet()) throw new IllegalStateException("试卷正文由题目生成");
+        if (!java.util.Objects.equals(this.body, body)) studySheet = null;
         this.body = body;
     }
 

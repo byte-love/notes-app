@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
-/** 同一份识别结果同时生成可编辑正文和阅读稿，题号作为原卷文字保留。 */
+/** 试卷题目及其文本投影，题号保留原卷上的文字。 */
 public record ExamPhoto(int version, String title, List<Question> questions, String layout,
                         String subject, int sourcePageCount) {
     private static final Set<String> SUBJECTS = Set.of("语文", "数学", "英语", "物理", "化学", "生物", "政治", "历史", "地理", "其他");
@@ -29,6 +29,15 @@ public record ExamPhoto(int version, String title, List<Question> questions, Str
     public record Question(String number, String topic, String stem, List<String> steps,
                            String answer, List<String> concepts, String review, String studentWork, int sourcePage,
                            List<String> options, int optionCount, boolean optionCountUnknown) {
+        public Question {
+            steps = steps == null ? List.of() : steps;
+            concepts = concepts == null ? List.of() : concepts;
+            options = options == null ? List.of() : options;
+            answer = answer == null ? "" : answer;
+            review = review == null ? "" : review;
+            studentWork = studentWork == null ? "" : studentWork;
+        }
+
         public Question(String number, String topic, String stem, List<String> steps,
                         String answer, List<String> concepts, String review) {
             this(number, topic, stem, steps, answer, concepts, review, "", 0, List.of(), 0, false);

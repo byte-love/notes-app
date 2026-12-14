@@ -157,7 +157,7 @@
             <div class="guide-group">
                 <h2 class="guide-nav-cat"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 10a8.5 8.5 0 1 1 .5 6 M3.5 5.5V10H8 M12 7.5V12l3.5 2"/></svg></span>复习</h2>
                 <ul>
-            <li><a href="#quest">知识考核</a></li>
+            <li><a href="#quest">学习中心</a></li>
                 <li><a href="#rate">星级与标签</a></li>
             <li><a href="#comment">评论与注释</a></li>
         </ul>
@@ -180,7 +180,7 @@
     </nav>
 
     <main class="guide">
-        <h1>用户指南</h1>
+        <h1 class="section-title title-guide"><span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: guideIcon}"></svg></span>用户指南</h1>
         <section id="practice-guides">
             <h2>跟着网站练一次</h2>
             <p>任选一个案例。亮起的地方可以操作，随时可以退出。练习使用示例数据。</p>
@@ -197,7 +197,7 @@
                 </a>
                 <a class="practice-card practice-quiz" th:href="@{/guide/practice/quiz}">
                     <span class="practice-art" aria-hidden="true"><i></i><b>✓</b></span>
-                    <span class="practice-copy"><strong>知识考核</strong><span>从章节选题，填空并核对答案。</span></span>
+                    <span class="practice-copy"><strong>学习中心</strong><span>从章节选题，填空并核对答案。</span></span>
                     <span class="practice-arrow" aria-hidden="true"></span>
                 </a>
             </div>
@@ -207,7 +207,7 @@
             <h2>整理我的笔记</h2>
             <p>新注册的账号从空书架开始。分类由你决定，可以先写一篇，再慢慢整理。</p>
             <dl>
-                <div><dt>创建分类</dt><dd>在「我的笔记」页签旁点「＋」，输入自己的分类名，例如「数学错题」或「读书摘记」。</dd></div>
+                <div><dt>创建分类</dt><dd>在「我的笔记」点「新建分类」，填写名称后点「创建」，例如「数学错题」或「读书摘记」。</dd></div>
                 <div><dt>调整分类</dt><dd>打开「设置 → 笔记分类」改名或调整顺序。删除分类后，原有笔记会移到「未分类」。</dd></div>
             </dl>
             <div class="guide-links"><a th:href="@{/notes}">打开我的笔记</a><a th:href="@{/settings#categories-heading}">管理分类</a></div>
@@ -234,14 +234,14 @@
         </section>
 
         <section id="quest" class="guide-topic">
-            <h2>知识考核</h2>
-            <p>想先知道怎么练？访客可以用示例题完整体验一次。</p>
+            <h2>学习中心</h2>
+            <p>三个入口都可以按分类、目录查找，也可以搜索笔记标题和正文。</p>
             <dl>
-                <div><dt>用自己的笔记出题</dt><dd>选一篇手写、AI 收录或从广场加入的笔记，点「开始复习」。阅读和完形保留原文与选项，做完可以核对答案，或请 AI 分析某道题。</dd></div>
-                <div><dt>体验示例</dt><dd>进入「知识考核」，打开示例关卡。先读原文，开始自测，再填关键词、提交并核对答案。</dd></div>
-                <div><dt>记录进度</dt><dd>章节练习会记录通过情况、经验和连续学习天数。</dd></div>
+                <div><dt>自主练习</dt><dd>试卷按原题练习，八股用问题标题自测，算法先看题干，项目按带注解的实现条目练习。解答题可以遮住答案，一段段揭开检查。</dd></div>
+                <div><dt>AI 批改</dt><dd>选择同一道题，输入答案或上传手写作答照片，查看 AI 给出的批改反馈。</dd></div>
+                <div><dt>考考我</dt><dd>选择单篇、整类或整个目录。大范围每次最多抽取 8 篇，优先选择和主题相符的内容。AI 根据回答追问，共三轮，复盘时可查看遗漏、误区和笔记依据。也能在阅读页直接开始。</dd></div>
             </dl>
-            <div class="guide-links"><a th:href="@{/quest}">打开知识考核</a></div>
+            <div class="guide-links"><a th:href="@{/quest}">打开学习中心</a></div>
         </section>
 
         <section id="rate" class="guide-topic">

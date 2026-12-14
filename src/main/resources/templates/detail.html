@@ -5,7 +5,9 @@
 <header th:replace="~{fragments/layout :: nav}"></header>
 
 <div class="with-tree" th:classappend="${item.kind.name() != 'PROJECT'} ? 'has-tree' : ''"
-     th:attr="data-area=${#strings.toLowerCase(item.kind.name())},data-note-slug=${item.slug},data-note-kind=${#strings.toLowerCase(item.kind.name())},data-note-title=${item.title}">
+     th:attr="data-area=${#strings.toLowerCase(item.kind.name())},
+              data-note-slug=${canRate == true ? item.slug : null},
+              data-note-title=${canRate == true ? item.title : null}">
 
 
     <main class="doc-wrap">
@@ -13,7 +15,7 @@
         <article class="doc"
                  th:attr="data-prev=${prevNote != null} ? ${basePath + '/' + prevNote.slug} : null,
                           data-next=${nextNote != null} ? ${basePath + '/' + nextNote.slug} : null">
-            <div class="reader-tools"><a th:replace="~{fragments/layout :: back(${basePath})}"></a><details><summary>目录</summary>    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(item.kind.name())}" th:if="${item.kind.name() != 'PROJECT'}">
+            <div class="reader-tools"><a th:replace="~{fragments/layout :: back(${basePath})}"></a><details><summary class="tool-toggle"><span class="study-icon icon-directory" aria-hidden="true"></span>目录</summary>    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(item.kind.name())}" th:if="${item.kind.name() != 'PROJECT'}">
         <nav class="desk-outline" th:if="${toc != null and !#lists.isEmpty(toc)}" aria-label="本篇目录">
             <h2>本篇目录</h2>
             <a th:each="h : ${toc}" th:href="${'#' + h.id()}" th:text="${h.text()}" th:attr="data-level=${h.level()}"></a>
@@ -31,8 +33,13 @@
                 <form sec:authorize="isAuthenticated()" th:action="@{/star/{s}(s=${item.slug})}" method="post" data-favorite="★ 已收藏">
                     <button th:attr="aria-pressed=${starred}" th:text="${starred ? '★ 已收藏' : '☆ 收藏'}"></button>
                 </form>
-                <a th:if="${studyLink != null}" th:href="${studyLink}">试卷解析</a>
-                <a class="primary-action" th:if="${canRate == true}" th:href="@{/admin/{id}/edit(id=${item.id})}">编辑笔记</a></div>
+                <button type="button" th:if="${canRate == true}" class="drill-open" aria-haspopup="dialog" aria-controls="drill">考考我</button>
+                <a class="reader-action" th:if="${studyLink != null}" th:href="${studyLink}">
+                    <span class="study-icon icon-directory" aria-hidden="true"></span>试卷解析</a>
+                <th:block th:if="${canRate == true}">
+                    <a th:replace="~{fragments/layout :: editNote(${item.id})}"></a>
+                </th:block>
+            </div>
 
             <nav class="crumbs" th:if="${crumbs != null and #lists.size(crumbs) > 1}">
                 <a th:each="c, s : ${crumbs}"
@@ -63,9 +70,9 @@
                                 <button type="submit" th:classappend="${bookmarked} ? 'act-item on' : 'act-item'"
                                         th:text="${bookmarked} ? '已加书签（再点取消）' : '加书签'">加书签</button>
                             </form>
-                            <button th:if="${canRate == true and item.body != null and #strings.length(item.body) > 65536}"
+                            <button th:if="${canRate == true and !item.hasCanonicalStudySheet() and item.body != null and #strings.length(item.body) > 65536}"
                                     type="button" class="act-item" id="body-edit">编辑</button>
-                            <button th:if="${canRate == true}" type="button" class="act-item" id="doc-tidy">整理排版</button>
+                            <button th:if="${canRate == true}" type="button" class="act-item" th:unless="${item.hasCanonicalStudySheet()}" id="doc-tidy">整理排版</button>
                             <button th:if="${canRate == true}" type="button" class="act-item" data-act="supplement">插入笔记卡片</button>
                         </div>
                     </div>
@@ -74,7 +81,7 @@
 
             <!-- 超长正文的降级编辑（正常情况用不到，正文本身就是可编辑的） -->
             <div class="body-editor" id="body-editor" hidden
-                 th:if="${canRate == true and item.body != null and #strings.length(item.body) > 65536}"
+                 th:if="${canRate == true and !item.hasCanonicalStudySheet() and item.body != null and #strings.length(item.body) > 65536}"
                  th:attr="data-save=@{/admin/{id}/body(id=${item.id})}">
                 <textarea class="body-source" spellcheck="false" th:text="${item.body}"></textarea>
                 <div class="body-editor-actions">
@@ -109,9 +116,9 @@
 
             <div class="markdown" th:utext="${html}"
                  th:attr="data-slug=${item.slug},data-anchors=${bookmarkAnchorCsv},data-resume=${resumeProgress},
-                          data-save=${canRate == true} ? @{/admin/{id}/body(id=${item.id})} : null,
+                          data-save=${canRate == true and !item.hasCanonicalStudySheet()} ? @{/admin/{id}/body(id=${item.id})} : null,
                           data-upload=${canRate == true} ? @{/admin/upload} : null,
-                          contenteditable=${canRate == true and item.body != null and #strings.length(item.body) <= 65536} ? 'true' : null"></div>
+                          contenteditable=${canRate == true and !item.hasCanonicalStudySheet() and item.body != null and #strings.length(item.body) <= 65536} ? 'true' : null"></div>
 
             <!-- 正文末尾挂的补充笔记：像附件卡一样列出来，点开就是那篇；右边给个删除 -->
             <section class="attach-list" th:if="${attachedNotes != null and !#lists.isEmpty(attachedNotes)}">
@@ -178,5 +185,8 @@
 
 <footer th:replace="~{fragments/layout :: foot}"></footer>
 
+<th:block th:if="${canRate == true}">
+    <th:block th:replace="~{fragments/drill :: panel}"></th:block>
+</th:block>
 </body>
 </html>

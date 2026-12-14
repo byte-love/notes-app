@@ -5,49 +5,87 @@
 <header th:replace="~{fragments/layout :: nav}"></header>
 
 <main class="wrap quest-wrap">
-    <section class="review-panel" id="note-review" th:unless="${current != null}" th:data-base="@{/api/agent/review}">
-        <div class="review-header"><h1>知识考核</h1><p>从收录的原题开始，也可以用笔记出新题。</p></div>
+    <h1 class="section-title title-quest practice-title"><span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: questIcon}"></svg></span>学习中心</h1>
+    <nav class="practice-tabs" aria-label="学习方式" th:with="paper=${!drillTab and selectedNote != null}">
+        <a id="self-practice-tab" th:href="${paper} ? @{/quest(note=${selectedNote})} : @{/quest}"
+           th:attr="aria-current=${!aiTab and !drillTab ? 'page' : null}">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>
+            <span>自主练习</span><small>做题后自己核对</small>
+        </a>
+        <a th:href="${paper} ? @{/quest(tab='ai',note=${selectedNote})} : @{/quest(tab='ai')}"
+           th:attr="aria-current=${aiTab ? 'page' : null}">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M8 12l9-9a2.8 2.8 0 0 1 4 4l-9 9-5 1zM15 5l4 4"/></svg>
+            <span>AI 批改</span><small>交答案，看错在哪</small>
+        </a>
+        <a id="drill-tab" th:href="${selectedNote != null} ? @{/quest(tab='drill',note=${selectedNote})} : @{/quest(tab='drill')}"
+           th:attr="aria-current=${drillTab ? 'page' : null}">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4H6a3 3 0 0 0-3 3v14l5-4h10a3 3 0 0 0 3-3v-2M18 2q0 5 5 5-5 0-5 5 0-5-5-5 5 0 5-5ZM7 11h5"/></svg>
+            <span>考考我</span><small>从笔记出题，连续追问</small>
+        </a>
+    </nav>
+    <section class="review-panel drill-hub" th:if="${drillTab}">
+        <header class="review-header">
+            <h2>合上笔记，试试能讲清多少</h2>
+            <p>选一篇笔记、一个项目或整个目录，AI 会根据你的回答继续追问。三轮后，对照原文看看哪里没讲全、哪里理解错了。</p>
+        </header>
         <div class="review-entry" th:if="${!#lists.isEmpty(reviewNotes)}">
-            <span class="picker-label" id="picker-label">选择笔记</span>
-            <button type="button" id="review-note" class="picker-trigger" aria-haspopup="dialog" aria-controls="review-picker" aria-labelledby="picker-label picker-current" th:value="${reviewNotes[0].slug}">
-                <span class="picker-book" aria-hidden="true"></span>
-                <strong id="picker-current" th:text="${reviewNotes[0].title}"></strong>
-                <span class="picker-change" aria-hidden="true">更换</span>
-            </button>
-            <dialog id="review-picker" aria-labelledby="picker-heading">
-                <div class="picker-head"><h2 id="picker-heading">选择复习笔记</h2><button type="button" class="picker-close" aria-label="关闭选择器">×</button></div>
-                <div class="picker-search"><input type="search" placeholder="搜索笔记标题" aria-label="搜索笔记标题"></div>
-                <div class="picker-list" aria-label="可选笔记">
-                    <button th:each="n, it : ${reviewNotes}" type="button" class="picker-option" th:value="${n.slug}" th:attr="aria-pressed=${it.first}">
-                        <span class="picker-book" aria-hidden="true"></span><span class="picker-title" th:text="${n.title}"></span><span class="picker-mark" aria-hidden="true"></span>
-                    </button>
-                </div>
-                <p class="picker-empty" role="status" hidden>没有找到匹配的笔记</p>
-            </dialog>
-            <div class="review-start-actions">
-                <button type="button" class="review-action" id="review-start">开始练习</button>
-                <button type="button" class="review-analyze" id="review-generate">AI 出新题</button>
+            <div th:replace="~{fragments/practice-picker :: picker(false)}"></div>
+            <p class="scope-hint" th:if="${selectedScope != null}" th:text="|本次从这个范围选取 ${sampleSize} 篇。填写主题后优先选相关笔记，三轮内保持同一组材料。|"></p>
+            <p class="scope-hint" th:if="${unavailableNote == true}">这篇笔记暂无可用内容，请重新选择。</p>
+            <div class="drill-recent" th:if="${selectedTitle == null}">
+                <h3>最近更新</h3>
+                <a th:each="n : ${recentNotes}" th:href="@{/quest(tab='drill',note=${n.slug()})}">
+                    <small th:text="${n.badge()}"></small><span th:text="${n.title()}"></span>
+                </a>
             </div>
         </div>
-        <div class="review-entry" th:if="${#lists.isEmpty(reviewNotes)}"><p>先写下或收录一篇笔记，就可以用它出题。</p><a class="review-action" th:href="@{/write}">写第一篇笔记</a></div>
-        <p id="review-status" role="status" aria-live="polite"></p>
+        <div class="review-entry review-first" th:if="${#lists.isEmpty(reviewNotes)}">
+            <p>先写下想复习的内容，不需要准备题目和答案。</p>
+            <a class="review-action" th:href="@{/write}"><span class="study-icon icon-write" aria-hidden="true"></span>写笔记</a>
+        </div>
+        <th:block th:if="${selectedTitle != null}">
+            <link rel="stylesheet" th:href="${@uiAssets.url('css/drill.css')}">
+            <section id="drill" class="drill-inline" aria-label="考考我" th:attr="data-slug=${selectedNote},data-scope=${selectedScope}">
+                <th:block th:replace="~{fragments/drill :: exercise}"></th:block>
+            </section>
+            <script defer th:src="${@uiAssets.url('js/drill.js')}"></script>
+        </th:block>
+    </section>
+    <th:block th:if="${!aiTab and !chapterTab and !drillTab}"><section th:replace="~{fragments/quest-self :: practice}"></section></th:block>
+    <section class="review-panel" id="note-review" th:if="${aiTab}" th:data-selected-note="${selectedNote}" th:data-base="@{/api/agent/review}">
+        <div class="review-header"><h2>提交作答给 AI 批改</h2><p>选择试卷、八股、算法题或项目问答。输入答案或上传手写作答，AI 会指出遗漏和错误。代码仅做分析，不会实际运行。</p></div>
+        <div class="review-entry" th:if="${!#lists.isEmpty(reviewNotes)}">
+            <div th:replace="~{fragments/practice-picker :: picker(false)}"></div>
+            <div class="review-start-actions">
+                <button type="button" class="review-action" id="review-start" disabled>打开题目</button>
+            </div>
+        </div>
+        <div class="review-entry review-first" th:if="${#lists.isEmpty(reviewNotes)}">
+            <p>先收录试卷或带解答的笔记，再提交作答。</p>
+            <a class="review-action" th:href="@{/write}"><span class="study-icon icon-write" aria-hidden="true"></span>写第一篇笔记</a>
+        </div>
+        <p id="review-status" role="status" aria-live="polite" th:text="${unavailableNote == true ? '这篇笔记没有可练的原题，请换一篇。' : ''}"></p>
         <div id="review-paper"></div>
     </section>
 
+    <section class="chapter-panel" th:if="${chapterTab}" aria-labelledby="chapter-heading"
+             th:with="showProgress=${totalItems > 0 or point.xp() > 0 or point.streakDays() > 0}">
     <div class="quest-head">
         <div>
-            <h2>章节练习</h2>
-            <p class="quest-sub" th:with="p=${point}">
+            <a class="back-link" th:href="@{/quest}">返回自主练习</a>
+            <h2 id="chapter-heading">背诵记录</h2>
+            <p class="chapter-caption">从已有记录继续背诵或自测。</p>
+            <p class="quest-sub" th:if="${showProgress}" th:with="p=${point}">
                 <span th:text="|Lv.${p.level()} · 累计 ${p.xp()} XP|">Lv.1 · 累计 0 XP</span>
                 <span th:if="${p.streakDays() > 0}" th:text="|连续 ${p.streakDays()} 天|">连续 3 天</span>
             </p>
         </div>
-        <p class="quest-total">
+        <p class="quest-total" th:if="${totalItems > 0}">
             已过 <strong th:text="${totalPassed}">0</strong>/<span th:text="${totalItems}">0</span>
         </p>
     </div>
 
-    <div class="quest-xp" th:with="p=${point}">
+    <div class="quest-xp" th:if="${showProgress}" th:with="p=${point}">
         <span class="quest-xp-bar">
             <i th:style="|width:${p.nextAt() > p.levelFrom()
                 ? (p.xp() - p.levelFrom()) * 100 / (p.nextAt() - p.levelFrom()) : 0}%|"></i>
@@ -66,27 +104,37 @@
             </span>
             <span class="quest-chapter-count" th:text="|已过 ${c.passed()}/${c.total()}|">已过 0/0</span>
         </a>
-        <p class="empty" th:if="${#lists.isEmpty(chapters)}">加入带章节的八股笔记后，可以在这里练习。</p>
+        <div class="chapter-invitation" th:if="${#lists.isEmpty(chapters)}">
+            <span class="chapter-book" aria-hidden="true"><i></i></span>
+            <div>
+                <h3>从第一章开始练习</h3>
+                <p>到技术广场收录一份带章节的八股笔记，就能逐章自测。</p>
+            </div>
+            <a class="chapter-browse" th:href="@{/explore(kind='BAGU')}">去技术广场</a>
+        </div>
     </div>
 
     <!-- 某一章下面的关卡 -->
     <div class="quest-levels" th:if="${current != null}">
-        <a class="back-link" th:href="@{/quest}">返回</a>
+        <a class="back-link" th:href="@{/quest(tab='chapters')}">返回章节列表</a>
         <h2 class="quest-levels-title" th:text="${current.title()}">Java 基础</h2>
         <ul class="quest-list">
             <li th:each="i, it : ${current.items()}">
                 <a class="quest-row" th:href="@{/quest/{s}(s=${i.slug()})}" th:classappend="${i.passed()} ? 'done'">
                     <span class="quest-no" th:text="${it.count}">1</span>
                     <span class="quest-row-title" th:text="${i.title()}">题目</span>
-                    <span class="quest-mode" th:text="${i.mode() == 'cloze' ? '挖空' : '模糊背'}">挖空</span>
+                    <span class="quest-mode" th:text="${i.mode() == 'blank' ? '原题填空' : (i.mode() == 'cloze' ? '挖空' : '模糊背')}">挖空</span>
                     <span class="quest-tick" th:if="${i.passed()}" aria-label="已过">✓</span>
                 </a>
             </li>
         </ul>
     </div>
+    </section>
 </main>
 
 <footer th:replace="~{fragments/layout :: foot}"></footer>
-<script th:src="${@uiAssets.url('js/note-review.js')}" defer></script>
+<script th:if="${!chapterTab and !#lists.isEmpty(reviewNotes)}" th:src="${@uiAssets.url('js/practice-picker.js')}" defer></script>
+<script th:if="${aiTab}" th:src="${@uiAssets.url('js/note-review.js')}" defer></script>
+<script th:if="${selfQuestion != null}" th:src="${@uiAssets.url('js/quest-self.js')}" defer></script>
 </body>
 </html>

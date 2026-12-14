@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<body>
+<article class="tpl-card" th:fragment="card(c, format)">
+    <a class="tpl-title" th:href="@{/explore/{k}/{s}(k=${#strings.toLowerCase(c.item.kind.name())},s=${c.item.slug})}">
+        <span class="shelf-folder" aria-hidden="true"></span>
+        <span class="shelf-name" th:text="${c.item.title}">分组名称</span>
+        <span class="shelf-open" aria-hidden="true">→</span>
+    </a>
+    <span class="plaza-material-type" th:if="${!#strings.isEmpty(format)}" th:text="${format}"></span>
+    <p class="tpl-summary" th:if="${!#strings.isEmpty(#strings.trim(c.item.summary)) and #strings.trim(c.item.summary) != #strings.trim(c.item.title)}"
+       th:text="${c.item.summary}">分组摘要</p>
+    <ul class="shelf-samples" aria-label="分组中的公开内容" th:if="${!#lists.isEmpty(c.previewTitles)}">
+        <li th:each="sample : ${c.previewTitles}" th:text="${sample}">笔记标题</li>
+    </ul>
+    <div class="tpl-foot">
+        <span class="tpl-count"><b th:text="${c.count}">1</b> 条内容</span>
+        <button sec:authorize="isAuthenticated()" type="button" class="btn-small on" disabled
+                th:if="${joinedIds.contains(c.item.id)}">已加入</button>
+        <form sec:authorize="isAuthenticated()" th:unless="${joinedIds.contains(c.item.id)}"
+              th:action="@{/explore/copy/{id}(id=${c.item.id})}" method="post" class="inline">
+            <button type="submit" class="btn-small">加入我的空间</button>
+        </form>
+        <a sec:authorize="!isAuthenticated()" th:href="@{/login}" class="btn-small">加入我的空间</a>
+    </div>
+</article>
+</body>
+</html>

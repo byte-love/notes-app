@@ -4,28 +4,66 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
+    <meta th:if="${guideReader != true}" name="app-root" th:content="@{/}">
     <meta th:if="${guideReader != true}" name="_csrf" th:content="${_csrf.token}">
+    <meta th:if="${guideReader != true}" name="csrf-endpoint" th:content="@{/csrf}">
     <meta th:if="${guideReader != true}" name="user-name" th:content="${#authentication.name}">
     <title th:text="${item.title + ' · byte-love'}">试卷解析</title>
     <link th:replace="~{fragments/layout :: tabIcon}">
+    <link rel="stylesheet" th:if="${guideReader != true}" th:href="${@uiAssets.url('css/app.css')}">
     <link rel="stylesheet" th:href="${@uiAssets.url('css/study-sheet.css')}">
-<script th:data-math-editor="@{/js/vendor/mathlive-0.111.4/mathlive.min.js}" th:data-option-url="@{/api/agent/exam-options}" th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
+    <script th:if="${guideReader != true}" th:src="${@uiAssets.url('js/base.js')}" defer></script>
+    <script th:replace="~{fragments/layout :: questionFields}"></script>
     <script defer th:src="${@uiAssets.url('js/study-sheet.js')}"
             th:attr="data-exam-module=${@uiAssets.url('js/exam-photo.js')},data-math-lib=@{/webjars/katex/0.18.11/dist/katex.min.js}"></script>
 </head>
 <body>
 <header class="mast" th:attr="inert=${guideReader == true} ? 'inert' : null" th:style="${guideReader == true} ? 'filter:grayscale(1);opacity:.45' : null">
     <div class="frame mast-inner">
+        <a class="study-back" th:href="${basePath}"><span aria-hidden="true">←</span>返回笔记列表</a>
         <a class="identity" th:href="@{/notes}">
             <span class="brand-mark" aria-hidden="true">▤</span><span class="brand">byte-love</span>
         </a>
-        <nav class="crumb" aria-label="笔记位置"><a th:href="${basePath}">返回分类</a></nav>
+        <button type="button" th:if="${guideReader != true}" class="drill-open" aria-haspopup="dialog" aria-controls="drill">考考我</button>
         <a class="source-link" id="original-note" th:href="${studyLink + '?view=source'}">原文与操作</a>
     </div>
 </header>
-<main class="frame" id="study-content">
-    <noscript><h1 th:text="${item.title}"></h1><a th:href="${studyLink + '?view=source'}">查看笔记原文</a></noscript>
-</main>
+<div class="study-spread">
+    <main class="frame" id="study-content"
+          th:attr="data-note-slug=${guideReader == true ? null : item.slug},
+                   data-note-title=${guideReader == true ? null : item.title}">
+        <noscript><h1 th:text="${item.title}"></h1><a th:href="${studyLink + '?view=source'}">查看笔记原文</a></noscript>
+    </main>
+    <dialog id="source-viewer" aria-labelledby="source-viewer-title"
+            th:if="${guideReader != true and item.copiedFromId == null}">
+        <div class="source-panel">
+            <header class="source-panel-head">
+                <div>
+                    <h2 id="source-viewer-title">对照原卷</h2>
+                    <p id="source-page-status" aria-live="polite"></p>
+                    <select class="source-page-picker" aria-label="跳到原卷页"></select>
+                </div>
+                <button type="button" data-source-close>关闭</button>
+            </header>
+            <div class="source-canvas" tabindex="0" aria-label="原卷图片，可滚动查看放大区域">
+                <div class="source-image-wrap"><img id="source-page-image" alt="" hidden draggable="false"></div>
+                <p class="source-load-status" role="status" hidden></p>
+            </div>
+            <footer class="source-panel-foot">
+                <nav class="source-thumbnails" aria-label="原卷页码"></nav>
+                <div class="source-panel-controls">
+                    <button type="button" data-source-prev>上一页</button>
+                    <div role="group" class="source-zoom" aria-label="原图缩放">
+                        <button type="button" data-source-out aria-label="缩小原图">−</button>
+                        <button type="button" data-source-fit>适合屏幕</button>
+                        <button type="button" data-source-in aria-label="放大原图">＋</button>
+                    </div>
+                    <button type="button" data-source-next>下一页</button>
+                </div>
+            </footer>
+        </div>
+    </dialog>
+</div>
 <!-- 始终输出转义后的文本。阅读器只从结构化数据创建受支持的元素。 -->
 <dialog id="correct-question" th:if="${guideReader != true}"
         th:attr="data-save=@{/admin/{id}/study/questions/(id=${item.id})},data-edit=@{/admin/{id}/edit(id=${item.id})}">
@@ -36,7 +74,7 @@
             <img class="figure-preview" alt="待保存的题图" hidden>
             <label class="figure-picker">选择图片<input type="file" accept="image/jpeg,image/png,image/webp"></label>
             <button type="button" class="figure-remove" hidden>移除题图</button>
-            <small>可选原卷照片或裁好的截图（JPG、PNG、WebP）。</small>
+            <small>图片显示在当前题下方，适合补充几何图、表格或题干截图（JPG、PNG、WebP）。</small>
         </fieldset>
         <div class="question-fields"></div>
         <p role="alert"></p>
@@ -45,4 +83,12 @@
 </dialog>
 <template id="study-data" th:attr="data-guide=${guideReader == true} ? 'true' : null,
     data-source-base=${guideReader == true or item.copiedFromId != null} ? null : @{/study/source/{id}/(id=${item.id})}" th:text="${studySheet}"></template>
+<th:block th:unless="${guideReader == true}">
+    <th:block th:replace="~{fragments/layout :: assistantLauncher}"></th:block>
+    <script th:src="${@uiAssets.url('js/assistant.js')}" defer></script>
+    <script th:src="${@uiAssets.url('js/csrf.js')}" defer></script>
+</th:block>
+<th:block th:if="${guideReader != true}">
+    <th:block th:replace="~{fragments/drill :: panel}"></th:block>
+</th:block>
 </body></html>

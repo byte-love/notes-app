@@ -6,6 +6,7 @@ import cn.bytelove.notes.domain.ContentKind;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
@@ -63,7 +64,8 @@ public interface ContentItemRepository
         String getOpening();
     }
 
-    @Query("select i.id as id, substring(i.body, 1, 1800) as opening from ContentItem i where i.id in :ids")
+    @Query(value = "select id, substring(note_body_text(body, study_sheet), 1, 1800) as opening " +
+            "from content_item where id in (:ids) and deleted_at is null", nativeQuery = true)
     List<BodyPreview> findBodyPreviews(@Param("ids") java.util.Collection<Long> ids);
 
     interface ExploreSlot {
@@ -81,7 +83,7 @@ public interface ContentItemRepository
      * 卡片附件上显示的体积：正文的 UTF-8 字节数。走原生查询是因为 JPQL 的 length() 数字符，
      * 中文按字符算会小三分之二，卡片上的「9.1 KB」就变成「3.1 KB」了。
      */
-    @Query(value = "select id, octet_length(body) from content_item where id in (:ids)", nativeQuery = true)
+    @Query(value = "select id, octet_length(note_body_text(body, study_sheet)) from content_item where id in (:ids)", nativeQuery = true)
     List<Object[]> bodySizes(@Param("ids") Collection<Long> ids);
 
     /** 某个用户自己的某一类内容（含正文）。 */
@@ -93,7 +95,20 @@ public interface ContentItemRepository
 
     List<ContentItem> findByOwnerIdOrderByKindAscSortOrderAsc(Long ownerId);
 
+    List<ContentItem> findByOwnerIdAndIdIn(Long ownerId, Collection<Long> ids);
+
     Optional<ContentItem> findByOwnerIdAndSlug(Long ownerId, String slug);
+
+    @Query("""
+            select i from ContentItem i
+            where i.ownerId = :ownerId and i.folder = false and i.id <> :currentId
+              and (i.slug in :slugs or i.parentId = :currentId
+                   or i.supplementOfId = :currentId or i.id = :supplementOfId)
+            order by i.sortOrder, i.id
+            """)
+    List<ContentItem> findAgentRelated(@Param("ownerId") long ownerId, @Param("currentId") long currentId,
+                                      @Param("supplementOfId") Long supplementOfId,
+                                      @Param("slugs") Collection<String> slugs, Pageable page);
 
     /** 挂在某一条下面的补充笔记（有多篇时取排最前面的那条）。 */
     Optional<ContentItem> findFirstBySupplementOfIdOrderBySortOrderAscIdAsc(Long supplementOfId);

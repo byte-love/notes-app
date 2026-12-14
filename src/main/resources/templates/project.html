@@ -4,17 +4,21 @@
 <body>
 <header th:replace="~{fragments/layout :: nav}"></header>
 
-<main class="project-wrap" data-area="project">
+<main class="project-wrap" data-area="project"
+      th:attr="data-note-slug=${canEditProject ? item.slug : null},
+               data-note-title=${canEditProject ? (project != null and project.title != null ? project.title : item.title) : null}">
     <a th:replace="~{fragments/layout :: back(${basePath})}"></a>
 
     <nav class="crumbs">
         <a th:href="@{/projects}">项目</a>
-        <span class="sep">/</span>
         <span class="here" th:text="${item.title}">标题</span>
     </nav>
 
     <article class="project">
-        <a th:if="${canEditProject}" th:href="@{/admin/{id}/edit(id=${item.id})}">编辑笔记</a>
+        <div class="project-actions" th:if="${canEditProject}">
+            <button type="button" class="drill-open" aria-haspopup="dialog" aria-controls="drill">考考我</button>
+            <a th:replace="~{fragments/layout :: editNote(${item.id})}"></a>
+        </div>
         <h1 th:text="${project != null and project.title != null} ? ${project.title} : ${item.title}"
             th:attr="contenteditable=${canRate == true} ? 'true' : null, data-item-id=${canRate == true} ? ${item.id} : null">标题</h1>
 
@@ -70,7 +74,7 @@
             <p class="project-lead" th:utext="${project.problemHtml}">问题背景</p>
         </section>
 
-        <!-- 我做了什么：带编号的步骤条，序号在左、正文在右，中间一条细线串起来 -->
+        <!-- 我做了什么：编号、主题和正文明示各节点层次 -->
         <section class="project-block" th:if="${project != null and !#lists.isEmpty(project.actions)}">
             <h2>我做了什么</h2>
             <ol class="project-steps">
@@ -81,12 +85,15 @@
                           th:utext="${a.textHtml()}">做了什么</span>
                     <button th:if="${a.hasNote()}" type="button" class="note-btn"
                             th:attr="data-note=${a.noteHtml()}"
-                            aria-label="这一步的细节">i</button>
+                            aria-label="这一步的细节" aria-haspopup="dialog">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                            <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z M8 9h8 M8 13h5"/>
+                        </svg>注解</button>
                 </li>
             </ol>
         </section>
 
-        <!-- 结果：一条一张小卡片，数字对齐，箭头单独上色 -->
+        <!-- 结果：合并为一组成果清单 -->
         <section class="project-block" th:if="${project != null and !#lists.isEmpty(project.results)}">
             <h2>结果</h2>
             <ul class="project-metrics">
@@ -94,15 +101,21 @@
             </ul>
         </section>
 
-        <!-- 说明：挂在项目下面的子条目，一张卡片一个分类（流程、功能、规则……） -->
+        <!-- 说明：关联文档目录，整行可打开 -->
         <section class="project-block" th:if="${projectNotes != null and !#lists.isEmpty(projectNotes)}">
-            <h2>说明</h2>
+            <h2>项目说明<span class="project-count" th:text="${#lists.size(projectNotes) + ' 篇'}"></span></h2>
             <div class="project-notes">
                 <a class="project-note-card" th:each="n : ${projectNotes}"
                    th:href="@{/notes/{s}(s=${n.slug})}">
+                    <svg class="project-file" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 2.5h8L20 9v10.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2ZM14 3v6h5.5M8 12h8m-8 4h6"/>
+                    </svg>
                     <span class="project-note-title" th:text="${n.title}">标题</span>
                     <span class="project-note-sum" th:if="${n.summary != null and !#strings.isEmpty(n.summary) and #strings.trim(n.summary) != #strings.trim(n.title)}"
                           th:text="${n.summary}">摘要</span>
+                    <svg class="project-go" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 12h16m-6-6 6 6-6 6"/>
+                    </svg>
                 </a>
             </div>
         </section>
@@ -127,7 +140,7 @@
         <div class="markdown" th:if="${project == null}" th:utext="${html}"
              th:attr="data-save=${canRate == true} ? @{/admin/{id}/body(id=${item.id})} : null, contenteditable=${canRate == true} ? 'true' : null"></div>
 
-        <!-- 「i」按钮点开的注解：内容由 project.js 塞进 .note-body -->
+        <!-- 「注解」按钮点开的注解：内容由 project.js 塞进 .note-body -->
         <dialog id="project-note" class="note-dialog">
             <div class="note-head">
                 <button type="button" class="note-close" aria-label="关闭">×</button>
@@ -142,5 +155,8 @@
 <script th:src="${@uiAssets.url('js/project.js')}" defer></script>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/rate.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/gl-tip.js')}" defer></script>
+<th:block th:if="${canEditProject}">
+    <th:block th:replace="~{fragments/drill :: panel}"></th:block>
+</th:block>
 </body>
 </html>

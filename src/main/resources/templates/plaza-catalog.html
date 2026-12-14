@@ -1,0 +1,79 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head('知识广场 · byte-love')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav}"></header>
+<main class="wrap wide explore-shelf plaza-catalog">
+    <h1 class="section-title title-explore">
+        <span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: exploreIcon}"></svg></span>知识广场
+    </h1>
+
+    <p class="notice" th:if="${copied != null and copied > 0}">
+        已把 <span th:text="${copied}">0</span> 条内容加入你的空间。
+    </p>
+    <section class="discover-controls" aria-label="搜索与分类"
+             th:with="searchParam=${searchTerm.isEmpty() ? null : searchTerm}">
+        <form class="plaza-search" th:action="@{/explore}" method="get" role="search">
+            <input th:if="${catalog.selected() != null}" type="hidden" name="area" th:value="${catalog.selected().key()}">
+            <input th:if="${catalog.selectedSubject() != null}" type="hidden" name="subject" th:value="${catalog.selectedSubject()}">
+            <input th:if="${filterKind != null}" type="hidden" name="kind" th:value="${#strings.toLowerCase(filterKind.name())}">
+            <input type="search" name="q" aria-label="搜索资料" placeholder="搜索数学试卷、Java、劳动合同…" maxlength="120"
+                   th:value="${searchTerm}">
+            <button type="submit" class="button quiet">搜索</button>
+        </form>
+        <nav class="domain-picker" data-auto-layout aria-label="资料分类">
+            <div class="segments domains">
+                <div class="domain-strip">
+                    <a th:href="@{/explore(q=${searchParam})}"
+                       th:attr="aria-current=${catalog.selected() == null and filterKind == null ? 'page' : null}">全部</a>
+                    <a th:each="area : ${catalog.areas()}"
+                       th:href="@{/explore(area=${area.key()},q=${searchParam})}"
+                       th:attr="aria-current=${area == catalog.selected() ? 'page' : null}"
+                       th:text="${area.label()}">学科教育</a>
+                </div>
+                <details class="domain-overflow" hidden>
+                    <summary aria-label="更多分类">更多</summary>
+                    <div class="domain-menu"></div>
+                </details>
+            </div>
+        </nav>
+        <nav class="domain-picker plaza-subjects" th:if="${catalog.selected() != null and !catalog.subjects().isEmpty()}"
+             data-auto-layout th:attr="aria-label=${catalog.selected().label() + '二级分类'}">
+            <div class="segments domains">
+                <div class="domain-strip">
+                    <a th:href="@{/explore(area=${catalog.selected().key()},q=${searchParam})}"
+                       th:attr="aria-current=${catalog.selectedSubject() == null ? 'page' : null}">全部子类</a>
+                    <a th:each="subject : ${catalog.subjects()}"
+                       th:href="@{/explore(area=${catalog.selected().key()},subject=${subject},q=${searchParam})}"
+                       th:attr="aria-current=${subject == catalog.selectedSubject() ? 'page' : null}"
+                       th:text="${subject}">前端</a>
+                </div>
+                <details class="domain-overflow" hidden>
+                    <summary aria-label="更多子类">更多</summary>
+                    <div class="domain-menu"></div>
+                </details>
+            </div>
+        </nav>
+    </section>
+
+    <p class="notice" th:if="${!searchTerm.isEmpty()}">
+        找到 <span th:text="${catalog.count()}">0</span> 个结果。
+    </p>
+    <section class="plaza-section" th:each="section : ${catalog.sections()}"
+             th:attr="data-plaza-area=${section.area().key()}">
+        <div class="shelf-heading">
+            <h2 class="explore-kind" th:text="${section.subject()}">数学</h2>
+            <span th:text="${section.area().label()}">学科教育</span>
+        </div>
+        <div class="tpl-grid">
+            <th:block th:each="entry : ${section.entries()}">
+                <article th:replace="~{fragments/plaza-card :: card(${entry.card()}, ${entry.topic().format()})}"></article>
+            </th:block>
+        </div>
+    </section>
+    <p class="empty" th:if="${catalog.count() == 0}">这里暂时没有匹配的资料。可以换个关键词或分类。</p>
+</main>
+<footer th:replace="~{fragments/layout :: foot}"></footer>
+<script th:src="${@uiAssets.url('js/plaza-domains.js')}" defer></script>
+</body>
+</html>

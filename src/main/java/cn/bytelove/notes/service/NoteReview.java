@@ -1,6 +1,10 @@
 package cn.bytelove.notes.service;
 
+import cn.bytelove.notes.domain.ContentItem;
+import cn.bytelove.notes.domain.ContentKind;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpSession;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -34,6 +38,7 @@ public record NoteReview(long owner, String slug, String title, String source, S
             有照片时，transcript 只转写学生照片上看清的实际笔迹，保留看得清的错误。题干、参考答案和参考步骤一律不得写入转写，
             不要加“文字作答”“参考解法”等说明，不补写未出现的步骤、计算器操作或结果。明确划掉的内容不作为最终作答。
             基于学生确实写出的内容，指出正确步骤、第一处可证实的错误及之后受影响的步骤。
+            面试题按核心要点和因果关系评价，不要求逐字一致。算法参考笔记可能包含错误初稿和改进过程，按题意判断学生的最终解法，检查边界、时间和空间复杂度，不能声称运行了代码。
             接受等价答案和其他正确解法。按题干实际要求判分，参考步骤是核对依据，不是学生必须逐行复现的清单。
             若题目只要求列出计算式并给出结果，正确的计算式和结果齐全即 correct，不因省略中间代入、手算细节或计算器操作降级。
             若题干明确要求写出推导、证明或关键依据，缺少该部分才考虑 partial。
@@ -149,7 +154,7 @@ public record NoteReview(long owner, String slug, String title, String source, S
     private static final Pattern DECIMAL = Pattern.compile("^[+-]?(?:[0-9]{1,48}(?:\\.[0-9]{1,32})?|\\.[0-9]{1,32})$");
 
     public record Figure(long noteId, int index, UUID revision) {
-        String path() { return "/admin/" + noteId + "/study/questions/" + index + "/figure/" + revision; }
+        public String path() { return "/admin/" + noteId + "/study/questions/" + index + "/figure/" + revision; }
     }
 
     public record Question(String type, String stem, List<String> options, String answer, String number,
@@ -158,6 +163,76 @@ public record NoteReview(long owner, String slug, String title, String source, S
             return Map.of("type", type, "stem", stem, "options", options, "number", number,
                     "figure", figure == null ? "" : figure.path());
         }
+    }
+
+    private static final Pattern ANSWER_HEADING = Pattern.compile(
+            "(?m)^\\h*(?:#{2,6}\\h+)?(?:\\*\\*)?(?:参考答案|答案)(?:\\*\\*)?(?:\\h*[:：]\\h*(?:\\*\\*)?|\\h*$)");
+
+    public static NoteReview fromNote(long owner, ContentItem item, ObjectMapper mapper) {
+        String sheet = ExamMarkdown.reader(item, mapper);
+        if (sheet != null) {
+            try {
+                return original(owner, item.getId(), item.getSlug(), item.getTitle(), mapper.readTree(sheet));
+            } catch (JsonProcessingException invalid) {
+                return null;
+            }
+        }
+        String body = item.getBody();
+        if (body == null || body.isBlank()) return null;
+        var marker = ANSWER_HEADING.matcher(body);
+        if (!marker.find()) return fromExplanation(owner, item, body);
+        String stem = body.substring(0, marker.start()).strip();
+        String answer = body.substring(marker.end()).strip();
+        if (stem.isEmpty() || answer.isEmpty() || marker.find()) return null;
+        String type = BLANK.matcher(stem).find() ? "blank" : "short";
+        Question question = new Question(type, stem, List.of(), answer, "1", List.of(), "", null);
+        return new NoteReview(owner, item.getSlug(), item.getTitle(), "", "", List.of(question));
+    }
+
+    private static final Pattern QUESTION = Pattern.compile(
+            "[?？]|怎么|怎样|如何|什么|为何|为什么|哪些|区别|原理|解释一下|介绍一下|谈谈|说说|简述|请说明|谁负责");
+    private static final Pattern SOLUTION = Pattern.compile(
+            "(?m)^\\h*(?:#{1,6}\\h+|(?:思路|题解|解法|解决方案|解题思路|参考代码)\\h*[:：])(?!(?:示例|样例|输入|输出|说明|约束|提示|数据范围|题目|题干|描述|要求|例子))");
+    private static final Pattern STUB = Pattern.compile(
+            "(?is)^(?:[-*#\\s]*(?:待补(?:充)?|暂无|略|无|todo|第[一二三四五六七八九十百0-9]+[章讲].{0,38}|.{0,12}答案在(?:讲义|第).{0,35}|见(?:讲义|第).{0,35})[。.…\\s]*)$");
+
+    static boolean usable(String body) {
+        if (body == null || body.isBlank()) return false;
+        if (body.length() > 180) return true;
+        return body.lines().anyMatch(line -> !line.isBlank() && !STUB.matcher(line.strip()).matches());
+    }
+
+    private static NoteReview fromExplanation(long owner, ContentItem item, String text) {
+        String stem = item.getTitle().strip(), answer = text.strip();
+        if (!usable(answer) || stem.isBlank() || answer.equals(stem)) return null;
+        if (item.getKind() == ContentKind.ALGO) {
+            var split = SOLUTION.matcher(answer);
+            if (!split.find()) return null;
+            stem = answer.substring(0, split.start()).strip();
+            answer = answer.substring(split.start()).strip();
+            if (stem.isBlank() || stem.contains("```") || !answer.contains("\n")) return null;
+        } else if (!QUESTION.matcher(stem).find()) {
+            return null;
+        }
+        if (answer.length() > 24000) return null;
+        return new NoteReview(owner, item.getSlug(), item.getTitle(), "", "",
+                List.of(new Question("short", stem, List.of(), answer, "1", List.of(), "", null)));
+    }
+
+    // 完整项目介绍不直接充当答案。只从有独立主题和解释的实现条目中提取面试题。
+    static NoteReview projectQuestions(long owner, ContentItem item, ProjectView project) {
+        var questions = new ArrayList<Question>();
+        for (var action : project.actions()) {
+            if (!action.hasNote() || !usable(action.note())) continue;
+            var parts = action.text().split("[：:]", 2);
+            if (parts.length < 2 || parts[0].isBlank() || parts[0].length() > 32 || parts[1].isBlank()) continue;
+            String answer = (parts[1].strip() + "\n\n" + action.note().replaceAll("\\[\\[img:[^\\]]+]]", "")).strip();
+            if (answer.length() > 24000) continue;
+            String stem = "这个项目的「" + parts[0].strip() + "」是怎么实现的？请说明关键做法和设计考虑。";
+            questions.add(new Question("short", stem, List.of(), answer,
+                    Integer.toString(questions.size() + 1), List.of(), "", null));
+        }
+        return questions.isEmpty() ? null : new NoteReview(owner, item.getSlug(), item.getTitle(), "", "", List.copyOf(questions));
     }
 
     public static NoteReview original(long owner, long noteId, String slug, String title, JsonNode sheet) {

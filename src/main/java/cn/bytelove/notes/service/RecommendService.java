@@ -289,7 +289,11 @@ public class RecommendService {
             copy.setCopiedFromId(src.getId());
             copy.setCategoryId(categoryId);
             copy.setFolder(src.isFolder());
-            if (src.currentStudySheet() != null) copy.attachStudySheet(src.currentStudySheet());
+            if (src.hasCanonicalStudySheet()) {
+                copy.attachStudySheet(src.currentStudySheet());
+            } else if (src.currentStudySheet() != null) {
+                copy.updateLegacyStudySheet(src.getBody(), src.currentStudySheet());
+            }
             ContentItem saved = items.save(copy);
             if (src.currentStudySheet() != null) figures.copy(src.getId(), saved.getId());
             tags.copy(src.getId(), saved.getId());

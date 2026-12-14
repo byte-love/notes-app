@@ -30,11 +30,11 @@ public class ExploreSearchService {
     public List<Map<String, Object>> search(String q) {
         String needle = q == null ? "" : q.trim();
         StringBuilder sql = new StringBuilder(
-                "select slug, title, summary, kind, body from content_item"
+                "select slug, title, summary, kind, note_body_text(body, study_sheet) as body from content_item"
                         + " where visibility = 'PUBLIC' and recommended = true and deleted_at is null");
         List<Object> params = new ArrayList<>();
         if (!needle.isEmpty()) {
-            sql.append(" and (title ilike ? or summary ilike ? or body ilike ?)");
+            sql.append(" and (title ilike ? or summary ilike ? or note_body_text(body, study_sheet) ilike ?)");
             String like = "%" + needle + "%";
             params.add(like);
             params.add(like);

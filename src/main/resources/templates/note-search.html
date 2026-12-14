@@ -1,0 +1,34 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head('笔记语义搜索 · byte-love')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav}"></header>
+<main class="wrap note-semantic">
+    <a th:href="@{/notes}" class="back-link">返回我的笔记</a>
+    <header class="note-semantic-header">
+        <h1>笔记语义搜索</h1>
+        <p>描述你记得的内容，搜索自己的笔记，打开原文核对出处。</p>
+        <form th:action="@{/note-search}" method="post" class="note-semantic-form">
+            <input type="search" id="note-semantic-query" name="query" required maxlength="300" aria-label="描述想查的内容"
+                   placeholder="例如：为什么查不到的数据也会一直打到数据库？" th:value="${query}">
+            <button type="submit" class="btn-quiet">搜索笔记</button>
+        </form>
+    </header>
+    <p th:if="${error}" class="note-semantic-message" role="alert" th:text="${error}"></p>
+    <section th:if="${query != null and error == null}" aria-labelledby="note-semantic-results" class="note-semantic-results">
+        <h2 id="note-semantic-results" th:text="|匹配的笔记（${#lists.size(hits)}）|">匹配的笔记</h2>
+        <p th:if="${indexing == true}" class="note-semantic-message">还有笔记在等待建立索引。可再次搜索，让更多笔记参与匹配。</p>
+        <p th:if="${#lists.isEmpty(hits)}" class="note-semantic-message">没有找到足够相关的笔记。可以换一种说法试试。</p>
+        <article th:each="hit : ${hits}" class="note-semantic-hit">
+            <header>
+                <h3 th:text="${hit.title()}">笔记标题</h3>
+                <a th:href="@{${hit.path()}}" class="btn-quiet">打开原笔记 <span aria-hidden="true">↗</span></a>
+            </header>
+            <p th:unless="${hit.heading().isBlank()}" class="note-semantic-section" th:text="${hit.heading()}"></p>
+            <p class="note-semantic-excerpt" th:text="${hit.excerpt()}"></p>
+        </article>
+    </section>
+</main>
+<footer th:replace="~{fragments/layout :: foot}"></footer>
+</body>
+</html>

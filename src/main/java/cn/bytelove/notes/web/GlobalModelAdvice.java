@@ -37,6 +37,16 @@ public class GlobalModelAdvice {
         return Boolean.TRUE.equals(props.registerEnabled());
     }
 
+    @ModelAttribute("learningPreviewEnabled")
+    public boolean learningPreviewEnabled() {
+        return props.learningPreviewEnabled();
+    }
+
+    @ModelAttribute("plazaCatalogEnabled")
+    public boolean plazaCatalogEnabled() {
+        return props.plazaCatalogEnabled();
+    }
+
     @ModelAttribute("navUser")
     public NavUser navUser(Authentication auth) {
         if (auth == null || !auth.isAuthenticated()

@@ -50,13 +50,20 @@
     </li>
 </th:block>
 
-<!-- 书架首屏和后续分片使用同一张卡片模板。 -->
-<th:block th:fragment="groupSections">
-    <ul class="item-list" th:if="${!#lists.isEmpty(pageCards)}">
-        <th:block th:each="i : ${pageCards}">
+<ul th:fragment="cards(cards)" class="item-list" th:if="${!#lists.isEmpty(cards)}">
+        <th:block th:each="i : ${cards}">
             <th:block th:replace="~{fragments/list :: card(${i}, ${basePath})}"/>
         </th:block>
-    </ul>
+</ul>
+
+<!-- 书架首屏和后续分片使用同一张卡片模板。 -->
+<th:block th:fragment="groupSections">
+    <th:block th:if="${projectSections == null}" th:insert="~{fragments/list :: cards(${pageCards})}"></th:block>
+    <section class="project-shelf-group" th:each="group : ${projectSections}"
+             th:attr="data-project-group=${group.id()}">
+        <h2 th:text="${group.title()}">项目分组</h2>
+        <th:block th:replace="~{fragments/list :: cards(${group.items()})}"/>
+    </section>
     <!-- 滚到这里就去取下一批；取完没有下一批了就不再渲染这个点 -->
     <div class="list-more" id="list-more" th:if="${nextFrom != null and nextFrom > 0}"
          th:attr="data-base=${basePath},data-from=${nextFrom},data-unit=${cursorUnit},data-rate=${rateFilter},data-tag=${tagFilter}"></div>
