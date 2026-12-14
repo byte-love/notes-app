@@ -15,8 +15,10 @@
     </nav>
 
     <article class="project">
-        <button type="button" th:if="${canEditProject}" class="drill-open" aria-haspopup="dialog" aria-controls="drill">考考我</button>
-        <a th:if="${canEditProject}" th:href="@{/admin/{id}/edit(id=${item.id})}">编辑笔记</a>
+        <div class="project-actions" th:if="${canEditProject}">
+            <button type="button" class="drill-open" aria-haspopup="dialog" aria-controls="drill">考考我</button>
+            <a th:replace="~{fragments/layout :: editNote(${item.id})}"></a>
+        </div>
         <h1 th:text="${project != null and project.title != null} ? ${project.title} : ${item.title}"
             th:attr="contenteditable=${canRate == true} ? 'true' : null, data-item-id=${canRate == true} ? ${item.id} : null">标题</h1>
 

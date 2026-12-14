@@ -62,6 +62,9 @@
 <a th:fragment="back(href)" class="back-link" th:href="${href}"
    onclick="if (history.length > 1) { history.back(); return false; }">返回</a>
 
+<a th:fragment="editNote(id)" class="reader-action" th:href="@{/admin/{id}/edit(id=${id})}">
+    <span class="study-icon icon-write" aria-hidden="true"></span>编辑笔记</a>
+
 <header th:fragment="nav" class="site-header">
     <div class="header-inner">
         <nav class="tabs" aria-label="站点分区">
