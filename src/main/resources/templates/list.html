@@ -9,6 +9,17 @@
 
 
     <main class="tree-main">
+        <div class="palette-preview" hidden role="group" aria-label="预览配色">
+            <strong>配色预览</strong>
+            <div class="palette-options">
+                <button type="button" data-palette="ink">墨白</button>
+                <button type="button" data-palette="apricot">杏陶</button>
+                <button type="button" data-palette="iris">藤紫</button>
+                <button type="button" data-palette="light">松绿</button>
+            </div>
+            <button type="button" class="palette-apply">使用此配色</button>
+            <span role="status"></span>
+        </div>
         <header class="desk-heading">
             <h1 class="section-title title-notes"><span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: notesIcon}"></svg></span>我的笔记</h1>
             <div class="note-search"><input type="search" id="note-query" placeholder="搜索本分类笔记" aria-label="搜索本分类笔记" aria-controls="note-results">
@@ -25,7 +36,12 @@
         </div>
 
         <section class="read-banner" th:if="${featured != null and rateFilter == null and tagFilter == null}">
-            <span class="paper-icon" aria-hidden="true">▤</span>
+            <span class="paper-icon" aria-hidden="true">
+                <svg viewBox="0 0 40 40" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+                    <path d="M20 10Q13 5 3 7v25q10-2 17 3 7-5 17-3V7q-10-2-17 3v25"/>
+                    <path d="M8 14q4-.5 7 1m-7 5q4-.5 7 1m10-6q3-1.5 7-1m-7 7q3-1.5 7-1"/>
+                </svg>
+            </span>
             <div><small th:text="${featured == lastRead ? '继续阅读' : '开始阅读'}"></small><h2><a th:href="${basePath + '/' + featured.slug}" th:text="${featured.title}"></a></h2><p th:if="${!#strings.isEmpty(featured.summary) and #strings.trim(featured.summary) != #strings.trim(featured.title)}" th:text="${featured.summary}"></p></div>
             <a class="primary-action" th:href="${basePath + '/' + featured.slug}" th:text="${featured == lastRead ? '继续阅读 ›' : '阅读笔记 ›'}"></a>
         </section>

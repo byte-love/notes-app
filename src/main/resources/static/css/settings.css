@@ -5,7 +5,7 @@
 
 html[data-theme="light"][data-bg="aurora"] .settings-body {
     --bg-tex: radial-gradient(ellipse at 30% 0%,
-        rgb(165 192 252 / calc(var(--tex, 55) * 0.005)), transparent 58%);
+        rgb(183 212 193 / calc(var(--tex, 55) * 0.005)), transparent 58%);
 }
 
 .settings-page {
@@ -92,9 +92,9 @@ html[data-theme="light"][data-bg="aurora"] .settings-body {
 
 .theme-preview {
     --sample-bg: #fff;
-    --sample-side: #e5edfc;
-    --sample-line: #c5d1e6;
-    --sample-accent: #4169df;
+    --sample-side: #e8f2ec;
+    --sample-line: #c7d9cf;
+    --sample-accent: #326652;
     display: block;
     position: relative;
     height: 42px;
@@ -129,6 +129,15 @@ html[data-theme="light"][data-bg="aurora"] .settings-body {
     background-size: 42% 4px, 100% 2px, 66% 2px;
 }
 
+[data-value="ink"] .theme-preview {
+    --sample-bg: #fff; --sample-side: #eae9e7; --sample-line: #cecdca; --sample-accent: #303032;
+}
+[data-value="apricot"] .theme-preview {
+    --sample-bg: #fffcf8; --sample-side: #fae6d6; --sample-line: #e9c6af; --sample-accent: #9d452e;
+}
+[data-value="iris"] .theme-preview {
+    --sample-bg: #fdfbff; --sample-side: #eee7f9; --sample-line: #d6c8e8; --sample-accent: #714d83;
+}
 [data-value="dark"] .theme-preview {
     --sample-bg: #222927; --sample-side: #343e3b; --sample-line: #66746e; --sample-accent: #8dd5c4;
 }
@@ -142,7 +151,7 @@ html[data-theme="light"][data-bg="aurora"] .settings-body {
     --sample-bg: #fff0e8; --sample-side: #f5d3c3; --sample-line: #dfb8a6; --sample-accent: #b96846;
 }
 [data-value="system"] .theme-preview {
-    background: linear-gradient(115deg, #e2e9f6 23%, #f3f6fe 23% 52%, #343b47 52%);
+    background: linear-gradient(115deg, #e8f2ec 23%, #f9faf9 23% 52%, #343b38 52%);
     --sample-line: #a4b2c7;
 }
 
@@ -300,8 +309,8 @@ label.setting-row { cursor: pointer; }
     .setting-switch::before { display: none; }
 }
 
-@container settings (min-width: 37rem) {
-    .settings-themes { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@container settings (min-width: 49rem) {
+    .settings-themes { grid-template-columns: repeat(9, minmax(0, 1fr)); }
     .settings-background { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 }
 

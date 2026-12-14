@@ -16,8 +16,7 @@
         (() => {
             try {
                 const theme = localStorage.getItem('theme');
-                if (theme === 'light' || theme === 'dark' || theme === 'sepia'
-                        || theme === 'mist' || theme === 'dusk') {
+                if (['light', 'ink', 'apricot', 'iris', 'dark', 'sepia', 'mist', 'dusk'].includes(theme)) {
                     document.documentElement.dataset.theme = theme;
                 } else if (theme !== 'system') {
                     // 没选过就用默认：浅色（选了「跟随系统」就交给系统）

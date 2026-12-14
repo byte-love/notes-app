@@ -152,7 +152,17 @@
     new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     mq.addEventListener('change', sync);
     btn.addEventListener('click', () => {
-        const next = current() === 'dark' ? 'light' : 'dark';
+        let next = current() === 'dark' ? 'light' : 'dark';
+        try {
+            const saved = localStorage.getItem('theme');
+            const lightThemes = ['light', 'ink', 'apricot', 'iris', 'sepia', 'mist', 'dusk'];
+            if (next === 'dark' && lightThemes.includes(saved)) localStorage.setItem('last-light-theme', saved);
+            if (next === 'light') {
+                const last = localStorage.getItem('last-light-theme');
+                if (lightThemes.includes(last)) next = last;
+            }
+        } catch {}
+
         document.documentElement.dataset.theme = next;
         try { localStorage.setItem('theme', next); } catch (e) {}
     });

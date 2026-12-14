@@ -37,7 +37,7 @@ body:has(#drill[open]) { overflow:hidden; }
     border-radius:10px; background:var(--bg); padding:11px 13px; color:var(--fg); resize:none; }
 #drill input:focus, #drill textarea:focus { outline:2px solid var(--accent); outline-offset:1px; }
 #drill .drill-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px; }
-#drill #drill-submit { background:#326652; color:white; border-color:transparent; margin-left:auto; }
+#drill #drill-submit { background:var(--action-fill,#326652); color:white; border-color:transparent; margin-left:auto; }
 #drill button:disabled { opacity:.6; cursor:wait; }
 #drill .drill-progress { display:flex; gap:6px; margin-bottom:18px; }
 #drill .drill-progress i { height:4px; background:var(--line); flex:1; border-radius:4px; }

@@ -5,9 +5,9 @@ import {readFile, readdir} from 'node:fs/promises';
 
 const dir = new URL('../src/main/resources/static/css/', import.meta.url);
 const read = file => readFile(new URL(file, dir), 'utf8');
+const expand = hex => hex.length === 3 ? hex.replace(/./g, '$&$&') : hex;
 const blue = hex => {
-    if (hex.length === 3) hex = hex.replace(/./g, '$&$&');
-    const [r, g, b] = hex.match(/../g).map(part => Number.parseInt(part, 16));
+    const [r, g, b] = expand(hex).match(/../g).map(part => Number.parseInt(part, 16));
     return b - r >= 38 && b - g >= 24 && r < 150;
 };
 assert(blue('00f'));
@@ -57,3 +57,26 @@ for (const state of ['hover','focus-visible','active']) {
     assert(new RegExp('\\.reader-action[^{}]*:' + state + '\\s*\\{').test(css), state);
 }
 console.log('PASS shared edit action · project and note');
+
+// Preview options are a subset of the themes supported on the next page load.
+const settings = await template('settings.html');
+const shelf = await template('list.html');
+const palettes = Array.from(shelf.matchAll(/data-palette="([a-z]+)"/g), match => match[1]);
+assert(palettes.includes('light') && new Set(palettes).size >= 4);
+const luminance = hex => expand(hex).match(/../g).reduce((total, part, i) => {
+    const x = Number.parseInt(part, 16) / 255;
+    return total + [0.2126, 0.7152, 0.0722][i] * (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+}, 0);
+for (const key of palettes) {
+    assert(settings.includes('data-value="' + key + '"'), key + ' is absent from settings');
+    assert(layout.includes("'" + key + "'"), key + ' is absent from the initial theme list');
+    const block = css.split('html[data-theme="' + key + '"] {')[1]?.split('}')[0];
+    assert(block, 'missing palette ' + key);
+    const tokens = Object.fromEntries([...block.matchAll(/--([a-z-]+):\s*#([0-9a-f]{6}|[0-9a-f]{3})/gi)].map(m=>m.slice(1)));
+    for (const [fg, bg] of [['fg','bg'], ['accent','accent-soft'], ['fg','accent-soft']]) {
+        const ratio = (luminance(tokens[bg]) + .05) / (luminance(tokens[fg]) + .05);
+        assert(ratio >= 4.5, key + ': insufficient ' + fg + ' contrast on ' + bg);
+    }
+    assert(1.05 / (luminance(tokens['action-fill'] || tokens.accent) + .05) >= 4.5, key + ' button contrast');
+}
+console.log('PASS shelf preview and contrast · ' + palettes.join(', '));
