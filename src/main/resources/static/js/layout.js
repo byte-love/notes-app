@@ -146,18 +146,18 @@
     const btn = document.querySelector('.theme-toggle');
     if (!btn) return;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const current = () => document.documentElement.dataset.theme || (mq.matches ? 'dark' : 'light');
+    const current = () => document.documentElement.dataset.theme || (mq.matches ? 'dark' : 'blue');
     const sync = () => { btn.textContent = current() === 'dark' ? '☀' : '☾'; };
     sync();
     new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     mq.addEventListener('change', sync);
     btn.addEventListener('click', () => {
-        let next = current() === 'dark' ? 'light' : 'dark';
+        let next = current() === 'dark' ? 'blue' : 'dark';
         try {
             const saved = localStorage.getItem('theme');
-            const lightThemes = ['light', 'ink', 'apricot', 'iris', 'sepia', 'mist', 'dusk'];
-            if (next === 'dark' && lightThemes.includes(saved)) localStorage.setItem('last-light-theme', saved);
-            if (next === 'light') {
+            const lightThemes = ['light', 'ink', 'apricot', 'iris', 'sepia', 'blue', 'dusk'];
+            if (next === 'dark') localStorage.setItem('last-light-theme', lightThemes.includes(saved) ? saved : 'blue');
+            if (next === 'blue') {
                 const last = localStorage.getItem('last-light-theme');
                 if (lightThemes.includes(last)) next = last;
             }

@@ -1,6 +1,7 @@
 // Run with node deploy/test-reading-colors.mjs. Covers direct colors and theme tokens.
 // Dynamic selectors and hover/focus states still need a browser pass.
 import assert from 'node:assert/strict';
+import {runInNewContext} from 'node:vm';
 import {readFile, readdir} from 'node:fs/promises';
 
 const dir = new URL('../src/main/resources/static/css/', import.meta.url);
@@ -62,7 +63,20 @@ console.log('PASS shared edit action · project and note');
 const settings = await template('settings.html');
 const shelf = await template('list.html');
 const palettes = Array.from(shelf.matchAll(/data-palette="([a-z]+)"/g), match => match[1]);
-assert(palettes.includes('light') && new Set(palettes).size >= 4);
+assert(palettes.includes('light') && palettes.includes('blue') && new Set(palettes).size >= 5);
+assert.doesNotMatch(settings, /data-value="mist"|雾青/);
+const boot = layout.match(/<script th:inline="javascript">([\s\S]*?)<\/script>/)?.[1];
+assert(boot);
+for (const saved of [null, 'mist', 'unknown', 'system', 'dark', 'sepia', 'dusk', ...palettes]) {
+    const root = {dataset: {}, removeAttribute(name) { if (name === 'data-theme') delete this.dataset.theme; }};
+    runInNewContext(boot, {
+        document: {documentElement: root},
+        localStorage: {getItem(key) { return key === 'theme' ? saved : null; }}
+    });
+    const expected = [null, 'mist', 'unknown'].includes(saved) ? 'blue' : saved;
+    assert.equal(root.dataset.theme ?? 'system', expected, 'saved theme: ' + saved);
+}
+console.log('PASS default blue, retired mist and existing preferences');
 const luminance = hex => expand(hex).match(/../g).reduce((total, part, i) => {
     const x = Number.parseInt(part, 16) / 255;
     return total + [0.2126, 0.7152, 0.0722][i] * (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
@@ -73,6 +87,15 @@ for (const key of palettes) {
     const block = css.split('html[data-theme="' + key + '"] {')[1]?.split('}')[0];
     assert(block, 'missing palette ' + key);
     const tokens = Object.fromEntries([...block.matchAll(/--([a-z-]+):\s*#([0-9a-f]{6}|[0-9a-f]{3})/gi)].map(m=>m.slice(1)));
+    if (key === 'blue') {
+        // Keep the classic blue surfaces. Text links use a separate neutral token.
+        assert.equal(tokens['ui-accent'], '2156ec');
+        assert.equal(tokens['action-fill'], '2355ed');
+        assert.equal(tokens['accent-soft'], 'e6edff');
+        assert(!blue(tokens.accent));
+        assert.match(css, /^a\s*\{[^}]*color:\s*var\(--accent\)/m);
+        assert((luminance(tokens['accent-soft']) + .05) / (luminance(tokens['ui-accent']) + .05) >= 4.5);
+    }
     for (const [fg, bg] of [['fg','bg'], ['accent','accent-soft'], ['fg','accent-soft']]) {
         const ratio = (luminance(tokens[bg]) + .05) / (luminance(tokens[fg]) + .05);
         assert(ratio >= 4.5, key + ': insufficient ' + fg + ' contrast on ' + bg);

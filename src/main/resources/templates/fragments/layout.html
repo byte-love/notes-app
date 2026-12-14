@@ -14,13 +14,13 @@
     <link th:fragment="tabIcon" rel="icon" th:href="@{/img/assistant-looks/whale-tab.png(v=1)}" type="image/png" sizes="96x96">
     <script th:inline="javascript">
         (() => {
+            // 蓝白作为默认值，也接替退役的雾青。保留显式选择的松绿（light）和跟随系统。
+            document.documentElement.dataset.theme = 'blue';
             try {
                 const theme = localStorage.getItem('theme');
-                if (['light', 'ink', 'apricot', 'iris', 'dark', 'sepia', 'mist', 'dusk'].includes(theme)) {
+                if (theme === 'system') document.documentElement.removeAttribute('data-theme');
+                else if (['blue', 'light', 'ink', 'apricot', 'iris', 'dark', 'sepia', 'dusk'].includes(theme)) {
                     document.documentElement.dataset.theme = theme;
-                } else if (theme !== 'system') {
-                    // 没选过就用默认：浅色（选了「跟随系统」就交给系统）
-                    document.documentElement.dataset.theme = 'light';
                 }
                 const size = localStorage.getItem('read-size');
                 if (size === 'sm' || size === 'md' || size === 'lg') {

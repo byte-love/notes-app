@@ -11,7 +11,7 @@
     const timerSwitch = page.querySelector('[data-switch="float-timer"]');
     const strength = document.getElementById('bgStrength');
     const strengthValue = document.getElementById('bgStrengthVal');
-    const defaults = { theme: 'light', bg: 'aurora', 'read-size': 'md' };
+    const defaults = { theme: 'blue', bg: 'aurora', 'read-size': 'md' };
     const storageKey = key => key === 'pomodoro' ? 'pomodoro:' + user : key;
     const read = key => {
         try { return localStorage.getItem(key); } catch { return null; }

@@ -141,7 +141,7 @@
     }
 }
 
-html:is([data-theme='light'],[data-theme='ink'],[data-theme='apricot'],[data-theme='iris']) {
+html:is([data-theme='light'],[data-theme='blue'],[data-theme='ink'],[data-theme='apricot'],[data-theme='iris']) {
     /* 显式主题要把名词着色的明度也钉住：不然系统是深色时，@media 里那套浅色明度会漏过来 */
     --tone-s: 58%;
     --tone-l-fg: 33%;
@@ -278,56 +278,6 @@ html[data-theme='sepia'] {
     --sw-purple: #a580f5;
     --sb-active: rgba(111, 101, 82, 0.9);
     --sb-idle: rgba(59, 50, 39, 0.042);
-}
-
-/* 雾青：冷调（蓝灰底 + 青蓝强调色），和护眼的暖调是一对 */
-html[data-theme='mist'] {
-    --fg: #16242a;
-    --fg-2: #47606a;
-    --fg-3: #68808a;
-    --bg: #eaf2f5;
-    --bg-2: #e0ebef;
-    --doc-bg: #fbfdfe;
-    --code-kw: #8b3aa0;
-    --code-type: #9a6400;
-    --code-func: #1f5fa8;
-    --code-str: #38743c;
-    --code-num: #7f5a00;
-    --code-cmt: #8a9aa2;
-    --code-ann: #9c4b12;
-    --line: #cfdfe5;
-    --accent: #166a7d;
-    --accent-soft: #e3f0f4;
-    --accent-2: #9a5b2d;
-    --danger: #b02a24;
-    --tree-guide: #cbdde4;
-    --ct-bg-s: 40%;
-    --ct-bg-l: 92%;
-    --ct-bar-s: 45%;
-    --ct-bar-l: 58%;
-    --ct-fg-s: 42%;
-    --ct-fg-l: 38%;
-    --k-sat: 42%;
-    --k-sat-soft: 34%;
-    --k-l-fg: 30%;
-    --k-l-bg: 90%;
-    --k-l-line: 78%;
-    --k-l-bar: 54%;
-    --hl-yellow: rgba(246, 198, 58, 0.40);
-    --hl-green: rgba(72, 180, 110, 0.30);
-    --hl-blue: rgba(64, 140, 230, 0.24);
-    --hl-pink: rgba(240, 100, 150, 0.24);
-    --hl-purple: rgba(150, 115, 235, 0.24);
-    --sw-yellow: #f5cf49;
-    --sw-green: #4ec97a;
-    --sw-blue: #4f9dff;
-    --sw-pink: #ff6fa5;
-    --sw-purple: #a580f5;
-    --sb-active: rgba(104, 128, 138, 0.9);
-    --sb-idle: rgba(22, 36, 42, 0.045);
-    --tone-s: 55%;
-    --tone-l-fg: 32%;
-    --tone-l-bg: 93%;
 }
 
 /* 暖霞：暖调（橘粉底 + 陶土强调色），比护眼更亮一点 */
@@ -475,7 +425,7 @@ html[data-bg='aurora'] body {
     --bg-rep: no-repeat;
     --bg-size: 100% 100%;
     --bg-att: fixed;
-    /* 渐变色只取当前主题的强调色，不跨色相：雾青主题是冷青晕、暖霞主题是暖橙晕 */
+    /* 渐变色只取当前主题的强调色，不跨色相：暖霞主题是暖橙晕 */
     --bg-tex:
         radial-gradient(55% 42% at 10% 6%,
             color-mix(in srgb, var(--accent) calc(var(--tex, 55) * 0.55% * var(--glow)), transparent), transparent 70%),
@@ -556,7 +506,7 @@ code {
 }
 
 .tab.is-active {
-    color: var(--accent);
+    color: var(--ui-accent);
     background: var(--accent-soft);
     font-weight: 600;
 }
@@ -8016,7 +7966,14 @@ html[data-theme='dark'] .cl-latest {
 
 
 /* 书架与阅读页共用主题。显式浅色方案也继承浅色的高亮与术语对比度。 */
-:root { --action-fill: #326652; }
+/* --ui-accent 控制图标、焦点和选中底色上的强调。链接等文字取 --accent。 */
+:root { --action-fill: #326652; --ui-accent:var(--accent); }
+html[data-theme="blue"] {
+    --bg:#fff; --doc-bg:#fff; --bg-2:#f4f7fc; --fg:#182033; --fg-2:#495467;
+    --fg-3:#66738a; --line:#dce3ee; --accent:#414958; --accent-soft:#e6edff;
+    --ui-accent:#2156ec; --action-fill:#2355ed; --hue-project:214;
+    --book-gradient:linear-gradient(135deg,#829cff,#204de3);
+}
 html[data-theme="ink"] {
     --bg:#fcfcfb; --doc-bg:#fff; --bg-2:#f2f2f0; --fg:#232325; --fg-2:#515154;
     --fg-3:#6b6a6c; --line:#e0dfdc; --accent:#353537; --accent-soft:#e7e6e3;
@@ -8032,13 +7989,13 @@ html[data-theme="iris"] {
     --fg-3:#76667e; --line:#e4ddec; --accent:#714d83; --accent-soft:#eee7f9;
     --accent-2:#b76a83; --aurora-strength:.16; --action-fill:#67417d;
 }
-html:is([data-theme="sepia"],[data-theme="mist"],[data-theme="dusk"]) { --action-fill:var(--accent); }
+html:is([data-theme="sepia"],[data-theme="dusk"]) { --action-fill:var(--accent); }
 
 html[data-theme="light"] {
     --bg:#fff; --doc-bg:#fff; --bg-2:#f5f7f5; --fg:#252a28; --fg-2:#525b57;
     --fg-3:#66716b; --line:#dfe5e1; --accent:#326652; --accent-soft:#e8f2ec;
 }
-html[data-bg="aurora"][data-theme="light"] body:not(.settings-body) {background:#fff}
+html[data-bg="aurora"]:is([data-theme="light"],[data-theme="blue"]) body:not(.settings-body) {background:#fff}
 .site-header .nav-icon {display:none}
 @media(min-width:821px){
     body:has(> .site-header){padding-left:202px}
@@ -8057,7 +8014,7 @@ html[data-bg="aurora"][data-theme="light"] body:not(.settings-body) {background:
         stroke-linecap:round;
         stroke-linejoin:round;
     }
-    .site-header .tab.is-active {color:var(--accent);background:var(--accent-soft)}
+    .site-header .tab.is-active {color:var(--ui-accent);background:var(--accent-soft)}
     .site-header .header-tools {margin:auto 0 0;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line)}
 }
 :is(.notes-index,.note-reader) .with-tree.with-tree {display:block;padding:clamp(16px,2.6vw,40px);max-width:1320px;margin:auto}
@@ -8101,7 +8058,7 @@ html.nav-opening::after {
 .read-banner h2 a {color:var(--fg)}
 .read-banner p {color:var(--fg-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .read-banner>.primary-action {margin-left:auto}
-.paper-icon {display:grid;place-items:center;flex:none;width:76px;height:76px;border-radius:12px;background:linear-gradient(135deg,color-mix(in srgb,var(--action-fill) 57%,white),var(--action-fill));color:white;font-size:40px}
+.paper-icon {display:grid;place-items:center;flex:none;width:76px;height:76px;border-radius:12px;background:var(--book-gradient,linear-gradient(135deg,color-mix(in srgb,var(--action-fill) 57%,white),var(--action-fill)));color:white;font-size:40px}
 .library-tools {display:flex;gap:.5rem;align-items:flex-start;margin-bottom:.85rem}
 .library-tools summary,.reader-tools summary {cursor:pointer}
 .notes-index .group-grid {display:block;max-width:none}
@@ -9468,7 +9425,7 @@ main h1.section-title {
     letter-spacing: .025em;
     color: var(--fg);
 }
-.section-title { --section-ink: var(--accent); }
+.section-title { --section-ink: var(--ui-accent); }
 .title-explore { --section-ink: #94622d; }
 .title-quest { --section-ink: #6d6a9f; }
 .title-guide { --section-ink: #547d96; }
@@ -9486,7 +9443,7 @@ main h1.section-title {
 }
 .title-emblem .nav-icon { display: block; width: .9em; height: .9em; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .notes-index .desk-heading {
-    --desk-accent: var(--accent);
+    --desk-accent: var(--ui-accent);
     padding: clamp(.85rem, 2vw, 1.4rem);
     background: var(--bg);
     border: 1px solid var(--line);
@@ -9517,7 +9474,7 @@ main h1.section-title {
 .notes-index .mine-tab.on, .category-creator[open] summary {
     color: color-mix(in srgb, var(--accent) 45%, var(--fg));
     background: var(--accent-soft);
-    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+    border: 1px solid color-mix(in srgb, var(--ui-accent) 30%, var(--line));
 }
 .category-creator { position: relative; margin-inline-start: auto; font-size: 1rem; }
 .category-creator summary, .category-create-form button {
@@ -9822,6 +9779,7 @@ main h1.section-title {
     border:1px solid var(--line); border-radius:10px;
     display:inline-flex; align-items:center; justify-content:center; gap:.4rem;
 }
+.palette-options [data-palette="blue"] { --swatch:#2355ed; }
 .palette-options [data-palette="ink"] { --swatch:#343436; }
 .palette-options [data-palette="apricot"] { --swatch:#b75a39; }
 .palette-options [data-palette="iris"] { --swatch:#805a96; }
@@ -9829,14 +9787,14 @@ main h1.section-title {
 .palette-options button::before {
     content:""; width:.83rem; height:.83rem; border-radius:50%; background:var(--swatch);
 }
-.palette-options button[aria-pressed="true"] { border-color:var(--accent); color:var(--fg); background:var(--accent-soft); }
+.palette-options button[aria-pressed="true"] { border-color:var(--ui-accent); color:var(--fg); background:var(--accent-soft); }
 .palette-preview .palette-apply { margin-left:auto; background:var(--action-fill); border-color:transparent; color:white; }
 .palette-preview button:hover { border-color:var(--accent); box-shadow:0 2px 6px #16141614; }
 .palette-preview button:active { transform:translateY(1px); }
 .palette-preview button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .palette-preview [role="status"]:empty {display:none}
 @media(max-width:840px) {
-    .palette-options { order:2; width:100%; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
+    .palette-options { order:2; width:100%; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); }
     .palette-options button { min-height:44px; padding-inline:.1rem; gap:.3rem; }
 }
 .notes-index .library-tools > .count {
