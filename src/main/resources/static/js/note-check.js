@@ -18,7 +18,9 @@
         return node;
     }
     function sourceLink(s) {
-        const a = el('a', s.title + ' ↗');
+        const a = el('a', '', 'nc-source');
+        a.append(el('span',s.title));
+        a.title = '打开原文 · ' + s.title;
         a.href = App.root + s.path;
         a.target = '_blank';
         a.rel = 'noopener';
@@ -67,7 +69,9 @@
     }
     function quote(e, label, date) {
         const node = el('div','','nc-quote');
-        node.append(el('small',label + '  ·  ' + date),el('blockquote',e.quote),sourceLink(e));
+        const meta = el('div','','nc-row');
+        meta.append(el('strong',label),el('small',date));
+        node.append(meta,sourceLink(e),el('blockquote',e.quote));
         return node;
     }
     function show(data) {
@@ -78,26 +82,21 @@
         report.replaceChildren(el('div','已对照 ' + data.compared + ' 份资料  ·  ' +
             (n ? n+' 处需要核对' : '未发现明确矛盾'),'nc-meta'));
         if (!n) report.append(el('p','本次仅检查了所选摘录。未发现差异不代表整篇笔记都符合现状。','nc-empty'));
+        const groups = new Map();
         for (const f of data.findings) {
-            const block = el('section',''), heading = el('h3','');
-            heading.append(el('span',statuses[f.status],'nc-tag '+f.status),el('span',f.topic));
-            const pair = el('div','','nc-pair');
-            pair.append(quote(f.original,active ? '刚保存的笔记' : '当前笔记',preview.target.date),
-                quote(f.other,f.release?'本站版本记录':active?'关联旧笔记':'对照笔记',f.date));
-            block.append(heading,el('p',f.reason,'nc-reason'),pair);
-            if (f.suggestion) {
-                const suggestion = el('div','','nc-suggestion'), copy = el('button','复制建议');
-                copy.type = 'button';
-                copy.onclick = async () => {
-                    try { await navigator.clipboard.writeText(f.suggestion); copy.textContent = '已复制'; }
-                    catch { copy.textContent = '请选中文字复制'; }
-                };
-                const row = el('div','','nc-row');
-                row.append(el('strong',active ? '旧笔记改写建议' : '建议改写'),copy);
-                suggestion.append(row,el('p',f.suggestion));
-                block.append(suggestion);
-            }
-            report.append(block);
+            const key = JSON.stringify([f.other.path, f.other.title, f.date]);
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(f);
+        }
+        let index = 0;
+        for (const items of groups.values()) {
+            const group = el('section','','nc-group'), header = el('h3','');
+            const first = items[0];
+            header.append(el('span',first.release ? '版本记录' : '对照笔记','nc-kind'),
+                el('span',first.other.title),el('small',items.length + ' 处'));
+            group.append(header);
+            for (const f of items) group.append(finding(f,++index,statuses[f.status]));
+            report.append(group);
         }
         if (active && active === saved) {
             active.result = data;
@@ -107,6 +106,29 @@
         go.textContent = '保留原文';
         go.hidden = go.disabled = false;
         scroll.scrollTop = 0;
+    }
+    function finding(f,index,statusText) {
+        const block = el('details','','nc-finding'), heading = el('summary','');
+        block.open = index === 1;
+        heading.append(el('span',String(index).padStart(2,'0'),'nc-index'),
+            el('span',f.topic),el('span',statusText,'nc-tag '+f.status));
+        const pair = el('div','','nc-pair');
+        pair.append(quote(f.original,active ? '刚保存的笔记' : '当前笔记',preview.target.date),
+            quote(f.other,f.release?'本站版本记录':active?'关联旧笔记':'对照笔记',f.date));
+        block.append(heading,el('p',f.reason,'nc-reason'),pair);
+        if (f.suggestion) {
+            const suggestion = el('div','','nc-suggestion'), copy = el('button','复制建议');
+            copy.type = 'button';
+            copy.onclick = async () => {
+                try { await navigator.clipboard.writeText(f.suggestion); copy.textContent = '已复制'; }
+                catch { copy.textContent = '请选中文字复制'; }
+            };
+            const row = el('div','','nc-row');
+            row.append(el('strong',active ? '旧笔记改写建议' : '当前笔记改写建议'),copy);
+            suggestion.append(row,el('p',f.suggestion));
+            block.append(suggestion);
+        }
+        return block;
     }
     async function request(check) {
         if (busy || (check && (!preview || (active && active !== saved)))) return;

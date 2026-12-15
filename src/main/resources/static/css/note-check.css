@@ -8,7 +8,7 @@ body button.check-open:hover, #note-check :is(button:not(.nc-go),summary):hover 
 body:has(#note-check[open]) { overflow:hidden; }
 #note-check {
     --pad:clamp(16px,3vw,28px);
-    width:min(766px,95vw); max-width:none; max-height:min(94dvh,880px); margin:auto;
+    width:min(850px,95vw); max-width:none; max-height:min(94dvh,880px); margin:auto;
     padding:0; border:1px solid var(--line); color:var(--fg); background:var(--doc-bg);
     font:15px/1.65 var(--sans); border-radius:20px; overflow:hidden; box-shadow:0 22px 85px #0e213238;
 }
@@ -35,7 +35,7 @@ body:has(#note-check[open]) { overflow:hidden; }
 #note-check label { cursor:pointer; }
 #note-check input[type=checkbox] { flex:none; width:17px; height:17px; accent-color:var(--ui-accent); margin:0; }
 #note-check .nc-version { display:flex; gap:9px; align-items:center; font-size:14px; margin:12px 0; color:var(--fg-2); }
-#note-check summary { cursor:pointer; background:var(--bg-2); padding:5px 11px; border-radius:8px; width:fit-content; color:var(--fg-2); font-size:13px; font-weight:550; }
+#nc-list summary { cursor:pointer; background:var(--bg-2); padding:5px 11px; border-radius:8px; width:fit-content; color:var(--fg-2); font-size:13px; font-weight:550; }
 #note-check .nc-text { white-space:pre-wrap; font-size:14px; max-height:210px; overflow:auto; padding:12px; background:var(--bg-2); border-radius:8px; }
 #note-check h3 { font:650 17px/1.5 var(--sans); margin:20px 0 9px; color:var(--fg); }
 #note-check .nc-choice { display:grid; grid-template-columns:1fr auto; align-items:center; gap:6px 10px; padding:13px 0; border-top:1px solid var(--line); }
@@ -45,40 +45,82 @@ body:has(#note-check[open]) { overflow:hidden; }
 #note-check .nc-choice strong { display:block; margin-top:2px; font-weight:600; }
 #note-check [role=alert] { color:var(--danger); }
 #note-check :is(.nc-empty,.nc-reason) { margin:10px 0 16px; line-height:1.7; color:var(--fg-2); }
-#nc-report h3 { display:flex; gap:10px; align-items:center; margin:10px 0; font-size:20px; }
-#nc-report section+section { border-top:1px solid var(--line); padding-top:16px; margin-top:24px; }
-#note-check .nc-tag { flex:none; padding:4px 10px; border-radius:20px; color:#81460b; background:#fff0cf; font:600 13px/1.5 var(--sans); }
+#note-check [hidden] { display:none; }
+#note-check .nc-group { margin:12px 0 0; padding:0; }
+#note-check .nc-group + .nc-group { margin-top:22px; }
+#note-check .nc-group h3 {
+    display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:12px;
+    font-size:16px; margin:0; padding:11px 14px; background:var(--bg-2); border-radius:11px;
+}
+#note-check .nc-kind { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--fg-2); }
+#note-check .nc-kind::before {
+    content:""; width:10px; height:13px; border:1.5px solid currentColor;
+    border-radius:3px; box-shadow:-3px 3px 0 -2px var(--bg-2),-4px 4px 0 -2px currentColor;
+}
+#note-check .nc-index { color:var(--fg-2); font:500 14px/1.5 var(--mono,monospace); }
+#note-check .nc-finding + .nc-finding { border-top:1px solid var(--line); }
+#note-check .nc-finding summary {
+    display:grid; grid-template-columns:auto 1fr auto auto; align-items:center; gap:12px;
+    list-style:none; cursor:pointer; padding:14px 12px; border-radius:9px;
+    color:var(--fg); font:650 17px/1.5 var(--sans);
+}
+#note-check .nc-finding summary::-webkit-details-marker { display:none; }
+#note-check .nc-finding summary::after {
+    content:""; width:8px; height:8px; margin:0 4px 4px;
+    border:solid var(--fg-2); border-width:0 1.8px 1.8px 0; transform:rotate(45deg);
+}
+#note-check .nc-finding[open] summary::after { transform:rotate(225deg); margin-block:4px 0; }
+#note-check .nc-tag { padding:3px 9px; border-radius:20px; color:#81460b; background:#fff0cf; font:600 12px/1.5 var(--sans); }
 #note-check .nc-tag.conflict { background:#ffe6e0; color:#902e1d; }
 #note-check .nc-tag.uncertain { background:var(--bg-2); color:var(--fg-2); }
-#note-check .nc-pair { display:grid; grid-template-columns:1fr 1fr; border-block:1px solid var(--line); padding:16px 0; gap:20px; }
-#note-check .nc-quote+.nc-quote { border-left:1px solid var(--line); padding-left:20px; }
-#note-check .nc-quote { display:flex; flex-direction:column; align-items:flex-start; }
-#note-check .nc-quote small::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:#cc9042; margin-right:7px; }
-#note-check .nc-quote+.nc-quote small::before { background:#529f91; }
-#note-check blockquote { margin:8px 0 12px; padding:0; border:0; color:var(--fg); font:inherit; line-height:1.8; }
-#note-check a { color:var(--fg-2); text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:4px; font-size:13px; margin-top:auto; }
-#note-check a:hover { text-decoration-color:currentColor; }
-#note-check .nc-suggestion { padding:15px 18px; margin-top:17px; border-radius:13px; background:var(--accent-soft); }
+#note-check .nc-reason { margin:0 12px 14px; }
+#note-check .nc-pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; }
+#note-check .nc-quote {
+    --mark:var(--ui-accent,#4869cc); padding:14px 16px; border-radius:13px;
+    background:color-mix(in srgb,var(--mark) 7%,var(--doc-bg));
+}
+#note-check .nc-quote + .nc-quote { --mark:#cf8825; }
+#note-check .nc-quote strong { display:flex; align-items:center; gap:7px; font-size:13px; }
+#note-check .nc-quote strong::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--mark); }
+#note-check .nc-quote small { font-size:12px; }
+#note-check blockquote {
+    margin:10px 0 0; padding:10px 0 0; border:0; border-top:1px solid color-mix(in srgb,var(--mark) 24%,transparent);
+    color:var(--fg); font:inherit; line-height:1.75; white-space:pre-wrap;
+}
+#note-check a.nc-source {
+    display:inline-flex; align-items:baseline; gap:7px; max-width:100%; color:var(--fg);
+    font:620 15px/1.55 var(--sans); margin-top:6px; text-decoration:none; border-radius:4px;
+}
+#note-check .nc-source span { text-decoration:underline var(--line); text-underline-offset:4px; }
+#note-check .nc-source:hover span { text-decoration-color:currentColor; }
+#note-check .nc-source::after { content:"↗"; flex:none; color:var(--fg-2); }
+#note-check .nc-suggestion { padding:0 10px 16px; }
+#note-check .nc-suggestion strong { display:flex; align-items:center; gap:8px; }
+#note-check .nc-suggestion strong::before { content:"✦"; color:var(--ui-accent); }
 #note-check .nc-suggestion button { min-height:33px; padding:6px 10px; font-size:13px; }
-#note-check .nc-suggestion p { margin:8px 0 0; }
+#note-check .nc-suggestion p { margin:6px 0 0; color:var(--fg-2); }
 @media(max-width:620px) {
     #note-check { max-height:94dvh; border-radius:16px; }
-    #note-check .nc-pair { grid-template-columns:1fr; gap:14px; }
-    #note-check .nc-quote+.nc-quote { border-left:0; padding:14px 0 0; border-top:1px solid var(--line); }
+    #note-check .nc-scroll { padding-block:12px; }
+    #note-check .nc-pair { grid-template-columns:1fr; gap:10px; }
+    #note-check .nc-quote { padding:12px; }
     #note-check footer { flex-wrap:wrap; justify-content:flex-end; gap:8px; padding-block:12px; }
     #note-check [role=status] { flex:1 0 100%; }
     #note-check .nc-row { gap:7px; }
     #note-check button { padding-inline:10px; }
     #nc-focus { font-size:16px; }
-    #nc-report h3 { font-size:17px; }
+    #note-check .nc-group h3 { font-size:15px; grid-template-columns:1fr auto; gap:5px; }
+    #note-check .nc-group h3 span:nth-child(2) { grid-area:2/1/3/-1; }
+    #note-check .nc-finding summary { padding:12px 2px; grid-template-columns:auto 1fr auto; font-size:16px; gap:6px 10px; }
+    #note-check .nc-finding summary::after { grid-area:1/3; }
+    #note-check .nc-tag { grid-column:2; justify-self:start; }
+    #note-check .nc-suggestion { padding-inline:2px; }
+    #note-check .nc-reason { margin-inline:2px; }
 }
-
-@media (min-width:621px) and (max-height:800px) {
+@media (max-height:800px) {
     #note-check :is(header,footer) { padding-block:11px; }
     #note-check .nc-scroll { padding-block:12px; }
-    #note-check .nc-pair { padding-block:12px; }
     #note-check blockquote { font-size:14px; line-height:1.65; }
-    #note-check .nc-suggestion { margin-top:12px; padding-block:10px; }
     #note-check .nc-suggestion p { margin:4px 0 0; font-size:14px; }
 }
 

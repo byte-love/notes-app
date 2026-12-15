@@ -156,3 +156,30 @@ test('服务端返回版本变化时保留提醒，重新查找不自动调用�
     await fresh;
     assert.ok(c.card().all().some(n => n.textContent.includes('更新后的资料')));
 });
+
+test('按来源归组并保留同名笔记的独立链接，首条展开，重新查看不再调用 AI', async () => {
+    const c = load();
+    c.save(0);
+    const pending = c.run(), data = sample('同名笔记');
+    data.choices.push({...data.choices[0],key:'n3-2',path:'/c'});
+    c.calls[0].resolve(response(data));
+    await pending;
+    c.click('用 AI 核对');
+    const findings = [0,1,0].map((id,i) => ({
+        status:'outdated', topic:'差异'+i, reason:'要核对', suggestion:'改写',
+        original:{...data.target,quote:'当前原文'}, other:{...data.choices[id],quote:'对照'+i},date:'2026-12-11'
+    }));
+    c.calls[1].resolve(response({compared:2,findings}));
+    await flush();
+    const groups = () => c.get('#nc-report').children.filter(e => e.className === 'nc-group');
+    const rows = group => group.children.filter(e => e.className === 'nc-finding');
+    const sources = row => row.all().filter(e => e.className === 'nc-source').map(e => e.href);
+    assert.deepEqual(groups().map(g => rows(g).length),[2,1]);
+    assert.deepEqual(groups().flatMap(g => rows(g).map(r => r.open)),[true,false,false]);
+    assert.deepEqual(sources(rows(groups()[0])[1]),['/app/a','/app/b']);
+    assert.deepEqual(sources(rows(groups()[1])[0]),['/app/a','/app/c']);
+    c.get('.nc-go').onclick();
+    c.click('查看结果');
+    assert.equal(groups().length,2);
+    assert.equal(c.calls.length,2);
+});
