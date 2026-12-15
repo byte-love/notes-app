@@ -10,7 +10,7 @@
     <a th:href="@{/library/stars}" th:attr="aria-current=${shelfScope == 'stars' ? 'page' : null}">
         <svg viewBox="0 0 24 24"><path d="M12 3l3 6 6 1-4.5 4.5 1 6-5.5-3-5.5 3 1-6L3 10l6-1z"/></svg>我的收藏</a>
 </div>
-<div th:fragment="domains" class="lib-nav">
+<div th:fragment="domains" class="lib-nav" th:classappend="${singleDomain} ? 'lib-focused'">
     <div th:replace="~{fragments/library :: quick}"></div>
     <div class="lib-domains" role="navigation" aria-label="知识领域">
         <button type="button" class="lib-btn lib-switch" data-open="lib-areas" aria-haspopup="dialog">
@@ -27,7 +27,7 @@
             <svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>全部分类</button>
     </div>
     <div class="lib-topic">
-        <h2 th:text="${pageTitle}"></h2>
+        <h2 th:unless="${singleDomain}" th:text="${pageTitle}"></h2>
         <div class="lib-top-tags">
             <a th:each="e, st : ${tagCounts}" th:if="${st.index < 4}"
                 th:attr="aria-current=${tagFilter == e.key ? 'page' : null}"
@@ -37,7 +37,7 @@
             <svg th:replace="~{fragments/library :: tagIcon}"></svg><span th:text="${tagFilter ?: '标签'}"></span><i></i></button>
     </div>
     <div th:if="${smartDomains}" class="domain-status">
-        <span th:if="${shelfScope != 'review'}">每篇保留一个主领域，原分类不变。</span>
+        <span th:if="${!singleDomain and shelfScope != 'review'}">每篇保留一个主领域，原分类不变。</span>
         <span th:if="${shelfScope == 'review'}">点笔记下方的领域可手动纠正，或请 DeepSeek 核对这一篇。</span>
         <a th:if="${shelfScope != 'review'}" th:href="@{/library/review}" class="lib-btn">
             <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10l2 2 4-4"/></svg>待核对 <b th:text="${reviewCount}"></b></a>

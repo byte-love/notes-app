@@ -11,6 +11,11 @@ public class LibraryTest {
         check("ALGO", "算法", "排序", List.of(), List.of(), List.of("算法"));
         check("NOTE", "随记", "Mail & Graph", List.of(), List.of(), List.of());
         check("NOTE", "随记", "LLM面试复习", List.of("C++"), List.of(), List.of("C++","面试","AI"));
+        if (!LibraryService.scopeLabels("ai").equals(java.util.Set.of("人工智能","AI"))
+                || LibraryService.scopeLabels("code").contains("前端开发")
+                || !LibraryService.scopeLabels(null).isEmpty()
+                || !LibraryService.scopeLabels("all").isEmpty())
+            throw new AssertionError("scope labels");
         var tags = new TagService(null);
         String example = "Vue 组件国际化\n```js\naiAgent: { // AI Agent 页\n```\n"
                 + "修改 AI Agent 文案时看 `aiAgent` 部分\n> AI Agent 示例\n"

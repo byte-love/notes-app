@@ -293,6 +293,7 @@ public class PublicController {
         List<ContentCard> all = filtered(scope == null ? poolForListing(kind, category, uncategorized, viewer)
                 : items.findLibraryCards(viewer.userId()), viewer, lockedIds);
         model.addAttribute("shelfScope", scope);
+        model.addAttribute("pageTitle", pageTitle);
         model.addAttribute("categoryRoot", contextPath() + "/c/");
         String categorySlug = uncategorized ? CategoryService.UNCATEGORIZED
                 : (category == null ? null : category.getSlug());
@@ -337,7 +338,10 @@ public class PublicController {
             model.addAttribute("shelfDomains", index.domains());
         }
         String rateFilter = pickRate(rate);
-        String tagFilter = (tag == null || tag.isBlank()) ? null : tag.trim();
+        Set<String> implicit = LibraryService.scopeLabels(scope);
+        model.addAttribute("singleDomain", !implicit.isEmpty());
+        // 旧的 ?tag=AI 链接等价于整个 AI 领域，避免留下无法取消的隐藏过滤条件。
+        String tagFilter = tag == null || tag.isBlank() || implicit.contains(tag.trim()) ? null : tag.trim();
         List<ContentCard> rated = byRate(mainNotes, rateFilter, starIds);
         boolean withCounts = !fragment && !titles;
         Map<Long,List<String>> labels = index == null ? tags.of(idsOf(mainNotes)) : index.labels();
@@ -377,6 +381,16 @@ public class PublicController {
             model.addAttribute("nextFrom", end < grouped.size() ? end : -1);
         }
         model.addAttribute("pageCards", pageCards);
+        if (!implicit.isEmpty()) {
+            Map<Long,List<String>> visibleTags = new LinkedHashMap<>();
+            for (var card : pageCards) {
+                var domain = index.domains().get(card.getId());
+                visibleTags.put(card.getId(), labels.getOrDefault(card.getId(), List.of()).stream()
+                        .filter(t -> !implicit.contains(t) && (domain == null || !t.equals(domain.name())))
+                        .toList());
+            }
+            model.addAttribute("itemTags", visibleTags);
+        }
         List<Long> pageIds = idsOf(pageCards);
         if (projectShelf && grouped.stream().anyMatch(group -> group.id() != 0)) {
             Set<Long> visibleIds = new LinkedHashSet<>(pageIds);
@@ -423,7 +437,9 @@ public class PublicController {
         model.addAttribute("items", leaves);
         model.addAttribute("hasDirectory", scope == null ? !all.isEmpty() : !mainNotes.isEmpty());
         model.addAttribute("rateCounts", counts);
-        model.addAttribute("tagCounts", index == null ? tags.counts(idsOf(rated)) : index.counts(rated));
+        var tagCounts = index == null ? tags.counts(idsOf(rated)) : index.counts(rated);
+        if (!implicit.isEmpty()) tagCounts.keySet().removeAll(implicit);
+        model.addAttribute("tagCounts", tagCounts);
         model.addAttribute("lastReadId", lastReadId);
         model.addAttribute("lastRead", lastRead);
         ContentCard featured = lastRead != null && !lockedIds.contains(lastRead.getId()) ? lastRead :
@@ -436,7 +452,6 @@ public class PublicController {
         model.addAttribute("kind", kind);
         model.addAttribute("activeId", null);
         model.addAttribute("blank", true);
-        model.addAttribute("pageTitle", pageTitle);
         model.addAttribute("tabActive", scope != null ? "note" : categorySlug == null ? kind.name().toLowerCase(java.util.Locale.ROOT)
                 : "c:" + categorySlug);
         boolean smart = viewer.userId()!=null && library.enabled(viewer.userId());

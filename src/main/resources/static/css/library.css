@@ -139,3 +139,11 @@
 .lib-meta button[data-pending] {flex-wrap:wrap}
 .lib-content :is(select,input):focus-visible {outline:2px solid var(--ui-accent);outline-offset:2px}
 @media(max-width:420px){.domain-status {font-size:.78rem}.domain-status span {max-width:17em}}
+
+/* 单领域标题由当前导航承担，宽屏将待核对与标签放在同一行。 */
+.lib-focused:not(:has(.use-menu)) {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.55rem}
+.lib-focused:not(:has(.use-menu)) > :is(.lib-domains,.lib-quick,.lib-hint) {grid-column:1/-1}
+.lib-focused:not(:has(.use-menu)) .domain-status {grid-column:2;margin-top:.85rem}
+.lib-focused .domain-status {justify-content:flex-end}
+.lib-focused .lib-topic {min-width:0}
+.lib-focused .lib-topic:not(:has(~ .domain-status)) {grid-column:1/-1}

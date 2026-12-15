@@ -20,6 +20,15 @@ public class LibraryService {
             "all", "全部笔记", "ai", "人工智能", "code", "编程技术", "prep", "面试准备", "stars", "我的收藏",
             "math","数学", "other","综合", "review","待核对");
 
+    // 仅在单领域页省略已由导航表达的同义词，不改变标签存储、检索和跨领域列表。
+    public static Set<String> scopeLabels(String scope) {
+        return switch (scope == null ? "" : scope) {
+            case "ai" -> Set.of("AI", "人工智能");
+            case "code", "math", "other" -> Set.of(VIEWS.get(scope));
+            default -> Set.of();
+        };
+    }
+
     public LibraryService(JdbcTemplate jdbc, TagService tags) {
         this.jdbc = jdbc;
         this.tags = tags;
