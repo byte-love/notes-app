@@ -47,7 +47,6 @@
         </th:block>
         <div class="lib-meta" th:if="${personalLabels != null}">
             <time class="lib-date" th:text="${#temporals.format(i.updatedAt, 'yyyy-MM-dd')}"></time>
-            <a th:if="${shelfScope != null and !singleDomain}" th:href="${basePath}"><span class="folder-mark" aria-hidden="true"></span><span th:text="${shelfSources.get(i.id).name}"></span></a>
             <button type="button" data-open="lib-edit" th:with="d=${shelfDomains == null ? null : shelfDomains.get(i.id)}"
                     th:attr="data-id=${i.id},data-domain=${d?.manual},data-why=${d?.reason},data-pending=${d?.pending},data-labels=${personalLabels.get(i.id) == null ? '' : #strings.listJoin(personalLabels.get(i.id), '，')}">
                 <svg th:replace="~{fragments/library :: tagIcon}"></svg>

@@ -1,11 +1,11 @@
 /* 共用原站导航和阅读宽度。只有空间充裕时才把快捷访问放入侧栏。 */
-.lib-quick,.lib-domains,.lib-strip,.lib-topic,.lib-top-tags,.lib-cloud,.lib-admin,.lib-meta,.lib-modal header,.lib-empty {
+.lib-quick,.lib-domains,.lib-strip,.lib-topic,.lib-top-tags,.lib-cloud,.lib-meta,.lib-modal header,.lib-empty {
     display:flex; align-items:center; gap:.5rem; min-width:0;
 }
 .lib-nav svg,.lib-quick svg,.lib-meta svg,.lib-confirm svg {
     width:1.1rem;height:1.1rem;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
 }
-.lib-nav a,.lib-quick a,.lib-btn,.lib-meta :is(button,a),.lib-admin summary {
+.lib-nav a,.lib-quick a,.lib-btn,.lib-meta button {
     display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-width:0;min-height:36px;
     background:var(--bg-2);border:1px solid var(--line);border-radius:10px;box-sizing:border-box;
     font:600 .87rem/1.4 system-ui,sans-serif;color:var(--fg-2);padding:.36rem .72rem;cursor:pointer;
@@ -79,13 +79,7 @@
 .lib-content input {display:block;box-sizing:border-box;width:100%;min-height:43px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;padding:.55rem .75rem;font:inherit}
 .lib-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
 .lib-grid a {justify-content:flex-start;min-height:46px;gap:.6rem}
-#lib-categories .lib-grid small {margin-left:auto;flex:none;font-variant-numeric:tabular-nums}
-.lib-grid .folder-mark,.lib-meta .folder-mark {flex:none;color:var(--ui-accent)}
-.lib-admin,.lib-cloud {flex-wrap:wrap;margin-top:1rem}
-.lib-admin {border-top:1px solid var(--line);padding-top:1rem;justify-content:space-between}
-.lib-admin .category-creator {margin:0}
-.lib-admin .category-creator[open] {width:100%}
-.lib-admin .category-create-form {position:static;width:100%;margin-top:.6rem;box-shadow:none}
+.lib-cloud {flex-wrap:wrap;margin-top:1rem}
 .lib-cloud a[hidden] {display:none}
 .lib-cloud small,.lib-content small {color:var(--fg-3)}
 .lib-content label {display:grid;gap:.4rem;margin:1rem 0 .4rem}
@@ -98,27 +92,14 @@
     color:color-mix(in srgb,var(--tag-tint) 34%,var(--fg));
 }
 .lib-meta {margin-top:auto;padding-top:.65rem;flex-wrap:nowrap;position:relative;container-type:inline-size;align-self:stretch}
-.lib-meta :is(button,a) {min-height:30px;font-size:.76rem;padding:.22rem .5rem;border-radius:8px}
+.lib-meta button {min-height:30px;font-size:.76rem;padding:.22rem .5rem;border-radius:8px}
 .lib-meta svg {width:.95rem;height:.95rem}
-.lib-meta [data-open="lib-edit"],.lib-meta a {white-space:nowrap}
-.lib-meta [data-open="lib-edit"] span:first-of-type,.lib-meta a span:last-child {
+.lib-meta [data-open="lib-edit"] {white-space:nowrap}
+.lib-meta [data-open="lib-edit"] span:first-of-type {
     overflow:hidden;white-space:nowrap;text-overflow:ellipsis
 }
-.lib-meta a {max-width:35%}
 .lib-meta .domain-flag,.lib-meta time {flex:none}
 .lib-date {color:var(--fg-3);font: .75rem/1.45 ui-monospace, monospace}
-.lib-collection .lib-date {order:1}
-.lib-collection .lib-meta button {order:2}
-/* 聚合页与原分类共用 app.css 的书架卡片，仅在窄卡片上压紧来源和领域控件。 */
-@container (max-width:345px) {
-    .lib-meta:has(> a) :is(a,[data-open="lib-edit"]) {padding-inline:.32rem;gap:.22rem}
-    .lib-meta:has(> a) [data-open="lib-edit"] svg:first-child {display:none}
-    .lib-meta:has(> a) [data-pending="true"] svg {display:none}
-}
-@container (max-width:310px) {
-    .lib-meta:has(> a) [data-open="lib-edit"] svg {display:none}
-    .lib-meta:has(> a) .folder-mark {display:none}
-}
 #note-results .lib-lookup {background:var(--accent-soft);color:var(--fg);border-radius:9px;padding:.5rem .7rem;margin-top:.5rem}
 @media(max-width:560px) {
     .lib-quick {gap:.3rem;flex-wrap:nowrap}
@@ -132,7 +113,7 @@
     .lib-topic button span {max-width:6rem}
     .lib-top-tags {display:none}
     .lib-modal .lib-content {padding:.9rem}
-    .lib-meta :is(button,a) {min-height:34px}
+    .lib-meta button {min-height:34px}
     .lib-collection .library-tools .tool-toggle {padding:.35rem .52rem;font-size:.82rem}
     .lib-collection .library-tools {gap:.45rem}
 }
@@ -180,7 +161,6 @@
 }
 @container (max-width:270px) {
     .lib-meta [data-open="lib-edit"] svg {display:none}
-    .lib-meta a {max-width:28%}
     .lib-meta .lib-date {font-size:.69rem}
 }
 .lib-confirm [value=delete] {

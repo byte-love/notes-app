@@ -13,7 +13,8 @@ where not exists (
     where c.released_on=date '2026-12-15' and c.version='1.13.0' and c.sort_order=e.sort_order
 );
 update changelog_entry
-set content = content || '来源篇数并入全部分类，待核对为 0 时隐藏入口。'
+set content = '笔记卡片上的标签按名称配色，同名标签颜色一致。笔记卡片不再显示来源标签，移除顶部「全部分类」入口。待核对为 0 时隐藏入口。'
 where released_on = date '2026-12-15' and version = '1.13.0' and sort_order = 3
-  and content = '笔记卡片上的标签按名称配色，同名标签颜色一致。';
+  and content in ('笔记卡片上的标签按名称配色，同名标签颜色一致。',
+                  '笔记卡片上的标签按名称配色，同名标签颜色一致。来源篇数并入全部分类，待核对为 0 时隐藏入口。');
 commit;

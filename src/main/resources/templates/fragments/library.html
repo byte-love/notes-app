@@ -23,8 +23,6 @@
             <a th:if="${smartDomains}" th:href="@{/library/other}" th:attr="aria-current=${shelfScope == 'other' ? 'page' : null}">综合</a>
             <a th:each="t : ${domainTabs}" th:href="@{${t.href}}" th:attr="aria-current=${t.active ? 'page' : null}" th:text="${t.name}"></a>
         </div>
-        <button type="button" class="lib-btn" data-open="lib-categories" aria-haspopup="dialog">
-            <svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>全部分类</button>
     </div>
     <div class="lib-topic">
         <h2 th:unless="${singleDomain}" th:text="${pageTitle}"></h2>
@@ -49,22 +47,6 @@
     <dialog id="lib-areas" class="lib-modal" aria-labelledby="lib-area-title">
         <header><h2 id="lib-area-title">切换领域</h2><button th:replace="~{fragments/library :: close}"></button></header>
         <div class="lib-grid lib-content"></div>
-    </dialog>
-    <dialog id="lib-categories" class="lib-modal" aria-labelledby="lib-cat-title">
-        <header><h2 id="lib-cat-title">全部分类</h2><button th:replace="~{fragments/library :: close}"></button></header>
-        <div class="lib-content">
-            <p th:if="${sourceCounts != null}" class="lib-hint" th:text="${sourceCounts.isEmpty() ? '当前没有匹配的笔记' : '数字为当前匹配篇数。点分类进入原书架，查看完整目录。'}"></p>
-            <div class="lib-grid">
-                <a th:each="t : ${mineTabs}" th:href="@{${t.href}}" th:attr="aria-current=${t.active ? 'page' : null}">
-                    <span class="folder-mark" aria-hidden="true"></span><span th:text="${t.name}"></span>
-                    <small th:if="${sourceCounts != null and sourceCounts.containsKey(t.href)}" th:text="${sourceCounts[t.href]}"></small>
-                </a>
-            </div>
-            <div class="lib-admin">
-                <th:block th:replace="~{fragments/layout :: createCategory}"></th:block>
-                <a class="lib-btn" th:href="@{/settings#categories-heading}">管理分类 ↗</a>
-            </div>
-        </div>
     </dialog>
     <dialog id="lib-tags" class="lib-modal" aria-labelledby="lib-tag-title">
         <header><h2 id="lib-tag-title" th:text="${pageTitle + ' · 标签'}"></h2><button th:replace="~{fragments/library :: close}"></button></header>

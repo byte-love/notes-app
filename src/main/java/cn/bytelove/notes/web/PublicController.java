@@ -421,14 +421,6 @@ public class PublicController {
 
         Long lastReadId = scope == null ? positions.find(viewer.userId(), kind)
                 : positions.latestIn(viewer.userId(), new LinkedHashSet<>(idsOf(leaves)));
-        if (scope != null) {
-            Map<String, Integer> sourceCounts = new LinkedHashMap<>();
-            for (var item : leaves) {
-                String href = "/c/" + index.sources().get(item.getId()).slug();
-                sourceCounts.merge(href, 1, Integer::sum);
-            }
-            model.addAttribute("sourceCounts", sourceCounts);
-        }
         ContentCard lastRead = null;
         for (ContentCard i : all) {
             if (i.getId().equals(lastReadId)) {

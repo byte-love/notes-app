@@ -16,8 +16,7 @@
     // 一整行放不下就切换为完整菜单，不留下半截按钮。
     const domains = nav.querySelector('.lib-domains');
     const measure = () => {
-        const width = domains.clientWidth - domains.lastElementChild.offsetWidth - 12;
-        domains.classList.toggle('use-menu', strip.scrollWidth > width);
+        domains.classList.toggle('use-menu', strip.scrollWidth > nav.clientWidth);
     };
     new ResizeObserver(measure).observe(domains);
     measure();
