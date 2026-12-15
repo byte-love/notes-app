@@ -81,3 +81,43 @@ body:has(#note-check[open]) { overflow:hidden; }
     #note-check .nc-suggestion { margin-top:12px; padding-block:10px; }
     #note-check .nc-suggestion p { margin:4px 0 0; font-size:14px; }
 }
+
+/* Saved-note hints stay outside the editable body. */
+aside.nc-related {
+    display:flex; align-items:center; flex-wrap:wrap; gap:12px 18px;
+    position:relative; margin:16px 0; padding:16px 48px 16px 18px;
+    background:linear-gradient(110deg,var(--accent-soft),var(--doc-bg) 85%);
+    color:var(--fg); border:1px solid var(--line); border-radius:16px;
+    font:14px/1.55 var(--sans); text-align:left; text-indent:0;
+    box-sizing:border-box; min-width:0; max-width:100%;
+}
+aside.nc-related.nc-floating {
+    position:fixed; left:50%; bottom:14px; transform:translateX(-50%);
+    width:min(660px,94vw); margin:0; z-index:140;
+    background-color:var(--doc-bg); box-shadow:0 6px 32px #17295321;
+}
+.nc-related .nc-summary { flex:1 1 260px; min-width:0; }
+.nc-related strong { font-size:15px; font-weight:680; }
+.nc-related .nc-sub { overflow-wrap:anywhere; margin-block:3px; max-height:7em; overflow-y:auto; }
+.nc-related small { font-size:12px; color:var(--fg-2); }
+.nc-related .nc-actions { display:flex; flex-wrap:wrap; gap:8px; }
+aside.nc-related button {
+    display:inline-flex; align-items:center; justify-content:center;
+    min-height:38px; font:600 14px/1.35 var(--sans); padding:8px 13px;
+    color:var(--fg); background:var(--doc-bg); border:1px solid var(--line); border-radius:10px;
+    cursor:pointer; white-space:nowrap;
+}
+aside.nc-related button.nc-primary { background:var(--action-fill,#2858da); color:white; border-color:transparent; }
+aside.nc-related button.nc-hide {
+    position:absolute; right:8px; top:8px; padding:0; width:32px; min-height:32px;
+    color:var(--fg-2); font:400 21px/1 var(--sans); background:transparent; border-color:transparent;
+}
+aside.nc-related button:hover { filter:brightness(.95); border-color:var(--fg-3); }
+aside.nc-related button:active { transform:translateY(1px); }
+aside.nc-related button:focus-visible { outline:2px solid var(--ui-accent); outline-offset:2px; }
+@media(max-width:620px) {
+    aside.nc-related { padding:14px; gap:10px; }
+    .nc-related .nc-summary { flex-basis:100%; padding-right:24px; }
+    .nc-related .nc-actions { width:100%; }
+    .nc-related .nc-actions button { flex:1; }
+}

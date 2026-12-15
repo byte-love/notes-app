@@ -157,7 +157,6 @@
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/rate.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/gl-tip.js')}" defer></script>
 <th:block th:if="${canEditProject}">
-    <th:block th:replace="~{fragments/note-check :: panel}"></th:block>
     <th:block th:replace="~{fragments/drill :: panel}"></th:block>
 </th:block>
 </body>

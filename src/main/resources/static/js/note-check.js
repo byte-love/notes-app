@@ -1,13 +1,16 @@
 (() => {
     const panel = document.querySelector('#note-check'), open = document.querySelector('.check-open');
-    if (!panel || !open) return;
+    if (!panel) return;
     const $ = query => panel.querySelector(query);
     const list = $('#nc-list'), form = $('#nc-search'), log = $('#nc-log'), focus = $('#nc-focus');
     const report = $('#nc-report'), status = $('[role=status]'), error = $('[role=alert]');
     const go = $('.nc-go'), back = $('.nc-back'), scroll = $('.nc-scroll');
     const account = document.querySelector('meta[name="user-name"]').content;
-    log.checked = /byte-love/i.test($('.nc-title').textContent);
-    let preview, busy = false;
+    const page = document.querySelector('[data-note-slug]')?.dataset;
+    const storage = 'saved-check:' + account;
+    let preview, busy = false, saved, active, timer, generation = 0;
+    let card, panelRevision = 0;
+    const endpoint = slug => App.root + '/api/agent/check/' + encodeURIComponent(slug);
     function el(tag, text, cls) {
         const node = document.createElement(tag);
         node.textContent = text;
@@ -54,7 +57,7 @@
             const row = el('div','','nc-choice'), label = el('label',''), box = document.createElement('input');
             box.type = 'checkbox';
             box.value = s.key;
-            box.checked = s === first;
+            box.checked = !!active || s === first;
             const col = el('span','');
             col.append(el('small',(s.release ? '本站版本记录' : '我的笔记') + '  ·  ' + s.date),el('strong',s.title));
             label.append(box,col);
@@ -70,7 +73,7 @@
     function show(data) {
         form.hidden = list.hidden = go.hidden = true;
         report.hidden = back.hidden = false;
-        const statuses = {outdated:'可能过时',conflict:'说法冲突',uncertain:'待核实'};
+        const statuses = {outdated:active ? '旧笔记可能过时' : '可能过时',conflict:'说法冲突',uncertain:'待核实'};
         const n = data.findings.length;
         report.replaceChildren(el('div','已对照 ' + data.compared + ' 份资料  ·  ' +
             (n ? n+' 处需要核对' : '未发现明确矛盾'),'nc-meta'));
@@ -79,8 +82,8 @@
             const block = el('section',''), heading = el('h3','');
             heading.append(el('span',statuses[f.status],'nc-tag '+f.status),el('span',f.topic));
             const pair = el('div','','nc-pair');
-            pair.append(quote(f.original,'当前笔记',preview.target.date),
-                quote(f.other,f.release?'本站版本记录':'对照笔记',f.date));
+            pair.append(quote(f.original,active ? '刚保存的笔记' : '当前笔记',preview.target.date),
+                quote(f.other,f.release?'本站版本记录':active?'关联旧笔记':'对照笔记',f.date));
             block.append(heading,el('p',f.reason,'nc-reason'),pair);
             if (f.suggestion) {
                 const suggestion = el('div','','nc-suggestion'), copy = el('button','复制建议');
@@ -90,11 +93,15 @@
                     catch { copy.textContent = '请选中文字复制'; }
                 };
                 const row = el('div','','nc-row');
-                row.append(el('strong','建议改写'),copy);
+                row.append(el('strong',active ? '旧笔记改写建议' : '建议改写'),copy);
                 suggestion.append(row,el('p',f.suggestion));
                 block.append(suggestion);
             }
             report.append(block);
+        }
+        if (active && active === saved) {
+            active.result = data;
+            renderHint();
         }
         status.textContent = 'AI 判断仅供核对，原笔记未改动。';
         go.textContent = '保留原文';
@@ -102,7 +109,8 @@
         scroll.scrollTop = 0;
     }
     async function request(check) {
-        if (busy) return;
+        if (busy || (check && (!preview || (active && active !== saved)))) return;
+        const revision = panelRevision;
         busy = true;
         error.hidden = true;
         form.querySelectorAll('button,input').forEach(n => n.disabled = true);
@@ -111,7 +119,7 @@
         status.textContent = check ? 'DeepSeek 正在对照原文…' : '正在查找相关资料…';
         try {
             const headers = {'Content-Type':'application/json','X-CSRF-TOKEN':App.csrf()};
-            const body = {focus:focus.value.trim(), releases:log.checked};
+            const body = active ? {savedOffset:active.offset} : {focus:focus.value.trim(), releases:log.checked};
             if (check) {
                 const key = localStorage.getItem('agent-key:' + account);
                 if (!key) throw new Error('请先在右下角笔记助手的钥匙图标里设置 DeepSeek 密钥。');
@@ -119,15 +127,29 @@
                 body.selected = selected();
                 body.revision = preview.target.key;
             }
-            const r = await fetch(App.root + '/api/agent/check/' + encodeURIComponent(panel.dataset.slug),
+            const r = await fetch(endpoint(active?.slug || page.noteSlug),
                 {method:'POST',headers,body:JSON.stringify(body),redirect:'error'});
             const data = await r.json().catch(() => null);
+            if (revision !== panelRevision) return;
+            if (active && active !== saved) throw new Error('内容已变化，请关闭后查看最新提醒。');
             if (!r.ok || !data) {
-                if (r.status === 409 || r.status === 404) invalidate();
+                if (r.status === 409 || r.status === 404) {
+                    if (active && r.status === 409) {
+                        schedule(active.slug,active.offset);
+                        return;
+                    }
+                    if (active) {
+                        card?.remove();
+                        saved = null;
+                        go.hidden = true;
+                    }
+                    invalidate();
+                }
                 throw new Error(data?.message || '检查失败，请重新登录或稍后重试。');
             }
             if (check) show(data); else choices(data);
         } catch (e) {
+            if (revision !== panelRevision) return;
             error.textContent = e instanceof TypeError ? '连接失败，请检查网络或重新登录。' : e.message;
             error.hidden = false;
             error.scrollIntoView({block:'nearest'});
@@ -138,22 +160,150 @@
             if (report.hidden) update();
         }
     }
-    open.onclick = () => {
+    function reset(item) {
+        active = item;
+        $('.nc-title').textContent = item ? item.data.target.title : page.noteTitle;
+        focus.value = '';
+        log.checked = !item && /byte-love/i.test(page?.noteTitle || '');
+        form.hidden = !!item;
+        list.hidden = go.hidden = false;
+        report.hidden = back.hidden = true;
+        report.replaceChildren();
+        go.textContent = item ? '用 AI 核对' : '开始检查';
+        invalidate();
+        scroll.scrollTop = 0;
+    }
+    if (open) open.onclick = () => {
         panel.showModal();
-        if (!preview && !busy) request(false);
+        if (busy) return;
+        if (active || !preview) { reset(null); request(false); }
     };
     $('.nc-close').onclick = () => panel.close();
     go.onclick = () => report.hidden ? request(true) : panel.close();
     back.onclick = () => {
-        form.hidden = list.hidden = false;
-        report.hidden = back.hidden = true;
-        go.textContent = '开始检查';
-        scroll.scrollTop = 0;
-        invalidate();
-        request(false);
+        if (active) {
+            if (active !== saved) { panel.close(); return; }
+            reset(active);
+            choices(active.data);
+            update();
+        } else { reset(null); request(false); }
     };
     focus.oninput = invalidate;
     log.onchange = () => { invalidate(); request(false); };
     form.onsubmit = event => { event.preventDefault(); invalidate(); request(false); };
     list.onchange = update;
+
+    function action(text, onClick, style) {
+        const button = el('button',text,style);
+        button.type = 'button';
+        button.onclick = onClick;
+        return button;
+    }
+    function renderHint() {
+        card?.remove();
+        const item = saved;
+        const {choices:refs, target} = item.data;
+        if (!refs.length) return;
+        card = el('aside','','nc-related');
+        card.setAttribute('aria-label','保存后核对');
+        const summary = el('div','','nc-summary');
+        summary.setAttribute('role','status');
+        const result = item.result;
+        const headline = result ? result.findings.length ?
+            result.findings.length + ' 处说法需要核对' : '本次未发现明确矛盾' :
+            '已保存，找到 ' + refs.length + ' 篇相关笔记';
+        summary.append(el('strong',headline));
+        const sub = result ? result.findings[0]?.topic || '已对照 ' + result.compared + ' 篇笔记的摘录' :
+            refs.map(s => '《' + s.title + '》').join('、');
+        const here = item.slug === page?.noteSlug;
+        summary.append(el('div',(here ? '' : target.title + ' · ') + sub,'nc-sub'));
+        if (!result) summary.append(el('small','点击核对才会将摘录交给 DeepSeek，使用助手额度。'));
+        const view = check => {
+            if (busy || item !== saved) return;
+            reset(item);
+            choices(item.data);
+            update();
+            panel.showModal();
+            if (result) show(result);
+            else if (check) request(true);
+        };
+        const actions = el('div','','nc-actions');
+        if (!result) actions.append(action('查看摘录',()=>view(false)));
+        actions.append(action(result ? '查看结果' : '用 AI 核对',()=>view(true),'nc-primary'));
+        const dismiss = action('×',()=>{ card.remove(); saved = null; },'nc-hide');
+        dismiss.setAttribute('aria-label','忽略本次提醒');
+        card.append(summary,actions,dismiss);
+        const anchor = here && document.querySelector('.doc-head, article.project > h1, #study-content');
+        if (anchor && anchor.getBoundingClientRect().bottom > 0 && anchor.id !== 'study-content') {
+            anchor.after(card);
+        } else {
+            card.classList.add('nc-floating');
+            document.body.append(card);
+        }
+    }
+
+    // Only a saved slug and character offset survive a redirect/reload. No excerpts or API key.
+    function remember(value) {
+        try {
+            if (value) sessionStorage.setItem(storage, JSON.stringify(value));
+            else sessionStorage.removeItem(storage);
+        } catch {}
+    }
+    function schedule(slug, offset=0, delay=1600) {
+        if (!slug) return;
+        const stamp = ++generation;
+        clearTimeout(timer);
+        card?.remove();
+        saved = null;
+        // A save may finish while the user is reading excerpts or waiting for a response.
+        if (active || slug === page?.noteSlug) {
+            panelRevision++;
+            if (panel.open) {
+                const query = focus.value, includeLog = log.checked;
+                reset(active);
+                focus.value = query;
+                log.checked = includeLog;
+                go.hidden = !!active;
+                error.textContent = active ? '资料已变化，请关闭后查看最新提醒。' : '笔记已保存，请重新查找资料。';
+                error.hidden = false;
+            } else invalidate();
+        }
+        offset = Math.min(200000,Math.max(0,Number(offset)||0));
+        remember({slug,offset,time:Date.now()});
+        timer = setTimeout(async () => {
+            try {
+                // Candidate retrieval is local to this site. Only request(true) may invoke the model.
+                const response = await fetch(endpoint(slug),{
+                    method:'POST',redirect:'error',body:JSON.stringify({savedOffset:offset}),
+                    headers:{'Content-Type':'application/json','X-CSRF-TOKEN':App.csrf()}
+                });
+                if (stamp !== generation) return;
+                if (!response.ok) throw new Error();
+                const data = await response.json();
+                if (stamp !== generation) return;
+                remember(null);
+                saved = {slug,offset,data};
+                renderHint();
+            } catch {
+                if (stamp !== generation) return;
+                remember(null);
+                card = el('aside','','nc-related nc-floating');
+                card.append(el('strong','笔记已保存，暂时无法查找相关笔记。'),
+                    action('重试',()=>schedule(slug,offset,0)),
+                    action('关闭',()=>card.remove()));
+                document.body.append(card);
+            }
+        }, delay);
+    }
+    document.addEventListener('note-saved', event => {
+        schedule(event.detail?.slug || page?.noteSlug,event.detail?.offset);
+    });
+    if (panel.dataset.saved) schedule(panel.dataset.saved,panel.dataset.offset,0);
+    else {
+        try {
+            const pending = JSON.parse(sessionStorage.getItem(storage));
+            if (pending && Date.now() - pending.time < 60000) schedule(pending.slug,pending.offset,200);
+            else remember(null);
+        } catch {}
+    }
 })();

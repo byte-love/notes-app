@@ -365,6 +365,7 @@
                     status.textContent = response.status === 409 ? '这道题已有其他修改，请复制你的修改后刷新页面。' : '保存失败，请检查登录状态后重试。';
                     return;
                 }
+                document.dispatchEvent(new CustomEvent('note-saved'));
                 history.replaceState(null, '', '#q' + (index + 1));
                 location.reload();
             } catch {

@@ -61,9 +61,12 @@ window.App = (() => {
         return res;
     };
 
-    const saveBody = async (url, body) => {
+    const saveBody = async (url, body, previous = document.querySelector('#raw-body')?.content.textContent || '') => {
         const res = await post(url, { body }, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
         if (res.status !== 204) throw new Error('正文保存失败');
+        let offset = 0;
+        while (offset < body.length && body[offset] === previous[offset]) offset++;
+        document.dispatchEvent(new CustomEvent('note-saved', {detail:{offset}}));
     };
 
     const esc = (value) => String(value == null ? '' : value)

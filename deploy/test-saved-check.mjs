@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import vm from 'node:vm';
+
+const source = fs.readFileSync(new URL('../src/main/resources/static/js/note-check.js', import.meta.url), 'utf8');
+const sample = (title = '前一篇') => ({
+    target: {title:'当前', key:'n1-2', path:'/a', text:'原文'},
+    choices: [{key:'n2-3', title, path:'/b', text:'对照'}],
+});
+const response = data => ({ok:true, json:async () => data});
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+// In-memory stand-ins keep the order of network completions under each test's control.
+class Element {
+    children = [];
+    dataset = {};
+    classList = {add() {}};
+    value = '';
+    hidden = false;
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = nodes; }
+    all() { return [this, ...this.children.flatMap(n => n.all())]; }
+    querySelectorAll(q) { return this.all().filter(n => q === 'input:checked' && n.checked); }
+    setAttribute() {}
+    scrollIntoView() {}
+    remove() { this.removed = true; }
+    showModal() { this.open = true; }
+    close() { this.open = false; }
+}
+
+function load() {
+    const elements = new Map(), jobs = new Map(), calls = [], storage = new Map();
+    const get = q => {
+        if (!elements.has(q)) elements.set(q, new Element());
+        return elements.get(q);
+    };
+    get('#note-check').querySelector = get;
+    get('[data-note-slug]').dataset = {noteSlug:'note', noteTitle:'当前'};
+    get('meta[name="user-name"]').content = 'test';
+    get('#nc-report').hidden = true;
+    let onSave, seq = 0;
+    const document = {
+        body:new Element(), querySelector:q => q.startsWith('.doc-head') ? null : get(q),
+        createElement:() => new Element(),
+        addEventListener(type, cb) { if (type === 'note-saved') onSave = cb; },
+    };
+    vm.runInNewContext(source, {
+        document, App:{root:'/app', csrf:() => ''}, localStorage:{getItem:() => 'test-only'},
+        sessionStorage:{setItem:(k,v) => storage.set(k,v), getItem:k => storage.get(k), removeItem:k => storage.delete(k)},
+        setTimeout(fn) { jobs.set(++seq, fn); return seq; },
+        clearTimeout:id => jobs.delete(id),
+        fetch:(url, init) => new Promise(resolve => calls.push({url, body:JSON.parse(init.body), headers:init.headers, resolve})),
+    });
+    const card = () => document.body.children.find(n => !n.removed);
+    return {
+        calls, get, card, storage,
+        save:(offset, slug) => onSave({detail:{offset, slug}}),
+        run() {
+            assert.equal(jobs.size, 1);
+            const [id, fn] = [...jobs][0];
+            jobs.delete(id);
+            return fn();
+        },
+        click:label => card().all().find(n => n.textContent === label).onclick(),
+    };
+}
+
+test('连续保存只查最后一次，不带密钥，确认后只发一次', async () => {
+    const c = load();
+    c.save(5);
+    c.save(16);
+    const pending = c.run();
+    assert.deepEqual(c.calls[0].body, {savedOffset:16});
+    assert.ok(!('X-Agent-Key' in c.calls[0].headers));
+    c.calls[0].resolve(response(sample()));
+    await pending;
+    assert.equal(c.storage.size, 0);
+    c.click('查看摘录');
+    assert.equal(c.calls.length, 1);
+    c.get('.nc-go').onclick();
+    c.get('.nc-go').onclick();
+    assert.equal(c.calls.length, 2);
+    assert.deepEqual(c.calls[1].body, {savedOffset:16, selected:['n2-3'], revision:'n1-2'});
+    c.calls[1].resolve(response({compared:1, findings:[]}));
+    await flush();
+    c.click('查看结果');
+    assert.equal(c.calls.length, 2);
+});
+
+test('旧查询晚到不能覆盖新提醒，没有相关笔记不打扰', async () => {
+    const c = load();
+    c.save(1);
+    const old = c.run();
+    c.save(2);
+    const fresh = c.run();
+    c.calls[1].resolve(response(sample('新结果')));
+    await fresh;
+    c.calls[0].resolve(response(sample()));
+    await old;
+    assert.ok(c.card().all().some(n => n.textContent.includes('新结果')));
+    c.save(3);
+    const empty = c.run();
+    c.calls[2].resolve(response({...sample(), choices:[]}));
+    await empty;
+    assert.equal(c.card(), undefined);
+});
+
+test('预览后又保存，旧窗口不能继续提交核对', async () => {
+    const c = load();
+    c.save(1);
+    const pending = c.run();
+    c.calls[0].resolve(response(sample()));
+    await pending;
+    c.click('查看摘录');
+    c.save(2);
+    assert.ok(c.get('.nc-go').disabled);
+    c.get('.nc-go').onclick();
+    assert.equal(c.calls.length, 1);
+});
+
+test('手动查找期间修改同一篇笔记，过期的响应不能重新启用提交', async () => {
+    const c = load();
+    c.get('.check-open').onclick();
+    c.save(1);
+    c.calls[0].resolve(response(sample()));
+    await flush();
+    assert.ok(c.get('.nc-go').disabled);
+    assert.equal(c.get('[role=alert]').hidden, false);
+});
+
+test('其他笔记的保存不打断当前手动查找', async () => {
+    const c = load();
+    c.get('.check-open').onclick();
+    c.save(0, 'other');
+    c.calls[0].resolve(response(sample()));
+    await flush();
+    assert.equal(c.get('.nc-go').disabled, false);
+    assert.equal(c.get('[role=alert]').hidden, true);
+});
+
+test('服务端返回版本变化时保留提醒，重新查找不自动调用模型', async () => {
+    const c = load();
+    c.save(3);
+    const first = c.run();
+    c.calls[0].resolve(response(sample()));
+    await first;
+    c.click('用 AI 核对');
+    c.calls[1].resolve({ok:false, status:409, json:async () => ({message:'资料已变化'})});
+    await flush();
+    assert.equal(c.get('[role=alert]').hidden, false);
+    assert.ok(c.get('.nc-go').disabled);
+    const fresh = c.run();
+    assert.deepEqual(c.calls[2].body, {savedOffset:3});
+    c.calls[2].resolve(response(sample('更新后的资料')));
+    await fresh;
+    assert.ok(c.card().all().some(n => n.textContent.includes('更新后的资料')));
+});

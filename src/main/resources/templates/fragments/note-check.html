@@ -7,10 +7,10 @@
 </button>
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="panel">
     <link rel="stylesheet" th:href="${@uiAssets.url('css/note-check.css')}">
-    <dialog id="note-check" aria-labelledby="check-title" th:attr="data-slug=${item.slug}">
+    <dialog id="note-check" aria-labelledby="check-title" th:attr="data-saved=${savedNoteSlug},data-offset=${savedNoteOffset}">
         <header>
             <div><strong id="check-title">笔记矛盾与过时检测</strong>
-                <div class="nc-title" th:text="${item.title}"></div>
+                <div class="nc-title"></div>
             </div>
             <button type="button" aria-label="关闭检查" class="nc-close">
                 <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-linecap="round"

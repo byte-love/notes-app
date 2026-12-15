@@ -10,7 +10,9 @@
             const text = titleEl.textContent.replace(/\s+/g, ' ').trim();
             if (!text || text === savedTitle) return;
             try {
-                await App.post('/app/admin/' + itemId + '/rename', { title: text, back: location.pathname });
+                const res = await App.post('/app/admin/' + itemId + '/rename', { title: text, back: location.pathname });
+                if (!res.ok) return;
+                document.dispatchEvent(new CustomEvent('note-saved'));
                 savedTitle = text;
                 // 改完刷新一次：卡片标题、面包屑、左树都是服务端渲染的，光改 document.title 不够
                 location.reload();
@@ -240,7 +242,7 @@
         retry.hidden = true;
         dirty = false;
         try {
-            await App.saveBody(saveUrl, md);
+            await App.saveBody(saveUrl, md, lastSaved);
             lastSaved = md;
             if (!dirty) status.textContent = '已保存';
         } catch (e) {
