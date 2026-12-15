@@ -13,23 +13,34 @@
 <div th:fragment="domains" class="lib-nav" th:classappend="${singleDomain} ? 'lib-focused'">
     <div th:replace="~{fragments/library :: quick}"></div>
     <div class="lib-domains" role="navigation" aria-label="知识领域">
-        <button type="button" class="lib-btn lib-switch" data-open="lib-areas" aria-haspopup="dialog">
+        <button id="lib-switch" type="button" class="lib-btn lib-switch" data-open="lib-areas" aria-haspopup="dialog">
             <span th:text="${pageTitle}">切换领域</span><i></i></button>
-        <div class="lib-strip">
-            <a th:href="@{/library/all}" th:attr="aria-current=${shelfScope == 'all' ? 'page' : null}">全部笔记</a>
-            <a th:href="@{/library/ai}" th:attr="aria-current=${shelfScope == 'ai' ? 'page' : null}">人工智能</a>
-            <a th:href="@{/library/code}" th:attr="aria-current=${shelfScope == 'code' ? 'page' : null}">编程技术</a>
-            <a th:if="${smartDomains}" th:href="@{/library/math}" th:attr="aria-current=${shelfScope == 'math' ? 'page' : null}">数学</a>
-            <a th:if="${smartDomains}" th:href="@{/library/other}" th:attr="aria-current=${shelfScope == 'other' ? 'page' : null}">综合</a>
-            <a th:each="t : ${domainTabs}" th:href="@{${t.href}}" th:attr="aria-current=${t.active ? 'page' : null}" th:text="${t.name}"></a>
+        <div class="lib-strip" id="lib-strip">
+            <a th:href="@{/library/all}" th:attr="aria-current=${shelfScope == 'all' ? 'page' : null}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>全部笔记</a>
+            <a th:href="@{/library/ai}" th:attr="aria-current=${shelfScope == 'ai' ? 'page' : null}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4c1 6 2 7 8 9-6 1-7 2-8 8-2-6-3-7-8-8 5-2 6-3 8-9ZM19 2v6m-3-3h6"/></svg>人工智能</a>
+            <a th:href="@{/library/code}" th:attr="aria-current=${shelfScope == 'code' ? 'page' : null}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16"/></svg>编程技术</a>
+            <a th:if="${smartDomains}" th:href="@{/library/math}" th:attr="aria-current=${shelfScope == 'math' ? 'page' : null}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9q1-3 4-3h14M9 6q0 10-3 13M16 6v10q0 4 5 2"/></svg>数学</a>
+            <a th:if="${smartDomains}" th:href="@{/library/other}" th:attr="aria-current=${shelfScope == 'other' ? 'page' : null}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>综合</a>
+            <a th:each="t : ${domainTabs}" th:href="@{${t.href}}" th:attr="aria-current=${t.active ? 'page' : null}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm0 3h18"/></svg><span th:text="${t.name}"></span></a>
         </div>
+        <span class="lib-current" th:text="${pageTitle}"></span>
+        <button th:replace="~{fragments/library :: fold('领域', 'lib-strip lib-switch')}"></button>
     </div>
     <div class="lib-topic">
         <h2 th:unless="${singleDomain}" th:text="${pageTitle}"></h2>
-        <div class="lib-top-tags">
-            <a th:each="e, st : ${tagCounts}" th:if="${st.index < 4}"
-                th:attr="aria-current=${tagFilter == e.key ? 'page' : null}"
-                th:href="${basePath + '?tag=' + #uris.escapeQueryParam(e.key) + (rateFilter != null ? '&rate=' + rateFilter : '')}" th:text="${e.key}"></a>
+        <div class="lib-suggest" th:unless="${tagCounts.isEmpty()}">
+            <div class="lib-top-tags" id="lib-top-tags">
+                <a class="item-tag" th:each="e, st : ${tagCounts}" th:if="${st.index < 4}"
+                    th:attr="data-tone=${tagTone.of(e.key)},aria-current=${tagFilter == e.key ? 'page' : null}"
+                    th:href="${basePath + '?tag=' + #uris.escapeQueryParam(e.key) + (rateFilter != null ? '&rate=' + rateFilter : '')}" th:text="${e.key}"></a>
+            </div>
+            <button th:replace="~{fragments/library :: fold('常用标签', 'lib-top-tags')}"></button>
         </div>
         <button type="button" class="lib-btn" th:if="${!tagCounts.isEmpty() or tagFilter != null}" data-open="lib-tags" aria-haspopup="dialog">
             <svg th:replace="~{fragments/library :: tagIcon}"></svg><span th:text="${tagFilter ?: '标签'}"></span><i></i></button>
@@ -83,6 +94,10 @@
         </form>
     </dialog>
 </div>
+<button th:fragment="fold(label, controls)" class="lib-btn lib-fold" type="button" aria-expanded="true"
+        th:attr="aria-controls=${controls},aria-label=|收起${label}|,title=|收起${label}|,data-fold-label=${label}">
+    <span>收起</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+</button>
 <svg th:fragment="tagIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h9l9 9-9 9-9-9z"/><circle cx="8" cy="8" r="1.2"/></svg>
 <button th:fragment="close" type="button" class="lib-btn" data-dismiss="" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
 </body>

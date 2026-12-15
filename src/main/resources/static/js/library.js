@@ -15,10 +15,39 @@
     for (const link of strip.children) areas.append(link.cloneNode(true));
     // 一整行放不下就切换为完整菜单，不留下半截按钮。
     const domains = nav.querySelector('.lib-domains');
+    const domainFold = domains.querySelector('.lib-fold');
     const measure = () => {
-        domains.classList.toggle('use-menu', strip.scrollWidth > nav.clientWidth);
+        if (domains.classList.contains('is-folded')) {
+            domains.classList.remove('use-menu');
+            return;
+        }
+        const gap = parseFloat(getComputedStyle(domains).columnGap);
+        domains.classList.toggle('use-menu', strip.scrollWidth + domainFold.offsetWidth + gap > nav.clientWidth);
     };
-    new ResizeObserver(measure).observe(domains);
+    const userName = document.querySelector('meta[name="user-name"]')?.content;
+    for (const button of nav.querySelectorAll('.lib-fold')) {
+        const row = button.parentElement;
+        const key = 'library-fold:' + userName + ':' + button.getAttribute('aria-controls');
+        const apply = folded => {
+            row.classList.toggle('is-folded', folded);
+            button.setAttribute('aria-expanded', String(!folded));
+            const action = (folded ? '展开' : '收起') + button.dataset.foldLabel;
+            button.title = action;
+            button.setAttribute('aria-label', action);
+            button.querySelector('span').textContent = folded ? action : '收起';
+        };
+        try { apply(localStorage.getItem(key) === '1'); } catch {}
+        button.addEventListener('click', () => {
+            const folded = button.getAttribute('aria-expanded') === 'true';
+            apply(folded);
+            if (row === domains) measure();
+            try {
+                if (folded) localStorage.setItem(key, '1');
+                else localStorage.removeItem(key);
+            } catch {}
+        });
+    }
+    new ResizeObserver(measure).observe(nav);
     measure();
     const edit = document.getElementById('lib-edit');
     const form = edit.querySelector('form');

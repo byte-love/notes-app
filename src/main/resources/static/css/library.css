@@ -26,20 +26,42 @@
 .site-header .lib-quick a {min-height:40px;justify-content:flex-start;gap:.8rem;font-size:.92rem}
 .site-header:has(.lib-quick) .header-inner {overflow-y:auto}
 .notes-index .page-head:has(.lib-nav) {margin:.65rem 0 1rem;border-bottom:none;padding:0}
-.lib-domains {border-bottom:1px solid var(--line);padding:.22rem 0 .6rem;justify-content:space-between}
-.lib-strip {position:relative;gap:.2rem;overflow:hidden}
+.lib-nav {container-type:inline-size}
+.lib-domains {justify-content:space-between;gap:.5rem;position:relative}
+.lib-strip {
+    gap:.15rem;padding:4px;overflow:hidden;border-radius:13px;
+    background:color-mix(in srgb,var(--bg-2) 80%,var(--bg));
+    box-shadow:inset 0 0 0 1px var(--line)
+}
+.lib-strip a {flex:none;gap:.35rem;font-size:.9rem;padding:.38rem .56rem;max-width:12rem;
+    background:transparent;border-color:transparent;white-space:nowrap;border-radius:9px}
+.lib-strip a span,.lib-current {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.lib-strip svg,#lib-areas svg {color:var(--fg-3);width:1rem;height:1rem}
+.lib-strip a[aria-current] svg,#lib-areas a[aria-current] svg,.lib-strip a:hover svg {color:var(--ui-accent)}
+.lib-strip a[aria-current] {box-shadow:0 1px 3px color-mix(in srgb,var(--ui-accent) 10%,transparent)}
+.lib-nav .lib-fold {
+    flex:none;gap:.2rem;min-height:32px;padding:.3rem .48rem;border-radius:9px;
+    background:var(--bg);font-size:.78rem;color:var(--fg-2);white-space:nowrap
+}
+.lib-fold svg {width:.9rem;height:.9rem;stroke-width:2;color:var(--ui-accent)}
+.lib-fold[aria-expanded="false"] svg {transform:rotate(180deg)}
+.lib-current,.lib-domains.is-folded :is(.lib-strip,.lib-switch),.lib-suggest.is-folded .lib-top-tags {display:none}
+.lib-domains.is-folded .lib-current {display:block;min-width:0;color:var(--fg);font-size:.94rem;font-weight:650}
+.lib-domains.is-folded {justify-content:flex-start}
 .lib-domains .lib-switch {display:none}
-.lib-domains.use-menu {position:relative}
 .use-menu .lib-switch {display:inline-flex;flex:0 1 auto;background:var(--accent-soft);color:var(--fg)}
 .lib-switch span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.use-menu .lib-strip {visibility:hidden;position:absolute;width:1px}
+.use-menu .lib-strip {visibility:hidden;position:absolute;max-width:100%;box-sizing:border-box}
 .lib-domains.use-menu+.lib-topic h2 {display:none}
-.lib-domains.use-menu+.lib-topic {padding:0}
-.lib-domains.use-menu+.lib-topic .lib-top-tags {display:none}
+.lib-domains.use-menu+.lib-topic {display:contents}
+.lib-domains.use-menu+.lib-topic .lib-suggest {grid-column:1/-1;order:1}
+.lib-nav:has(.use-menu) :is(.domain-status,.lib-hint) {order:2}
+.lib-focused:has(.use-menu) .lib-suggest.is-folded {grid-column:1;justify-self:start}
+.lib-focused:has(.use-menu) .lib-topic:has(.is-folded) + .domain-status {grid-column:2;margin:0}
 .lib-nav:has(.use-menu) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.45rem}
 .lib-nav:has(.use-menu) :is(.lib-quick,.lib-hint) {grid-column:1/-1}
-.lib-nav .use-menu {border:0;padding:0;gap:.35rem}
-.lib-nav .use-menu+.lib-topic button span {max-width:5rem}
+.lib-nav .use-menu {gap:.5rem}
+.lib-nav .use-menu+.lib-topic > button span {max-width:5rem}
 .lib-nav dialog[open] {position:fixed;inset:0;margin:auto}
 .notes-index .desk-create span {display:inline-block;max-width:9rem;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 .notes-index .desk-heading:has(.desk-create) .note-search {flex:1 1 9rem;max-width:19rem}
@@ -53,21 +75,28 @@
     .notes-index .desk-heading:has(.desk-create) .note-search {grid-column:1/-1;grid-row:2;max-width:none}
     .notes-index #note-results {width:100%;left:0;right:auto}
     .lib-nav:has(.use-menu) {gap:.35rem}
-    .lib-domains.use-menu .lib-btn,.lib-nav .use-menu+.lib-topic button {padding:.3rem .45rem}
-    .lib-nav .use-menu+.lib-topic button span {max-width:3.5rem}
+    .lib-domains.use-menu .lib-btn,.lib-nav .use-menu+.lib-topic > button {padding:.3rem .45rem}
+    .lib-nav .use-menu+.lib-topic > button span {max-width:3.5rem}
     .lib-nav .use-menu .lib-switch {font-weight:700}
     .lib-quick {margin-top:0}
     .lib-collection .lib-date {display:none}
 }
-.lib-strip a {background:transparent;border-color:transparent;flex:none;font-size:.95rem;max-width:12rem}
 .lib-domains button {flex:none}
 .lib-nav [aria-current],.lib-quick a[aria-current] {background:var(--accent-soft);border-color:color-mix(in srgb,var(--ui-accent) 26%,var(--line));color:var(--fg)}
-.lib-topic {padding-top:.85rem;gap:.85rem}
+.lib-topic {padding-top:.65rem;gap:.65rem}
 .lib-topic h2,.lib-modal h2 {margin:0;font:700 1.24rem/1.4 system-ui,sans-serif;overflow-wrap:anywhere;color:var(--fg)}
-.lib-topic button {margin-left:auto;flex:none}
+.lib-topic > button {margin-left:auto;flex:none}
 .lib-topic i,.lib-switch i {width:.44rem;height:.44rem;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin:-.2rem .1rem 0 .2rem}
-.lib-top-tags {overflow:hidden;gap:.3rem;flex-wrap:wrap;height:32px}
-.lib-top-tags a {font-size:.8rem;min-height:31px;padding:.25rem .55rem;max-width:10rem;white-space:nowrap;overflow:hidden;display:block;text-overflow:ellipsis}
+.lib-suggest {display:flex;align-items:center;gap:.45rem;min-width:0}
+.lib-top-tags {gap:.35rem;overflow-x:auto;scrollbar-width:none}
+.lib-top-tags a.item-tag {
+    flex:none;font-size:.8rem;min-height:30px;padding:.32rem .58rem;max-width:10rem;white-space:nowrap;
+    overflow:hidden;display:block;text-overflow:ellipsis;border-radius:999px;
+    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tag-tint) 22%,transparent)
+}
+.lib-top-tags a::before {content:"#";margin-right:.2rem;opacity:.7}
+.lib-top-tags a[aria-current]::before {content:"✓"}
+.lib-top-tags a.item-tag:is(:hover,[aria-current]) {box-shadow:inset 0 0 0 1.5px currentColor}
 .lib-hint,.lib-empty {font-size:.86rem;color:var(--fg-2);margin:.45rem 0;line-height:1.65}
 .lib-empty {flex-wrap:wrap}
 .lib-modal {color:var(--fg);background:var(--bg);padding:0;border:1px solid var(--line);border-radius:19px;width:min(500px,92vw);max-height:80dvh;box-shadow:0 18px 80px #14275433}
@@ -106,12 +135,12 @@
     .lib-quick a {flex:1 1 auto;padding:.3rem .35rem;font-size:.8rem;gap:.24rem;white-space:nowrap}
     .lib-quick a span {max-width:4em}
     .lib-quick svg {width:1rem}
-    .lib-strip {scrollbar-width:none}
-    .lib-strip a,.lib-domains button,.lib-topic button {font-size:.82rem;padding:.4rem .54rem}
+    .lib-strip a,.lib-domains button,.lib-topic > button {font-size:.82rem;padding:.4rem .54rem}
     .lib-topic {gap:.5rem}
     .lib-topic h2 {font-size:1.08rem}
     .lib-topic button span {max-width:6rem}
-    .lib-top-tags {display:none}
+    .lib-top-tags a.item-tag {padding-inline:.45rem}
+    .lib-suggest:not(.is-folded) {justify-content:space-between}
     .lib-modal .lib-content {padding:.9rem}
     .lib-meta button {min-height:34px}
     .lib-collection .library-tools .tool-toggle {padding:.35rem .52rem;font-size:.82rem}
@@ -140,10 +169,37 @@
 /* 单领域标题由当前导航承担，宽屏将待核对与标签放在同一行。 */
 .lib-focused:not(:has(.use-menu)) {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.55rem}
 .lib-focused:not(:has(.use-menu)) > :is(.lib-domains,.lib-quick,.lib-hint) {grid-column:1/-1}
-.lib-focused:not(:has(.use-menu)) .domain-status {grid-column:2;margin-top:.85rem}
+.lib-focused:not(:has(.use-menu)) .domain-status {grid-column:2;margin-top:.65rem}
 .lib-focused .domain-status {justify-content:flex-end}
 .lib-focused .lib-topic {min-width:0}
 .lib-focused .lib-topic:not(:has(~ .domain-status)) {grid-column:1/-1}
+
+/* 收起领域后仍显示当前位置，展开按钮和筛选操作按可用宽度排列。 */
+.lib-nav:has(.lib-domains.is-folded) {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.lib-domains.is-folded + .lib-topic {display:contents}
+.lib-domains.is-folded + .lib-topic h2 {display:none}
+.lib-domains.is-folded + .lib-topic .lib-suggest {max-width:100%}
+.lib-nav:has(.lib-domains.is-folded) :is(.lib-quick,.lib-hint,.domain-status) {flex-basis:100%;margin:0}
+.lib-nav:has(.lib-domains.is-folded) :is(.lib-hint,.domain-status) {order:2}
+.lib-focused:has(.lib-domains.is-folded) .domain-status {order:0;flex-basis:auto}
+@container (max-width:760px) {
+    .lib-focused .lib-domains.is-folded + .lib-topic .lib-suggest:not(.is-folded) {order:1;flex-basis:100%}
+}
+@container (max-width:620px) {
+    .lib-strip a {padding-inline:.36rem;gap:.25rem;font-size:.87rem}
+    .lib-strip {gap:.08rem}
+    .lib-domains.is-folded + .lib-topic .lib-suggest {order:1}
+    .lib-focused:has(.lib-domains.is-folded) .domain-status {order:2;margin-left:auto}
+    .lib-top-tags {gap:.25rem}
+    .lib-top-tags a.item-tag {padding-inline:.44rem}
+}
+@container (max-width:345px) {
+    .lib-top-tags a.item-tag {padding-inline:.37rem;font-size:.76rem}
+    .lib-top-tags a:not([aria-current])::before {content:none}
+    .lib-top-tags {gap:.18rem}
+    .lib-suggest {gap:.3rem}
+    .lib-nav .lib-fold[aria-expanded="true"] {padding-inline:.38rem}
+}
 
 /* 固定末列，按卡片实际宽度收起装饰图标，给分类名和待核对留位。 */
 .lib-meta button.lib-delete {
