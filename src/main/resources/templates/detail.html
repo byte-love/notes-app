@@ -37,6 +37,7 @@
                 <a class="reader-action" th:if="${studyLink != null}" th:href="${studyLink}">
                     <span class="study-icon icon-directory" aria-hidden="true"></span>试卷解析</a>
                 <th:block th:if="${canRate == true}">
+                    <button th:replace="~{fragments/note-check :: open}"></button>
                     <a th:replace="~{fragments/layout :: editNote(${item.id})}"></a>
                 </th:block>
             </div>
@@ -186,6 +187,7 @@
 <footer th:replace="~{fragments/layout :: foot}"></footer>
 
 <th:block th:if="${canRate == true}">
+    <th:block th:replace="~{fragments/note-check :: panel}"></th:block>
     <th:block th:replace="~{fragments/drill :: panel}"></th:block>
 </th:block>
 </body>

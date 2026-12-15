@@ -17,6 +17,7 @@
     <article class="project">
         <div class="project-actions" th:if="${canEditProject}">
             <button type="button" class="drill-open" aria-haspopup="dialog" aria-controls="drill">考考我</button>
+            <button th:replace="~{fragments/note-check :: open}"></button>
             <a th:replace="~{fragments/layout :: editNote(${item.id})}"></a>
         </div>
         <h1 th:text="${project != null and project.title != null} ? ${project.title} : ${item.title}"
@@ -156,6 +157,7 @@
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/rate.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/gl-tip.js')}" defer></script>
 <th:block th:if="${canEditProject}">
+    <th:block th:replace="~{fragments/note-check :: panel}"></th:block>
     <th:block th:replace="~{fragments/drill :: panel}"></th:block>
 </th:block>
 </body>

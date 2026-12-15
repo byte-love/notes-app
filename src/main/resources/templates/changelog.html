@@ -47,13 +47,13 @@
                                      th:if="${s.name() != null and (#strings.contains(s.name(), '修复') or #strings.contains(s.name(), '优化') or #strings.contains(s.name(), '清理'))}">
                                 <summary th:text="${s.name()}">修复与优化</summary>
                                 <ul class="cl-points">
-                                    <li th:each="i : ${s.items()}" th:utext="${i.html()}">要点</li>
+                                    <li th:each="i : ${s.items()}" th:id="|entry-${i.id()}|" th:utext="${i.html()}">要点</li>
                                 </ul>
                             </details>
                             <th:block th:unless="${s.name() != null and (#strings.contains(s.name(), '修复') or #strings.contains(s.name(), '优化') or #strings.contains(s.name(), '清理'))}">
                                 <h4 th:if="${s.name() != null}" th:text="${s.name()}">小节名</h4>
                                 <ul class="cl-points">
-                                    <li th:each="i : ${s.items()}" th:utext="${i.html()}">要点</li>
+                                    <li th:each="i : ${s.items()}" th:id="|entry-${i.id()}|" th:utext="${i.html()}">要点</li>
                                 </ul>
                             </th:block>
                         </section>
@@ -82,6 +82,13 @@
                 else if (saved === '0') card.classList.remove('collapsed');
             } catch (e) {}
 
+            const linked = document.getElementById(location.hash.slice(1));
+            if (linked && card.contains(linked)) {
+                card.classList.remove('collapsed');
+                const detail = linked.closest('details');
+                if (detail) detail.open = true;
+                requestAnimationFrame(() => linked.scrollIntoView({block:'center'}));
+            }
             const sync = () => head.setAttribute('aria-expanded', String(!card.classList.contains('collapsed')));
             sync();
 
