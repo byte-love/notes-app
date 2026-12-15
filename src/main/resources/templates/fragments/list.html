@@ -47,12 +47,17 @@
         </th:block>
         <div class="lib-meta" th:if="${personalLabels != null}">
             <time class="lib-date" th:text="${#temporals.format(i.updatedAt, 'yyyy-MM-dd')}"></time>
-            <button type="button" data-open="lib-edit" th:with="d=${shelfDomains == null ? null : shelfDomains.get(i.id)}"
-                    th:attr="data-id=${i.id},data-domain=${d?.manual},data-why=${d?.reason},data-pending=${d?.pending},data-labels=${personalLabels.get(i.id) == null ? '' : #strings.listJoin(personalLabels.get(i.id), '，')}">
+            <button type="button" data-open="lib-edit"
+                    th:with="d=${shelfDomains == null ? null : shelfDomains.get(i.id)},
+                             caption=${d == null ? '标签' : (singleDomain and d.name == pageTitle ? '调整分类' : d.name)},
+                             compact=${caption == '人工智能'}"
+                    th:title="${compact ? '编辑领域与标签' : null}"
+                    th:attr="aria-label=${compact ? (d.pending ? '编辑领域与标签，待核对' : '编辑领域与标签') : null},
+                             data-id=${i.id},data-domain=${d?.manual},data-why=${d?.reason},data-pending=${d?.pending},data-labels=${personalLabels.get(i.id) == null ? '' : #strings.listJoin(personalLabels.get(i.id), '，')}">
                 <svg th:replace="~{fragments/library :: tagIcon}"></svg>
-                <span th:text="${d == null ? '标签' : (singleDomain and d.name == pageTitle ? '调整分类' : d.name)}"></span>
+                <span th:unless="${compact}" th:text="${caption}"></span>
                 <span class="domain-flag" th:if="${d != null and d.pending}">待核对</span>
-                <svg viewBox="0 0 24 24" aria-hidden="true" th:if="${d != null}"><path d="M8 5l7 7-7 7"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true" th:if="${d != null and !compact}"><path d="M8 5l7 7-7 7"/></svg>
             </button>
             <button type="button" class="lib-delete" th:unless="${lockedIds.contains(i.id)}"
                     th:attr="data-trash-id=${i.id},data-revision=${i.updatedAt},aria-label=|删除《${i.title}》|"

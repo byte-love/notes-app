@@ -99,6 +99,9 @@
 .lib-meta button {min-height:30px;font-size:.76rem;padding:.22rem .5rem;border-radius:8px}
 .lib-meta svg {width:.95rem;height:.95rem}
 .lib-meta [data-open="lib-edit"] {white-space:nowrap}
+.lib-meta [data-open="lib-edit"]:where(:has(> svg:only-child)) {
+    border-color:transparent;background:transparent;min-width:30px;padding:0;
+}
 .lib-meta [data-open="lib-edit"] span:first-of-type {
     overflow:hidden;white-space:nowrap;text-overflow:ellipsis
 }
@@ -154,7 +157,7 @@
     .lib-meta [data-pending="true"] svg:first-child {display:none}
 }
 @container (max-width:270px) {
-    .lib-meta [data-open="lib-edit"] svg {display:none}
+    .lib-meta [data-open="lib-edit"] svg:not(:only-child) {display:none}
     .lib-meta .lib-date {font-size:.69rem}
 }
 .lib-confirm [value=delete] {
