@@ -175,6 +175,7 @@
         th:src="${@uiAssets.url('js/question-fields.js')}" defer></script>
 
 <th:block th:fragment="foot">
+<th:block th:if="${navUser != null}"><th:block th:replace="~{fragments/note-check :: panel}"></th:block></th:block>
 <th:block th:replace="~{fragments/layout :: assistantLauncher}"></th:block>
 <div sec:authorize="!isAuthenticated()" class="guest-assistant">
     <button type="button" class="ai-fab" aria-label="AI 助手" aria-haspopup="dialog">

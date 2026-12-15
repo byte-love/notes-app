@@ -8088,7 +8088,7 @@ html.nav-opening::after {
     gap: 10px;
     margin-bottom: 1rem;
 }
-:is(.project-actions, .reader-tools) :is(a.reader-action, button.drill-open) {
+:is(.project-actions, .reader-tools) :is(a.reader-action, button.drill-open, button.check-open) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -8123,7 +8123,7 @@ a.reader-action:hover {
     box-shadow: inset 0 1px 3px rgb(20 36 28 / 12%);
 }
 @media (max-width: 540px) {
-    :is(.project-actions, .reader-tools) :is(a.reader-action, button.drill-open) { padding-inline: 12px; }
+    :is(.project-actions, .reader-tools) :is(a.reader-action, button.drill-open, button.check-open) { padding-inline: 12px; }
 }
 .note-reader .doc-head h1 {font:700 clamp(1.65rem,3vw,2.4rem)/1.3 system-ui,sans-serif}
 .note-reader .doc .markdown {background:transparent;border:none;box-shadow:none;padding:0;margin:1.2rem 0}
@@ -9881,3 +9881,5 @@ html:is([data-theme="ink"],[data-theme="apricot"],[data-theme="iris"]) .read-ban
     #review-picker .picker-whole {gap:.4rem; font-size:.92rem;}
     #review-picker .picker-trail {padding-inline:.65rem;}
 }
+
+.cl-points li:target { background:var(--accent-soft); border-radius:6px; outline:4px solid var(--accent-soft); }

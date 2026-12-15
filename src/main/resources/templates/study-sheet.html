@@ -85,6 +85,7 @@
     data-source-base=${guideReader == true or item.copiedFromId != null} ? null : @{/study/source/{id}/(id=${item.id})}" th:text="${studySheet}"></template>
 <th:block th:unless="${guideReader == true}">
     <th:block th:replace="~{fragments/layout :: assistantLauncher}"></th:block>
+    <th:block th:replace="~{fragments/note-check :: panel}"></th:block>
     <script th:src="${@uiAssets.url('js/assistant.js')}" defer></script>
     <script th:src="${@uiAssets.url('js/csrf.js')}" defer></script>
 </th:block>

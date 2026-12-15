@@ -13,6 +13,7 @@ import cn.bytelove.notes.service.ExamPhoto;
 import cn.bytelove.notes.service.ExamMarkdown;
 import cn.bytelove.notes.service.NoteReview;
 import cn.bytelove.notes.service.NoteDrill;
+import cn.bytelove.notes.service.NoteCheck;
 import cn.bytelove.notes.service.LearningCatalog;
 import cn.bytelove.notes.service.NoteSemanticSearch;
 import cn.bytelove.notes.service.PhotoJobs;
@@ -122,6 +123,7 @@ public class AgentController {
     private final NoteSemanticSearch semanticSearch;
     private final AgentNoteContext noteContext;
     private final LearningCatalog learning;
+    private final NoteCheck noteCheck;
     private final ObjectMapper mapper;
     private final ViewerService viewers;
     private final TagService tags;
@@ -141,12 +143,13 @@ public class AgentController {
                            ViewerService viewers, TagService tags, CategoryService categories,
                            ExploreSearchService explore, PhotoJobs photoJobs, QuestionFigures questionFigures,
                            StudySourcePages studySourcePages, AgentNotePlacement placement, PlazaCatalog catalog,
-                           NoteSemanticSearch semanticSearch, AgentNoteContext noteContext, LearningCatalog learning) {
+                           NoteSemanticSearch semanticSearch, AgentNoteContext noteContext, LearningCatalog learning, NoteCheck noteCheck) {
         this.items = items;
         this.jdbc = jdbc;
         this.semanticSearch = semanticSearch;
         this.noteContext = noteContext;
         this.learning = learning;
+        this.noteCheck = noteCheck;
         this.mapper = mapper;
         this.viewers = viewers;
         this.tags = tags;
@@ -1111,6 +1114,22 @@ public class AgentController {
             // The model may return partial labels or combine different questions.
         }
         throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "没有读到完整选项，请只拍这道题的选项再试。");
+    }
+
+    @PostMapping("/api/agent/check/{slug}")
+    @ResponseBody
+    public ResponseEntity<?> checkNote(@PathVariable String slug, @RequestBody NoteCheck.Input input,
+                                       @RequestHeader(name="X-Agent-Key", required=false) String key,
+                                       Authentication auth) throws Exception {
+        long owner = requireUser(auth);
+        try {
+            Object result = noteCheck.run(owner, slug, input,
+                    (prompt, data) -> reviewReply(key, prompt, mapper.writeValueAsString(data), model, true));
+            return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(result);
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode()).body(Map.of("message",
+                    java.util.Objects.toString(e.getReason(), "暂时无法核对，请重试。")));
+        }
     }
 
     @PostMapping({"/api/agent/drill/{slug}", "/api/agent/drill-scope/{scope}"})

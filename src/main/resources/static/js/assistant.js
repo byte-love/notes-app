@@ -1229,6 +1229,7 @@
                     setDisabled(false);
                     return;
                 }
+                if (data.slug && data.url) document.dispatchEvent(new CustomEvent('note-saved', {detail:{slug:data.slug}}));
                 card.replaceChildren();
                 const link = document.createElement('a');
                 link.href = data.url;

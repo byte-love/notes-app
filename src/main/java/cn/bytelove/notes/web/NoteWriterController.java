@@ -14,6 +14,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -59,7 +60,7 @@ public class NoteWriterController {
     public String save(@RequestParam ContentKind kind, @RequestParam(required = false) String category,
                        @RequestParam String title, @RequestParam String body,
                        @RequestParam(defaultValue = "") String supplementTitle, @RequestParam(defaultValue = "") String supplementBody,
-                       Authentication auth, Model model) {
+                       Authentication auth, Model model, RedirectAttributes redirect) {
         Long owner = viewers.current(auth).userId();
         if (owner == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         String error = null;
@@ -89,6 +90,7 @@ public class NoteWriterController {
         if (!supplementBody.isBlank()) supplements.save(item, supplementTitle, supplementBody);
         String shelf = categories.of(owner).stream().filter(c -> c.getId().equals(item.getCategoryId()))
                 .map(c -> c.getSlug()).findFirst().orElse(CategoryService.UNCATEGORIZED);
+        redirect.addFlashAttribute("savedNoteSlug", item.getSlug());
         return "redirect:/c/" + shelf + "/" + item.getSlug();
     }
 }

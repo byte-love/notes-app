@@ -22,6 +22,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -229,7 +230,7 @@ public class AdminController {
 
     @PostMapping("/new")
     public String create(@Valid @ModelAttribute("form") ContentForm form, BindingResult binding,
-                         Model model, Authentication auth) {
+                         Model model, Authentication auth, RedirectAttributes redirect) {
         Viewer viewer = viewers.current(auth);
         if (items.existsByOwnerIdAndSlug(viewer.userId(), form.getSlug())) {
             binding.rejectValue("slug", "duplicate", "slug 已存在");
@@ -259,6 +260,7 @@ public class AdminController {
         saveProjectDoc(saved, form);
         supplements.save(saved, form.getSupplementTitle(), form.getSupplementBody());
         tags.retag(saved.getId(), saved.getTitle(), saved.getBody());
+        if (!saved.isFolder()) redirect.addFlashAttribute("savedNoteSlug", saved.getSlug());
         return "redirect:/admin";
     }
 
@@ -307,7 +309,7 @@ public class AdminController {
     public String edit(@PathVariable Long id, @Valid @ModelAttribute("form") ContentForm form,
                        BindingResult binding, Model model, Authentication auth,
                        @RequestParam(name = "back", required = false) String back,
-                       HttpServletRequest request) {
+                       HttpServletRequest request, RedirectAttributes redirect) {
         Viewer viewer = viewers.current(auth);
         ContentItem item = items.lockOwnedNote(id, viewer.userId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -345,6 +347,9 @@ public class AdminController {
         }
 
         // 换了类型就跟原来的本体不是一类了：卡片只在同类型之间渲染，留着这条关系等于断链
+        String before = item.getBody();
+        boolean changed = !before.equals(bodyOf(form)) || !item.getTitle().equals(form.getTitle())
+                || (form.getProjectDoc() != null && !form.getProjectDoc().isBlank());
         boolean kindChanged = form.getKind() != item.getKind();
         item.setKind(form.getKind());
         item.setSlug(form.getSlug());
@@ -366,8 +371,19 @@ public class AdminController {
         saveProjectDoc(saved, form);
         supplements.save(saved, form.getSupplementTitle(), form.getSupplementBody());
         tags.retag(saved.getId(), saved.getTitle(), saved.getBody());
+        if (changed && !saved.isFolder() && !study) {
+            redirect.addFlashAttribute("savedNoteSlug", saved.getSlug());
+            redirect.addFlashAttribute("savedNoteOffset", difference(before, saved.getBody()));
+        }
         // 保存后直接回文章页看效果，不用再从列表里找一遍
         return "redirect:" + safeBack(back, basePathOf(saved) + "/" + saved.getSlug());
+    }
+
+    private static int difference(String before, String after) {
+        if (before.equals(after)) return 0;
+        int i = 0;
+        while (i < before.length() && i < after.length() && before.charAt(i) == after.charAt(i)) i++;
+        return i;
     }
 
     private void studyEditLink(ContentItem item, Model model, HttpServletRequest request) {
@@ -474,8 +490,9 @@ public class AdminController {
     public String saveBody(@PathVariable Long id,
                            @RequestParam(name = "body", required = false) String body,
                            @RequestParam(name = "back", required = false) String back,
-                           Authentication auth) {
+                           Authentication auth, RedirectAttributes redirect) {
         ContentItem item = storeBody(id, body, auth);
+        redirect.addFlashAttribute("savedNoteSlug", item.getSlug());
         return "redirect:" + safeBack(back, basePathOf(item) + "/" + item.getSlug());
     }
 
