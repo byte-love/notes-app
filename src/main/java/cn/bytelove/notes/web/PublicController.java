@@ -23,6 +23,7 @@ import cn.bytelove.notes.service.NoteTreeService;
 
 import cn.bytelove.notes.service.TagService;
 import cn.bytelove.notes.service.LibraryService;
+import cn.bytelove.notes.service.DomainRules;
 import cn.bytelove.notes.service.ViewerService;
 import cn.bytelove.notes.service.VisibilityService;
 import cn.bytelove.notes.service.VisibilityService.Viewer;
@@ -272,10 +273,10 @@ public class PublicController {
     @PostMapping("/library/labels/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @ResponseBody
-    public void labels(@PathVariable long id, @RequestParam String labels, Authentication auth) {
+    public void labels(@PathVariable long id, @RequestParam String labels, @RequestParam(required=false) String domain, Authentication auth) {
         Long owner = viewers.current(auth).userId();
         if (owner == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-        library.replace(owner, id, labels);
+        library.replace(owner, id, labels, domain);
     }
 
     private String listing(ContentKind kind, NoteCategory category, boolean uncategorized, String pageTitle,
@@ -333,6 +334,7 @@ public class PublicController {
             mainNotes.removeIf(item -> !index.sources().containsKey(item.getId()) || !index.matches(scope, item, starIds));
             model.addAttribute("shelfSources", index.sources());
             model.addAttribute("personalLabels", index.personal());
+            model.addAttribute("shelfDomains", index.domains());
         }
         String rateFilter = pickRate(rate);
         String tagFilter = (tag == null || tag.isBlank()) ? null : tag.trim();
@@ -437,10 +439,14 @@ public class PublicController {
         model.addAttribute("pageTitle", pageTitle);
         model.addAttribute("tabActive", scope != null ? "note" : categorySlug == null ? kind.name().toLowerCase(java.util.Locale.ROOT)
                 : "c:" + categorySlug);
+        boolean smart = viewer.userId()!=null && library.enabled(viewer.userId());
+        model.addAttribute("smartDomains",smart);
+        if (smart) model.addAttribute("reviewCount", library.pendingCount(viewer.userId()));
+        model.addAttribute("domainOptions",DomainRules.NAMES);
         var tabs = categories.tabs(viewer.userId(), categorySlug);
         model.addAttribute("mineTabs", tabs);
         model.addAttribute("quickNote", tabs.stream().filter(t -> "/c/note".equals(t.href())).findFirst().orElse(null));
-        model.addAttribute("domainTabs", tabs.stream().filter(t -> !List.of("/c/note", "/c/bagu", "/c/algo",
+        model.addAttribute("domainTabs", tabs.stream().filter(t -> !smart || "/c/project".equals(t.href())).filter(t -> !List.of("/c/note", "/c/bagu", "/c/algo",
                 "/c/interview", "/c/uncategorized").contains(t.href()) && !t.name().equals("AI 应用开发")
                 && !t.name().equals("人工智能") && !t.name().equals("编程技术")).limit(3).toList());
         model.addAttribute("mineTabsOwned", viewer.userId() != null);

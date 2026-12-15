@@ -19,13 +19,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.Objects;
 
 /**
  * 标签：把「这篇在讲什么」压成几个词，落库后可以在列表里按它筛。
  * <p>
  * 词表是固定的（resources/tags.json），不接大模型：命中一次标题算 3 分、正文算 1 分
  * （同一个词在正文里最多算 3 次），总分够 3 分才挂，最多挂 5 个。
- * 英文缩写要卡左边界，否则 ES 会命中 false、AI 会命中 wait。
+ * 英文缩写要卡两侧边界，否则 ES 会命中 false、AI 会命中 wait。
  */
 @Service
 public class TagService {
@@ -69,6 +70,26 @@ public class TagService {
         }
     }
 
+    // 忽略示例代码和引用，保留短标题、章节标题。AI Agent 连写只计一个概念。
+    private static final Pattern INLINE = Pattern.compile("`[^`\\n]+`");
+    private static final Pattern PHRASE = Pattern.compile("(?i)(?<![a-z0-9_])AI[ \\t-]+Agent(?![a-z0-9_])");
+    static String prose(String raw) {
+        StringBuilder text = new StringBuilder();
+        String fence = null;
+        for (String line : Objects.toString(raw, "").lines().toList()) {
+            String s = line.strip();
+            if (fence != null) {
+                if (s.startsWith(fence)) fence = null;
+                continue;
+            }
+            if (s.startsWith("```") || s.startsWith("~~~")) { fence = s.substring(0,3); continue; }
+            if (s.startsWith(">") || line.startsWith("    ") || s.isBlank()) continue;
+            String clean = INLINE.matcher(s).replaceAll(" ");
+            text.append(PHRASE.matcher(clean).replaceAll("Agent")).append('\n');
+        }
+        return text.toString();
+    }
+
     /** 按词表算一条内容该挂哪些标签。 */
     public List<String> compute(String title, String body) {
         if (rules.isEmpty()) {
@@ -79,6 +100,7 @@ public class TagService {
         if (b.length() > BODY_LIMIT) {
             b = b.substring(0, BODY_LIMIT);
         }
+        b = prose(b);
         List<Map.Entry<String, Integer>> scored = new ArrayList<>();
         for (Map.Entry<String, List<String>> rule : rules.entrySet()) {
             int score = 0;
@@ -182,14 +204,14 @@ public class TagService {
         return sb.toString();
     }
 
-    /** 一个词在这段文字里出现几次；英文 / 缩写按左边界卡一下。 */
+    /** 一个词在这段文字里出现几次；英文 / 缩写匹配完整词。 */
     private static int hits(String text, String word) {
         if (text.isEmpty() || word == null || word.isEmpty()) {
             return 0;
         }
         String w = word.toLowerCase(Locale.ROOT);
         if (ASCII.matcher(word).matches()) {
-            Pattern p = Pattern.compile("(?<![a-z0-9])" + Pattern.quote(w));
+            Pattern p = Pattern.compile("(?<![a-z0-9_])" + Pattern.quote(w) + "(?![a-z0-9_])");
             var m = p.matcher(text);
             int n = 0;
             while (m.find()) {

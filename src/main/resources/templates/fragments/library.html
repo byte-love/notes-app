@@ -19,6 +19,8 @@
             <a th:href="@{/library/all}" th:attr="aria-current=${shelfScope == 'all' ? 'page' : null}">全部笔记</a>
             <a th:href="@{/library/ai}" th:attr="aria-current=${shelfScope == 'ai' ? 'page' : null}">人工智能</a>
             <a th:href="@{/library/code}" th:attr="aria-current=${shelfScope == 'code' ? 'page' : null}">编程技术</a>
+            <a th:if="${smartDomains}" th:href="@{/library/math}" th:attr="aria-current=${shelfScope == 'math' ? 'page' : null}">数学</a>
+            <a th:if="${smartDomains}" th:href="@{/library/other}" th:attr="aria-current=${shelfScope == 'other' ? 'page' : null}">综合</a>
             <a th:each="t : ${domainTabs}" th:href="@{${t.href}}" th:attr="aria-current=${t.active ? 'page' : null}" th:text="${t.name}"></a>
         </div>
         <button type="button" class="lib-btn" data-open="lib-categories" aria-haspopup="dialog">
@@ -34,9 +36,15 @@
         <button type="button" class="lib-btn" th:if="${!tagCounts.isEmpty() or tagFilter != null}" data-open="lib-tags" aria-haspopup="dialog">
             <svg th:replace="~{fragments/library :: tagIcon}"></svg><span th:text="${tagFilter ?: '标签'}"></span><i></i></button>
     </div>
+    <div th:if="${smartDomains}" class="domain-status">
+        <span th:if="${shelfScope != 'review'}">每篇保留一个主领域，原分类不变。</span>
+        <span th:if="${shelfScope == 'review'}">点笔记下方的领域可手动纠正，或请 DeepSeek 核对这一篇。</span>
+        <a th:if="${shelfScope != 'review'}" th:href="@{/library/review}" class="lib-btn">
+            <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10l2 2 4-4"/></svg>待核对 <b th:text="${reviewCount}"></b></a>
+    </div>
     <p class="lib-hint" th:if="${shelfScope == 'prep'}">汇集八股、面试记录、项目和标有「面试」的笔记，原分类不变。</p>
-    <p class="lib-hint" th:if="${shelfScope == 'ai'}">按原分类、标题和 AI 标签汇集。给其他笔记添加「AI」标签也能加入。</p>
-    <p class="lib-hint" th:if="${shelfScope == 'code'}">汇集八股、算法和标有「编程技术」的笔记。</p>
+    <p class="lib-hint" th:if="${!smartDomains and shelfScope == 'ai'}">按原分类、标题和 AI 标签汇集。给其他笔记添加「AI」标签也能加入。</p>
+    <p class="lib-hint" th:if="${!smartDomains and shelfScope == 'code'}">汇集八股、算法和标有「编程技术」的笔记。</p>
 
     <dialog id="lib-areas" class="lib-modal" aria-labelledby="lib-area-title">
         <header><h2 id="lib-area-title">切换领域</h2><button th:replace="~{fragments/library :: close}"></button></header>
@@ -82,12 +90,24 @@
         </div>
     </dialog>
     <dialog id="lib-edit" class="lib-modal" aria-labelledby="lib-edit-title">
-        <header><h2 id="lib-edit-title">编辑个人标签</h2><button th:replace="~{fragments/library :: close}"></button></header>
+        <header><h2 id="lib-edit-title">领域与标签</h2><button th:replace="~{fragments/library :: close}"></button></header>
         <form class="lib-content">
             <strong></strong>
+            <section th:if="${smartDomains}" class="domain-fields">
+                <p class="domain-why"></p>
+                <div class="domain-ai" hidden>
+                    <small>核对时，当前笔记的标题和少量摘录会发送给 DeepSeek，使用助手额度。结果只调整主领域。</small>
+                    <button class="lib-btn" type="button" data-review>用 DeepSeek 核对</button>
+                </div>
+                <label>主要领域<select name="domain">
+                    <option value="">跟随自动判断</option>
+                    <option th:each="topic : ${domainOptions}" th:value="${topic}" th:text="${topic}"></option>
+                </select></label>
+                <small>手动指定后，编辑笔记也会保留你的选择。选「跟随自动判断」可取消固定。</small>
+            </section>
             <label>个人标签<input name="labels" maxlength="260" placeholder="例如，面试，AI，待复习"></label>
             <small>用逗号分隔，最多 10 个，每个不超过 24 字。清空可移除个人标签。自动标签会保留。</small>
-            <p role="alert"></p><button class="lib-btn" type="submit">保存标签</button>
+            <p role="alert"></p><button class="lib-btn" type="submit">保存</button>
         </form>
     </dialog>
 </div>

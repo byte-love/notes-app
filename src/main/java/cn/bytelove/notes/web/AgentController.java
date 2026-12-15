@@ -14,6 +14,7 @@ import cn.bytelove.notes.service.ExamMarkdown;
 import cn.bytelove.notes.service.NoteReview;
 import cn.bytelove.notes.service.NoteDrill;
 import cn.bytelove.notes.service.NoteCheck;
+import cn.bytelove.notes.service.DomainClassifier;
 import cn.bytelove.notes.service.LearningCatalog;
 import cn.bytelove.notes.service.NoteSemanticSearch;
 import cn.bytelove.notes.service.PhotoJobs;
@@ -124,6 +125,7 @@ public class AgentController {
     private final AgentNoteContext noteContext;
     private final LearningCatalog learning;
     private final NoteCheck noteCheck;
+    private final DomainClassifier classifier;
     private final ObjectMapper mapper;
     private final ViewerService viewers;
     private final TagService tags;
@@ -143,7 +145,8 @@ public class AgentController {
                            ViewerService viewers, TagService tags, CategoryService categories,
                            ExploreSearchService explore, PhotoJobs photoJobs, QuestionFigures questionFigures,
                            StudySourcePages studySourcePages, AgentNotePlacement placement, PlazaCatalog catalog,
-                           NoteSemanticSearch semanticSearch, AgentNoteContext noteContext, LearningCatalog learning, NoteCheck noteCheck) {
+                           NoteSemanticSearch semanticSearch, AgentNoteContext noteContext, LearningCatalog learning, NoteCheck noteCheck, DomainClassifier classifier) {
+        this.classifier = classifier;
         this.items = items;
         this.jdbc = jdbc;
         this.semanticSearch = semanticSearch;
@@ -1114,6 +1117,21 @@ public class AgentController {
             // The model may return partial labels or combine different questions.
         }
         throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "没有读到完整选项，请只拍这道题的选项再试。");
+    }
+
+    @PostMapping("/api/agent/domain/{id}")
+    @ResponseBody
+    public ResponseEntity<?> reviewDomain(@PathVariable long id, Authentication auth,
+            @RequestHeader(name="X-Agent-Key", required=false) String key) throws Exception {
+        long owner = requireUser(auth);
+        try {
+            var result = classifier.review(owner, id,
+                    (prompt, data) -> reviewReply(key, prompt, mapper.writeValueAsString(data), model, true));
+            return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(result);
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode()).body(Map.of("message",
+                    java.util.Objects.toString(e.getReason(), "暂时无法核对，请重试。")));
+        }
     }
 
     @PostMapping("/api/agent/check/{slug}")

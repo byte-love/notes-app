@@ -126,3 +126,16 @@
     .notes-index .lib-meta button {margin-left:0}
     .notes-index .group-grid {padding-bottom:88px}
 }
+.domain-status {display:flex;align-items:center;justify-content:space-between;gap:.45rem;font-size:.82rem;line-height:1.5;color:var(--fg-2);margin-top:.6rem;grid-column:1/-1}
+.domain-status .lib-btn {flex:none;font-size:.8rem;min-height:32px}
+.domain-status b {font-variant-numeric:tabular-nums}
+.domain-fields {margin:.8rem 0;padding-bottom:1rem;border-bottom:1px solid var(--line)}
+.domain-why,.domain-ai {font-size:.88rem;line-height:1.7;color:var(--fg-2)}
+.domain-fields select {width:100%;background:var(--bg-2);color:var(--fg);padding:.6rem;border:1px solid var(--line);border-radius:10px;font:inherit}
+.domain-ai:not([hidden]) {display:grid;gap:.6rem;padding:.85rem;border-radius:12px;background:var(--accent-soft)}
+.domain-ai button {justify-self:start;background:var(--bg)}
+.domain-ai button:disabled {opacity:.65;cursor:wait}
+.lib-meta .domain-flag {padding:.05rem .3rem;color:var(--fg);background:color-mix(in srgb,#e6ac39 26%,var(--bg));border-radius:5px}
+.lib-meta button[data-pending] {flex-wrap:wrap}
+.lib-content :is(select,input):focus-visible {outline:2px solid var(--ui-accent);outline-offset:2px}
+@media(max-width:420px){.domain-status {font-size:.78rem}.domain-status span {max-width:17em}}
