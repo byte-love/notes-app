@@ -102,10 +102,16 @@
 .lib-date {color:var(--fg-3);font: .75rem/1.45 ui-monospace, monospace}
 .lib-collection .lib-date {order:1}
 .lib-collection .lib-meta button {order:2}
-.lib-collection .group-grid .item-list {grid-template-columns:minmax(0,1fr);gap:0;margin:0}
-.lib-collection .with-tree .item-list li {border:0;border-bottom:1px solid var(--line);border-radius:0;padding:1rem .5rem;box-shadow:none}
-.lib-collection .item-list li:hover {background:var(--bg-2)}
-.lib-collection .item-list .item-summary {-webkit-line-clamp:2}
+/* 聚合页与原分类共用 app.css 的书架卡片，仅在窄卡片上压紧来源和领域控件。 */
+@container (max-width:345px) {
+    .lib-meta:has(> a) :is(a,[data-open="lib-edit"]) {padding-inline:.32rem;gap:.22rem}
+    .lib-meta:has(> a) [data-open="lib-edit"] svg:first-child {display:none}
+    .lib-meta:has(> a) [data-pending="true"] svg {display:none}
+}
+@container (max-width:310px) {
+    .lib-meta:has(> a) [data-open="lib-edit"] svg {display:none}
+    .lib-meta:has(> a) .folder-mark {display:none}
+}
 #note-results .lib-lookup {background:var(--accent-soft);color:var(--fg);border-radius:9px;padding:.5rem .7rem;margin-top:.5rem}
 @media(max-width:560px) {
     .lib-quick {gap:.3rem;flex-wrap:nowrap}
