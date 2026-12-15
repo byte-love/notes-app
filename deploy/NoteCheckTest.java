@@ -125,6 +125,14 @@ public class NoteCheckTest {
             return JSON.readTree(result.replace("outdated","uncertain"));
         },true);
         if (!auto.findings().isEmpty()) throw new AssertionError("unproven conflict");
+        var repeated = JSON.readTree(result);
+        var entries = (com.fasterxml.jackson.databind.node.ArrayNode) repeated.get("findings");
+        entries.add(entries.get(0));
+        var once = NoteCheck.compare(target,List.of(other),"",(rules,data)->{
+            if (rules.contains("target") || !data.toString().contains("关联旧笔记")) throw new AssertionError("source labels");
+            return repeated;
+        }, true);
+        if (once.findings().size()!=1) throw new AssertionError("repeated old passage");
         System.out.println("PASS saved ranking, passage position, direction, uncertain evidence");
         System.out.println("PASS note check: evidence mapping, unsupported changes, bad IDs, status, empty, search terms");
     }
