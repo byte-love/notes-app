@@ -1,0 +1,97 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<body>
+<div th:fragment="quick" class="lib-quick" role="navigation" aria-label="快捷访问">
+    <small>快捷访问</small>
+    <a th:if="${quickNote != null}" th:href="@{${quickNote.href}}" th:attr="aria-current=${quickNote.active ? 'page' : null}">
+        <svg viewBox="0 0 24 24"><path d="M3 13l4-8h10l4 8v6H3zM3 13h5l2 3h4l2-3h5"/></svg><span th:text="${quickNote.name}">闪念</span></a>
+    <a th:href="@{/library/prep}" th:attr="aria-current=${shelfScope == 'prep' ? 'page' : null}">
+        <svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3M3 12q9 4 18 0M12 13v3"/></svg>面试准备</a>
+    <a th:href="@{/library/stars}" th:attr="aria-current=${shelfScope == 'stars' ? 'page' : null}">
+        <svg viewBox="0 0 24 24"><path d="M12 3l3 6 6 1-4.5 4.5 1 6-5.5-3-5.5 3 1-6L3 10l6-1z"/></svg>我的收藏</a>
+</div>
+<div th:fragment="domains" class="lib-nav">
+    <div th:replace="~{fragments/library :: quick}"></div>
+    <div class="lib-domains" role="navigation" aria-label="知识领域">
+        <button type="button" class="lib-btn lib-switch" data-open="lib-areas" aria-haspopup="dialog">
+            <span th:text="${pageTitle}">切换领域</span><i></i></button>
+        <div class="lib-strip">
+            <a th:href="@{/library/all}" th:attr="aria-current=${shelfScope == 'all' ? 'page' : null}">全部笔记</a>
+            <a th:href="@{/library/ai}" th:attr="aria-current=${shelfScope == 'ai' ? 'page' : null}">人工智能</a>
+            <a th:href="@{/library/code}" th:attr="aria-current=${shelfScope == 'code' ? 'page' : null}">编程技术</a>
+            <a th:each="t : ${domainTabs}" th:href="@{${t.href}}" th:attr="aria-current=${t.active ? 'page' : null}" th:text="${t.name}"></a>
+        </div>
+        <button type="button" class="lib-btn" data-open="lib-categories" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>全部分类</button>
+    </div>
+    <div class="lib-topic">
+        <h2 th:text="${pageTitle}"></h2>
+        <div class="lib-top-tags">
+            <a th:each="e, st : ${tagCounts}" th:if="${st.index < 4}"
+                th:attr="aria-current=${tagFilter == e.key ? 'page' : null}"
+                th:href="${basePath + '?tag=' + #uris.escapeQueryParam(e.key) + (rateFilter != null ? '&rate=' + rateFilter : '')}" th:text="${e.key}"></a>
+        </div>
+        <button type="button" class="lib-btn" th:if="${!tagCounts.isEmpty() or tagFilter != null}" data-open="lib-tags" aria-haspopup="dialog">
+            <svg th:replace="~{fragments/library :: tagIcon}"></svg><span th:text="${tagFilter ?: '标签'}"></span><i></i></button>
+    </div>
+    <p class="lib-hint" th:if="${shelfScope == 'prep'}">汇集八股、面试记录、项目和标有「面试」的笔记，原分类不变。</p>
+    <p class="lib-hint" th:if="${shelfScope == 'ai'}">按原分类、标题和 AI 标签汇集。给其他笔记添加「AI」标签也能加入。</p>
+    <p class="lib-hint" th:if="${shelfScope == 'code'}">汇集八股、算法和标有「编程技术」的笔记。</p>
+
+    <dialog id="lib-areas" class="lib-modal" aria-labelledby="lib-area-title">
+        <header><h2 id="lib-area-title">切换领域</h2><button th:replace="~{fragments/library :: close}"></button></header>
+        <div class="lib-grid lib-content"></div>
+    </dialog>
+    <dialog th:if="${shelfScope != null}" id="lib-sources" class="lib-modal" aria-labelledby="lib-source-title">
+        <header><h2 id="lib-source-title">来源目录</h2><button th:replace="~{fragments/library :: close}"></button></header>
+        <div class="lib-content">
+            <p class="lib-hint" th:text="${shelfFolders.isEmpty() ? '当前没有匹配的笔记' : '数字为当前匹配篇数。点分类进入原书架，查看完整目录。'}"></p>
+            <div class="lib-grid">
+                <a th:each="entry : ${shelfFolders}" th:href="${categoryRoot + entry.key.slug}">
+                    <span class="folder-mark" aria-hidden="true"></span><span th:text="${entry.key.name}"></span>
+                    <small th:text="${entry.value}"></small>
+                </a>
+            </div>
+        </div>
+    </dialog>
+    <dialog id="lib-categories" class="lib-modal" aria-labelledby="lib-cat-title">
+        <header><h2 id="lib-cat-title">全部分类</h2><button th:replace="~{fragments/library :: close}"></button></header>
+        <div class="lib-content">
+            <div class="lib-grid">
+                <a th:each="t : ${mineTabs}" th:href="@{${t.href}}" th:attr="aria-current=${t.active ? 'page' : null}">
+                    <span class="folder-mark" aria-hidden="true"></span><span th:text="${t.name}"></span>
+                </a>
+            </div>
+            <div class="lib-admin">
+                <th:block th:replace="~{fragments/layout :: createCategory}"></th:block>
+                <a class="lib-btn" th:href="@{/settings#categories-heading}">管理分类 ↗</a>
+            </div>
+        </div>
+    </dialog>
+    <dialog id="lib-tags" class="lib-modal" aria-labelledby="lib-tag-title">
+        <header><h2 id="lib-tag-title" th:text="${pageTitle + ' · 标签'}"></h2><button th:replace="~{fragments/library :: close}"></button></header>
+        <div class="lib-content">
+            <input type="search" placeholder="查找标签" aria-label="查找标签">
+            <div class="lib-cloud">
+                <a th:href="${basePath + (rateFilter != null ? '?rate=' + rateFilter : '')}" th:attr="aria-current=${tagFilter == null ? 'page' : null}">全部标签</a>
+                <a th:each="e : ${tagCounts}" th:attr="data-label=${e.key},aria-current=${tagFilter == e.key ? 'page' : null}"
+                   th:href="${basePath + '?tag=' + #uris.escapeQueryParam(e.key) + (rateFilter != null ? '&rate=' + rateFilter : '')}">
+                   <span th:text="${e.key}"></span><small th:text="${e.value}"></small></a>
+            </div>
+            <p hidden role="status">没有匹配的标签</p>
+        </div>
+    </dialog>
+    <dialog id="lib-edit" class="lib-modal" aria-labelledby="lib-edit-title">
+        <header><h2 id="lib-edit-title">编辑个人标签</h2><button th:replace="~{fragments/library :: close}"></button></header>
+        <form class="lib-content">
+            <strong></strong>
+            <label>个人标签<input name="labels" maxlength="260" placeholder="例如，面试，AI，待复习"></label>
+            <small>用逗号分隔，最多 10 个，每个不超过 24 字。清空可移除个人标签。自动标签会保留。</small>
+            <p role="alert"></p><button class="lib-btn" type="submit">保存标签</button>
+        </form>
+    </dialog>
+</div>
+<svg th:fragment="tagIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h9l9 9-9 9-9-9z"/><circle cx="8" cy="8" r="1.2"/></svg>
+<button th:fragment="close" type="button" class="lib-btn" data-dismiss="" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
+</body>
+</html>

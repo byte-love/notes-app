@@ -22,6 +22,7 @@ import cn.bytelove.notes.service.RatingService;
 import cn.bytelove.notes.service.NoteTreeService;
 
 import cn.bytelove.notes.service.TagService;
+import cn.bytelove.notes.service.LibraryService;
 import cn.bytelove.notes.service.ViewerService;
 import cn.bytelove.notes.service.VisibilityService;
 import cn.bytelove.notes.service.VisibilityService.Viewer;
@@ -76,6 +77,7 @@ public class PublicController {
     private final ContentStarService stars;
     private final RatingService ratings;
     private final TagService tags;
+    private final LibraryService library;
     private final ProjectMetaService meta;
     private final ReadingPositionService positions;
     private final BookmarkService bookmarks;
@@ -94,7 +96,7 @@ public class PublicController {
                             MarkdownRenderer markdown, NoteTreeService tree, jakarta.servlet.http.HttpServletRequest request,
                             CommentService comments, CommentFilter commentFilter,
                             CommentRateLimiter commentLimiter, HighlightService highlights,
-                            CategoryService categories, ObjectMapper mapper) {
+                            CategoryService categories, ObjectMapper mapper, LibraryService library) {
         this.items = items;
         this.visibility = visibility;
         this.viewers = viewers;
@@ -113,6 +115,7 @@ public class PublicController {
         this.highlights = highlights;
         this.categories = categories;
         this.mapper = mapper;
+        this.library = library;
     }
 
     @GetMapping("/")
@@ -255,21 +258,51 @@ public class PublicController {
         return listing(kind, cat, false, pageTitle, model, auth, from, fragment, rate, tag);
     }
 
+    @GetMapping("/library/{scope}")
+    public String library(@PathVariable String scope, Model model, Authentication auth,
+                          @RequestParam(required = false) Integer from,
+                          @RequestParam(defaultValue = "false") boolean fragment,
+                          @RequestParam(required = false) String rate, @RequestParam(required = false) String tag) {
+        if (!LibraryService.VIEWS.containsKey(scope) || viewers.current(auth).userId() == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return listing(ContentKind.NOTE, null, false, LibraryService.VIEWS.get(scope),
+                model, auth, from, fragment, rate, tag, scope);
+    }
+
+    @PostMapping("/library/labels/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @ResponseBody
+    public void labels(@PathVariable long id, @RequestParam String labels, Authentication auth) {
+        Long owner = viewers.current(auth).userId();
+        if (owner == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        library.replace(owner, id, labels);
+    }
+
     private String listing(ContentKind kind, NoteCategory category, boolean uncategorized, String pageTitle,
                            Model model, Authentication auth,
                            Integer from, boolean fragment, String rate, String tag) {
+        return listing(kind, category, uncategorized, pageTitle, model, auth, from, fragment, rate, tag, null);
+    }
+
+    private String listing(ContentKind kind, NoteCategory category, boolean uncategorized, String pageTitle,
+                           Model model, Authentication auth,
+                           Integer from, boolean fragment, String rate, String tag, String scope) {
         Viewer viewer = viewers.current(auth);
         Set<Long> lockedIds = new LinkedHashSet<>();
-        List<ContentCard> all = filtered(poolForListing(kind, category, uncategorized, viewer), viewer, lockedIds);
+        List<ContentCard> all = filtered(scope == null ? poolForListing(kind, category, uncategorized, viewer)
+                : items.findLibraryCards(viewer.userId()), viewer, lockedIds);
+        model.addAttribute("shelfScope", scope);
+        model.addAttribute("categoryRoot", contextPath() + "/c/");
         String categorySlug = uncategorized ? CategoryService.UNCATEGORIZED
                 : (category == null ? null : category.getSlug());
         model.addAttribute("categorySlug", categorySlug);
         model.addAttribute("writeCategoryName", category != null ? category.getName() : (uncategorized ? "未分类" : null));
-        model.addAttribute("basePath", contextPath() + (categorySlug == null ? basePath(kind) : "/c/" + categorySlug));
+        model.addAttribute("basePath", contextPath() + (scope != null ? "/library/" + scope
+                : categorySlug == null ? basePath(kind) : "/c/" + categorySlug));
         model.addAttribute("treeBase", contextPath() + "/api/tree/" + kind.name().toLowerCase(java.util.Locale.ROOT)
                 + (categorySlug == null ? "" : "?category=" + categorySlug));
         String part = request.getParameter("part");
-        if ("directory".equals(part)) {
+        if (scope == null && "directory".equals(part)) {
             model.addAttribute("kind", kind);
             return directory(model, all, lockedIds, null, viewer);
         }
@@ -295,18 +328,21 @@ public class PublicController {
             }
         }
 
+        LibraryService.Index index = viewer.userId() == null ? null : library.index(viewer.userId(), all);
+        if (index != null) {
+            mainNotes.removeIf(item -> !index.sources().containsKey(item.getId()) || !index.matches(scope, item, starIds));
+            model.addAttribute("shelfSources", index.sources());
+            model.addAttribute("personalLabels", index.personal());
+        }
         String rateFilter = pickRate(rate);
         String tagFilter = (tag == null || tag.isBlank()) ? null : tag.trim();
         List<ContentCard> rated = byRate(mainNotes, rateFilter, starIds);
         boolean withCounts = !fragment && !titles;
-        TagService.TagsAndCounts tagData = withCounts ? tags.load(idsOf(rated)) : null;
-        List<ContentCard> tagged = mainNotes;
-        List<ContentCard> leaves = rated;
-        if (tagFilter != null) {
-            Set<Long> withTag = tags.itemIdsWithTag(tagFilter);
-            tagged = mainNotes.stream().filter(i -> withTag.contains(i.getId())).toList();
-            leaves = byRate(tagged, rateFilter, starIds);
-        }
+        Map<Long,List<String>> labels = index == null ? tags.of(idsOf(mainNotes)) : index.labels();
+        model.addAttribute("itemTags", labels);
+        List<ContentCard> tagged = tagFilter == null ? mainNotes : mainNotes.stream()
+                .filter(i -> labels.getOrDefault(i.getId(), List.of()).contains(tagFilter)).toList();
+        List<ContentCard> leaves = byRate(tagged, rateFilter, starIds);
         Map<String, Integer> counts = withCounts ? rateCounts(tagged, starIds) : Map.of();
         model.addAttribute("lockedIds", lockedIds);
         if (titles) {
@@ -362,13 +398,18 @@ public class PublicController {
         });
         model.addAttribute("cardAttachments", cardAttachments);
 
-        model.addAttribute("itemTags", fragment ? tags.of(pageIds) : tagData.byItem());
         model.addAttribute("rateFilter", rateFilter);
         model.addAttribute("tagFilter", tagFilter);
         model.addAttribute("canRate", viewer.userId() != null);
         if (fragment) return "fragments/list :: groupSections";
 
-        Long lastReadId = positions.find(viewer.userId(), kind);
+        Long lastReadId = scope == null ? positions.find(viewer.userId(), kind)
+                : positions.latestIn(viewer.userId(), new LinkedHashSet<>(idsOf(leaves)));
+        if (scope != null) {
+            Map<LibraryService.Source,Integer> sources = new LinkedHashMap<>();
+            for (var item : leaves) sources.merge(index.sources().get(item.getId()), 1, Integer::sum);
+            model.addAttribute("shelfFolders", sources);
+        }
         ContentCard lastRead = null;
         for (ContentCard i : all) {
             if (i.getId().equals(lastReadId)) {
@@ -378,22 +419,30 @@ public class PublicController {
         }
 
         model.addAttribute("items", leaves);
-        model.addAttribute("hasDirectory", !all.isEmpty());
+        model.addAttribute("hasDirectory", scope == null ? !all.isEmpty() : !mainNotes.isEmpty());
         model.addAttribute("rateCounts", counts);
-        model.addAttribute("tagCounts", tagData.counts());
+        model.addAttribute("tagCounts", index == null ? tags.counts(idsOf(rated)) : index.counts(rated));
         model.addAttribute("lastReadId", lastReadId);
         model.addAttribute("lastRead", lastRead);
-        model.addAttribute("featured", lastRead != null && !lockedIds.contains(lastRead.getId()) ? lastRead :
-                leaves.stream().filter(i -> !lockedIds.contains(i.getId())).findFirst().orElse(null));
+        ContentCard featured = lastRead != null && !lockedIds.contains(lastRead.getId()) ? lastRead :
+                leaves.stream().filter(i -> !lockedIds.contains(i.getId())).findFirst().orElse(null);
+        model.addAttribute("featured", featured);
+        if (featured != null && scope != null)
+            model.addAttribute("featuredPath", contextPath() + "/c/" + index.sources().get(featured.getId()).slug());
         model.addAttribute("lockedIds", lockedIds);
         model.addAttribute("lockedCount", mainNotes.stream().filter(i -> lockedIds.contains(i.getId())).count());
         model.addAttribute("kind", kind);
         model.addAttribute("activeId", null);
         model.addAttribute("blank", true);
         model.addAttribute("pageTitle", pageTitle);
-        model.addAttribute("tabActive", categorySlug == null ? kind.name().toLowerCase(java.util.Locale.ROOT)
+        model.addAttribute("tabActive", scope != null ? "note" : categorySlug == null ? kind.name().toLowerCase(java.util.Locale.ROOT)
                 : "c:" + categorySlug);
-        model.addAttribute("mineTabs", categories.tabs(viewer.userId(), categorySlug));
+        var tabs = categories.tabs(viewer.userId(), categorySlug);
+        model.addAttribute("mineTabs", tabs);
+        model.addAttribute("quickNote", tabs.stream().filter(t -> "/c/note".equals(t.href())).findFirst().orElse(null));
+        model.addAttribute("domainTabs", tabs.stream().filter(t -> !List.of("/c/note", "/c/bagu", "/c/algo",
+                "/c/interview", "/c/uncategorized").contains(t.href()) && !t.name().equals("AI 应用开发")
+                && !t.name().equals("人工智能") && !t.name().equals("编程技术")).limit(3).toList());
         model.addAttribute("mineTabsOwned", viewer.userId() != null);
         // 分片请求只回内容那一段，不套整页
         return "list";

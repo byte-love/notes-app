@@ -1,0 +1,114 @@
+package cn.bytelove.notes.service;
+
+import cn.bytelove.notes.domain.ContentCard;
+import java.util.*;
+import java.util.regex.Pattern;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/** 只对本人的书架做聚合。领域、快捷入口均不改变原分类、排序或笔记地址。 */
+@Service
+public class LibraryService {
+    private final JdbcTemplate jdbc;
+    private final TagService tags;
+    private static final Pattern AI_TITLE = Pattern.compile(
+            "(?i)人工智能|大模型|智能体|langchain|langgraph|deepseek|(?<![a-z])(AI|RAG|LLM|GPT)(?![a-z])");
+    public static final Map<String,String> VIEWS = Map.of(
+            "all", "全部笔记", "ai", "人工智能", "code", "编程技术", "prep", "面试准备", "stars", "我的收藏");
+
+    public LibraryService(JdbcTemplate jdbc, TagService tags) {
+        this.jdbc = jdbc;
+        this.tags = tags;
+    }
+
+    public record Source(String slug, String name) {}
+    public record Index(Map<Long,Source> sources, Map<Long,List<String>> labels,
+                        Map<Long,List<String>> personal) {
+        public boolean matches(String view, ContentCard item, Set<Long> stars) {
+            if (view == null) return true;
+            List<String> ts = labels.getOrDefault(item.getId(), List.of());
+            return switch (view) {
+                case "all" -> true;
+                case "stars" -> stars.contains(item.getId());
+                case "ai" -> ts.contains("AI") || ts.contains("人工智能");
+                case "prep" -> ts.contains("面试") || ts.contains("面试准备");
+                case "code" -> ts.contains("编程技术") || ts.contains("八股") || ts.contains("算法");
+                default -> false;
+            };
+        }
+
+        public Map<String,Integer> counts(List<ContentCard> cards) {
+            Map<String,Integer> counts = new TreeMap<>();
+            for (var card : cards)
+                for (String tag : labels.getOrDefault(card.getId(), List.of())) counts.merge(tag, 1, Integer::sum);
+            Map<String,Integer> sorted = new LinkedHashMap<>();
+            counts.entrySet().stream().sorted(Map.Entry.<String,Integer>comparingByValue().reversed())
+                    .forEach(e -> sorted.put(e.getKey(), e.getValue()));
+            return sorted;
+        }
+    }
+
+    public Index index(long owner, List<ContentCard> cards) {
+        Map<Long,Source> sources = new HashMap<>();
+        Map<Long,List<String>> personal = new HashMap<>();
+        if (cards.isEmpty()) return new Index(sources, Map.of(), personal);
+        var ids = cards.stream().map(ContentCard::getId).toList();
+        jdbc.query("""
+            select i.id, c.slug, c.name, l.label from content_item i
+            left join note_category c on c.id=i.category_id and c.owner_id=i.owner_id
+            left join note_personal_label l on l.item_id=i.id and l.owner_id=i.owner_id
+            where i.owner_id=? and i.deleted_at is null and i.id=any(?) order by l.label
+            """, rs -> {
+                long id = rs.getLong(1);
+                sources.put(id, rs.getString(2) == null ? new Source(CategoryService.UNCATEGORIZED, "未分类")
+                        : new Source(rs.getString(2), rs.getString(3)));
+                if (rs.getString(4) != null)
+                    personal.computeIfAbsent(id, k -> new ArrayList<>()).add(rs.getString(4));
+            }, owner, ids.toArray(Long[]::new));
+        Map<Long,List<String>> automatic = tags.of(ids);
+        Map<Long,List<String>> labels = new HashMap<>();
+        for (var item : cards) {
+            Long id = item.getId();
+            Source source = sources.get(id);
+            if (source == null) continue;
+            labels.put(id, labelsFor(item.getKind().name(), source.name(), item.getTitle(),
+                    personal.getOrDefault(id, List.of()), automatic.getOrDefault(id, List.of())));
+        }
+        return new Index(sources, labels, personal);
+    }
+
+    static List<String> labelsFor(String kind, String category, String title,
+                                  List<String> personal, List<String> automatic) {
+        Set<String> out = new LinkedHashSet<>(personal);
+        String text = Objects.toString(title, "");
+        if ("BAGU".equals(kind)) out.add("八股");
+        if ("ALGO".equals(kind)) out.add("算法");
+        if ("INTERVIEW".equals(kind) || "BAGU".equals(kind) || "PROJECT".equals(kind)
+                || text.contains("面试") || out.contains("八股")) out.add("面试");
+        if (AI_TITLE.matcher(category).find() || AI_TITLE.matcher(text).find()) out.add("AI");
+        out.addAll(automatic);
+        return List.copyOf(out);
+    }
+
+    @Transactional
+    public void replace(long owner, long id, String input) {
+        Set<String> values = new LinkedHashSet<>();
+        for (String part : input.split("[,，、\n]")) {
+            String label = part.strip();
+            if (label.isEmpty()) continue;
+            if (label.length() > 24 || label.chars().anyMatch(Character::isISOControl))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            values.add(label);
+        }
+        if (values.size() > 10) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (jdbc.queryForList("select id from content_item where id=? and owner_id=? and deleted_at is null "
+                + "and not is_folder for update", Long.class, id, owner).isEmpty())
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        jdbc.update("delete from note_personal_label where item_id=? and owner_id=?", id, owner);
+        for (String label : values)
+            jdbc.update("insert into note_personal_label (item_id,owner_id,label) values (?,?,?)", id, owner, label);
+    }
+}
