@@ -96,7 +96,7 @@
 </div>
 <button th:fragment="fold(label, controls)" class="lib-btn lib-fold" type="button" aria-expanded="true"
         th:attr="aria-controls=${controls},aria-label=|收起${label}|,title=|收起${label}|,data-fold-label=${label}">
-    <span>收起</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
 </button>
 <svg th:fragment="tagIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h9l9 9-9 9-9-9z"/><circle cx="8" cy="8" r="1.2"/></svg>
 <button th:fragment="close" type="button" class="lib-btn" data-dismiss="" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg></button>

@@ -17,10 +17,6 @@
     const domains = nav.querySelector('.lib-domains');
     const domainFold = domains.querySelector('.lib-fold');
     const measure = () => {
-        if (domains.classList.contains('is-folded')) {
-            domains.classList.remove('use-menu');
-            return;
-        }
         const gap = parseFloat(getComputedStyle(domains).columnGap);
         domains.classList.toggle('use-menu', strip.scrollWidth + domainFold.offsetWidth + gap > nav.clientWidth);
     };
@@ -34,7 +30,6 @@
             const action = (folded ? '展开' : '收起') + button.dataset.foldLabel;
             button.title = action;
             button.setAttribute('aria-label', action);
-            button.querySelector('span').textContent = folded ? action : '收起';
         };
         try { apply(localStorage.getItem(key) === '1'); } catch {}
         button.addEventListener('click', () => {

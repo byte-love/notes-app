@@ -26,8 +26,8 @@
 .site-header .lib-quick a {min-height:40px;justify-content:flex-start;gap:.8rem;font-size:.92rem}
 .site-header:has(.lib-quick) .header-inner {overflow-y:auto}
 .notes-index .page-head:has(.lib-nav) {margin:.65rem 0 1rem;border-bottom:none;padding:0}
-.lib-nav {container-type:inline-size}
-.lib-domains {justify-content:space-between;gap:.5rem;position:relative}
+.lib-nav {container-type:inline-size;position:relative;--fold-space:34px}
+.lib-domains {justify-content:space-between;gap:.5rem;min-height:28px}
 .lib-strip {
     gap:.15rem;padding:4px;overflow:hidden;border-radius:13px;
     background:color-mix(in srgb,var(--bg-2) 80%,var(--bg));
@@ -39,20 +39,20 @@
 .lib-strip svg,#lib-areas svg {color:var(--fg-3);width:1rem;height:1rem}
 .lib-strip a[aria-current] svg,#lib-areas a[aria-current] svg,.lib-strip a:hover svg {color:var(--ui-accent)}
 .lib-strip a[aria-current] {box-shadow:0 1px 3px color-mix(in srgb,var(--ui-accent) 10%,transparent)}
-.lib-nav .lib-fold {
-    flex:none;gap:.2rem;min-height:32px;padding:.3rem .48rem;border-radius:9px;
-    background:var(--bg);font-size:.78rem;color:var(--fg-2);white-space:nowrap
+.lib-nav button.lib-fold {
+    flex:none;width:28px;height:28px;min-height:0;padding:0;border:0;border-radius:7px;
+    background:transparent;color:var(--fg-3)
 }
-.lib-fold svg {width:.9rem;height:.9rem;stroke-width:2;color:var(--ui-accent)}
+.lib-nav button.lib-fold:is(:hover,:focus-visible) {background:var(--bg-2);color:var(--ui-accent)}
+.lib-fold svg {width:16px;height:16px;stroke-width:2}
 .lib-fold[aria-expanded="false"] svg {transform:rotate(180deg)}
-.lib-current,.lib-domains.is-folded :is(.lib-strip,.lib-switch),.lib-suggest.is-folded .lib-top-tags {display:none}
+.lib-current,.lib-domains.is-folded .lib-switch,.lib-suggest.is-folded .lib-top-tags {display:none}
 .lib-domains.is-folded .lib-current {display:block;min-width:0;color:var(--fg);font-size:.94rem;font-weight:650}
-.lib-domains.is-folded {justify-content:flex-start}
 .lib-domains .lib-switch {display:none}
 .use-menu .lib-switch {display:inline-flex;flex:0 1 auto;background:var(--accent-soft);color:var(--fg)}
 .lib-switch span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.use-menu .lib-strip {visibility:hidden;position:absolute;max-width:100%;box-sizing:border-box}
-.lib-domains.use-menu+.lib-topic h2 {display:none}
+.lib-domains:is(.use-menu,.is-folded) .lib-strip {visibility:hidden;position:absolute;max-width:100%;box-sizing:border-box}
+.lib-domains:is(.use-menu,.is-folded)+.lib-topic h2 {display:none}
 .lib-domains.use-menu+.lib-topic {display:contents}
 .lib-domains.use-menu+.lib-topic .lib-suggest {grid-column:1/-1;order:1}
 .lib-nav:has(.use-menu) :is(.domain-status,.lib-hint) {order:2}
@@ -75,7 +75,7 @@
     .notes-index .desk-heading:has(.desk-create) .note-search {grid-column:1/-1;grid-row:2;max-width:none}
     .notes-index #note-results {width:100%;left:0;right:auto}
     .lib-nav:has(.use-menu) {gap:.35rem}
-    .lib-domains.use-menu .lib-btn,.lib-nav .use-menu+.lib-topic > button {padding:.3rem .45rem}
+    .lib-domains.use-menu .lib-switch {padding:.3rem .45rem}
     .lib-nav .use-menu+.lib-topic > button span {max-width:3.5rem}
     .lib-nav .use-menu .lib-switch {font-weight:700}
     .lib-quick {margin-top:0}
@@ -87,7 +87,7 @@
 .lib-topic h2,.lib-modal h2 {margin:0;font:700 1.24rem/1.4 system-ui,sans-serif;overflow-wrap:anywhere;color:var(--fg)}
 .lib-topic > button {margin-left:auto;flex:none}
 .lib-topic i,.lib-switch i {width:.44rem;height:.44rem;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin:-.2rem .1rem 0 .2rem}
-.lib-suggest {display:flex;align-items:center;gap:.45rem;min-width:0}
+.lib-suggest {display:flex;align-items:center;min-width:0;min-height:28px}
 .lib-top-tags {gap:.35rem;overflow-x:auto;scrollbar-width:none}
 .lib-top-tags a.item-tag {
     flex:none;font-size:.8rem;min-height:30px;padding:.32rem .58rem;max-width:10rem;white-space:nowrap;
@@ -154,7 +154,10 @@
     .notes-index .group-grid {padding-bottom:88px}
 }
 .domain-status {display:flex;align-items:center;justify-content:space-between;gap:.45rem;font-size:.82rem;line-height:1.5;color:var(--fg-2);margin-top:.6rem;grid-column:1/-1}
-.domain-status .lib-btn {flex:none;font-size:.8rem;min-height:32px}
+.lib-topic > .lib-btn,.domain-status .lib-btn {
+    align-self:center;flex:none;font-size:.76rem;min-height:28px;padding:.19rem .48rem;gap:.3rem;border-radius:8px
+}
+.lib-topic > .lib-btn svg,.domain-status .lib-btn svg {width:14px;height:14px}
 .domain-status b {font-variant-numeric:tabular-nums}
 .domain-fields {margin:.8rem 0;padding-bottom:1rem;border-bottom:1px solid var(--line)}
 .domain-why,.domain-ai {font-size:.88rem;line-height:1.7;color:var(--fg-2)}
@@ -174,22 +177,17 @@
 .lib-focused .lib-topic {min-width:0}
 .lib-focused .lib-topic:not(:has(~ .domain-status)) {grid-column:1/-1}
 
-/* 收起领域后仍显示当前位置，展开按钮和筛选操作按可用宽度排列。 */
-.lib-nav:has(.lib-domains.is-folded) {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
-.lib-domains.is-folded + .lib-topic {display:contents}
-.lib-domains.is-folded + .lib-topic h2 {display:none}
-.lib-domains.is-folded + .lib-topic .lib-suggest {max-width:100%}
-.lib-nav:has(.lib-domains.is-folded) :is(.lib-quick,.lib-hint,.domain-status) {flex-basis:100%;margin:0}
-.lib-nav:has(.lib-domains.is-folded) :is(.lib-hint,.domain-status) {order:2}
-.lib-focused:has(.lib-domains.is-folded) .domain-status {order:0;flex-basis:auto}
-@container (max-width:760px) {
-    .lib-focused .lib-domains.is-folded + .lib-topic .lib-suggest:not(.is-folded) {order:1;flex-basis:100%}
-}
+/* 两个箭头以导航右边缘对齐，给所在行的最后一项留出点击区。 */
+.lib-suggest .lib-fold,.lib-domains.use-menu .lib-fold {position:absolute;right:0}
+.lib-nav:not(:has(.use-menu)) .lib-topic:has(.lib-suggest) {padding-right:var(--fold-space)}
+.lib-focused:not(:has(.use-menu)) .lib-topic:has(~ .domain-status) {padding-right:0}
+.lib-focused:not(:has(.use-menu)) .lib-topic:has(.lib-suggest) + .domain-status,
+.lib-domains.use-menu + .lib-topic > button,
+.lib-focused:has(.use-menu) .lib-topic:has(.is-folded) + .domain-status {margin-right:var(--fold-space)}
+.lib-domains.use-menu + .lib-topic .lib-suggest {padding-right:var(--fold-space)}
 @container (max-width:620px) {
     .lib-strip a {padding-inline:.36rem;gap:.25rem;font-size:.87rem}
     .lib-strip {gap:.08rem}
-    .lib-domains.is-folded + .lib-topic .lib-suggest {order:1}
-    .lib-focused:has(.lib-domains.is-folded) .domain-status {order:2;margin-left:auto}
     .lib-top-tags {gap:.25rem}
     .lib-top-tags a.item-tag {padding-inline:.44rem}
 }
@@ -197,8 +195,6 @@
     .lib-top-tags a.item-tag {padding-inline:.37rem;font-size:.76rem}
     .lib-top-tags a:not([aria-current])::before {content:none}
     .lib-top-tags {gap:.18rem}
-    .lib-suggest {gap:.3rem}
-    .lib-nav .lib-fold[aria-expanded="true"] {padding-inline:.38rem}
 }
 
 /* 固定末列，按卡片实际宽度收起装饰图标，给分类名和待核对留位。 */
