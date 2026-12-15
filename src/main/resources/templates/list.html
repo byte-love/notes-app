@@ -61,7 +61,6 @@
             </div>
         </section>
         <div class="library-tools" th:if="${hasDirectory or categorySlug != null or shelfScope != null}">
-            <button th:if="${shelfScope != null}" type="button" class="tool-toggle" data-open="lib-sources"><span class="study-icon icon-directory" aria-hidden="true"></span>来源目录</button>
             <details th:if="${shelfScope == null}"><summary class="tool-toggle"><span class="study-icon icon-directory" aria-hidden="true"></span>目录</summary>    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(kind.name())},data-category=${categorySlug}"
            th:if="${hasDirectory or categorySlug != null}">
         <div class="tree-head">

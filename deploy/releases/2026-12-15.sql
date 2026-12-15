@@ -12,4 +12,8 @@ where not exists (
     select 1 from changelog_entry c
     where c.released_on=date '2026-12-15' and c.version='1.13.0' and c.sort_order=e.sort_order
 );
+update changelog_entry
+set content = content || '来源篇数并入全部分类，待核对为 0 时隐藏入口。'
+where released_on = date '2026-12-15' and version = '1.13.0' and sort_order = 3
+  and content = '笔记卡片上的标签按名称配色，同名标签颜色一致。';
 commit;

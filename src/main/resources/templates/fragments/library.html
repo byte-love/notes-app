@@ -36,10 +36,10 @@
         <button type="button" class="lib-btn" th:if="${!tagCounts.isEmpty() or tagFilter != null}" data-open="lib-tags" aria-haspopup="dialog">
             <svg th:replace="~{fragments/library :: tagIcon}"></svg><span th:text="${tagFilter ?: '标签'}"></span><i></i></button>
     </div>
-    <div th:if="${smartDomains}" class="domain-status">
+    <div th:if="${smartDomains and (!singleDomain or reviewCount > 0)}" class="domain-status">
         <span th:if="${!singleDomain and shelfScope != 'review'}">每篇保留一个主领域，原分类不变。</span>
         <span th:if="${shelfScope == 'review'}">点笔记下方的领域可手动纠正，或请 DeepSeek 核对这一篇。</span>
-        <a th:if="${shelfScope != 'review'}" th:href="@{/library/review}" class="lib-btn">
+        <a th:if="${shelfScope != 'review' and reviewCount > 0}" th:href="@{/library/review}" class="lib-btn">
             <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10l2 2 4-4"/></svg>待核对 <b th:text="${reviewCount}"></b></a>
     </div>
     <p class="lib-hint" th:if="${shelfScope == 'prep'}">汇集八股、面试记录、项目和标有「面试」的笔记，原分类不变。</p>
@@ -50,24 +50,14 @@
         <header><h2 id="lib-area-title">切换领域</h2><button th:replace="~{fragments/library :: close}"></button></header>
         <div class="lib-grid lib-content"></div>
     </dialog>
-    <dialog th:if="${shelfScope != null}" id="lib-sources" class="lib-modal" aria-labelledby="lib-source-title">
-        <header><h2 id="lib-source-title">来源目录</h2><button th:replace="~{fragments/library :: close}"></button></header>
-        <div class="lib-content">
-            <p class="lib-hint" th:text="${shelfFolders.isEmpty() ? '当前没有匹配的笔记' : '数字为当前匹配篇数。点分类进入原书架，查看完整目录。'}"></p>
-            <div class="lib-grid">
-                <a th:each="entry : ${shelfFolders}" th:href="${categoryRoot + entry.key.slug}">
-                    <span class="folder-mark" aria-hidden="true"></span><span th:text="${entry.key.name}"></span>
-                    <small th:text="${entry.value}"></small>
-                </a>
-            </div>
-        </div>
-    </dialog>
     <dialog id="lib-categories" class="lib-modal" aria-labelledby="lib-cat-title">
         <header><h2 id="lib-cat-title">全部分类</h2><button th:replace="~{fragments/library :: close}"></button></header>
         <div class="lib-content">
+            <p th:if="${sourceCounts != null}" class="lib-hint" th:text="${sourceCounts.isEmpty() ? '当前没有匹配的笔记' : '数字为当前匹配篇数。点分类进入原书架，查看完整目录。'}"></p>
             <div class="lib-grid">
                 <a th:each="t : ${mineTabs}" th:href="@{${t.href}}" th:attr="aria-current=${t.active ? 'page' : null}">
                     <span class="folder-mark" aria-hidden="true"></span><span th:text="${t.name}"></span>
+                    <small th:if="${sourceCounts != null and sourceCounts.containsKey(t.href)}" th:text="${sourceCounts[t.href]}"></small>
                 </a>
             </div>
             <div class="lib-admin">
