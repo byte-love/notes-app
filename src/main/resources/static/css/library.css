@@ -90,10 +90,15 @@
 .lib-content label {display:grid;gap:.4rem;margin:1rem 0 .4rem}
 .lib-content [type=submit] {background:var(--action-fill);color:white}
 .lib-content [role=alert] {color:var(--fg)}
-.lib-meta {margin-top:auto;padding-top:.65rem;flex-wrap:wrap;position:relative}
+.lib-meta {margin-top:auto;padding-top:.65rem;flex-wrap:nowrap;position:relative;container-type:inline-size;align-self:stretch}
 .lib-meta :is(button,a) {min-height:30px;font-size:.76rem;padding:.22rem .5rem;border-radius:8px}
 .lib-meta svg {width:.95rem;height:.95rem}
-.lib-meta button {margin-left:auto}
+.lib-meta [data-open="lib-edit"],.lib-meta a {white-space:nowrap}
+.lib-meta [data-open="lib-edit"] span:first-of-type,.lib-meta a span:last-child {
+    overflow:hidden;white-space:nowrap;text-overflow:ellipsis
+}
+.lib-meta a {max-width:35%}
+.lib-meta .domain-flag,.lib-meta time {flex:none}
 .lib-date {color:var(--fg-3);font: .75rem/1.45 ui-monospace, monospace}
 .lib-collection .lib-date {order:1}
 .lib-collection .lib-meta button {order:2}
@@ -123,7 +128,6 @@
     .notes-index .ai-fab:not([style*="left:"]) {left:52px;right:auto;bottom:145px}
 }
 @media(max-width:820px),(max-height:799px) {
-    .notes-index .lib-meta button {margin-left:0}
     .notes-index .group-grid {padding-bottom:88px}
 }
 .domain-status {display:flex;align-items:center;justify-content:space-between;gap:.45rem;font-size:.82rem;line-height:1.5;color:var(--fg-2);margin-top:.6rem;grid-column:1/-1}
@@ -136,7 +140,6 @@
 .domain-ai button {justify-self:start;background:var(--bg)}
 .domain-ai button:disabled {opacity:.65;cursor:wait}
 .lib-meta .domain-flag {padding:.05rem .3rem;color:var(--fg);background:color-mix(in srgb,#e6ac39 26%,var(--bg));border-radius:5px}
-.lib-meta button[data-pending] {flex-wrap:wrap}
 .lib-content :is(select,input):focus-visible {outline:2px solid var(--ui-accent);outline-offset:2px}
 @media(max-width:420px){.domain-status {font-size:.78rem}.domain-status span {max-width:17em}}
 
@@ -148,12 +151,30 @@
 .lib-focused .lib-topic {min-width:0}
 .lib-focused .lib-topic:not(:has(~ .domain-status)) {grid-column:1/-1}
 
-/* 和分类入口同排，危险操作不依赖悬停才能辨认。 */
-.lib-meta button.lib-delete,.lib-confirm [value=delete] {
-    margin-left:0; color:var(--danger); border-color:color-mix(in srgb,var(--danger) 24%,var(--line));
+/* 固定末列，按卡片实际宽度收起装饰图标，给分类名和待核对留位。 */
+.lib-meta button.lib-delete {
+    flex:none;margin-inline-start:auto;width:28px;height:28px;min-height:0;padding:0;
+    border-color:transparent;border-radius:50%;color:var(--fg-3);
+    background:color-mix(in srgb,var(--fg-3) 7%,transparent)
+}
+.lib-meta .lib-delete svg {width:15px;height:15px}
+@media(pointer:coarse) {
+    .lib-meta button.lib-delete {width:40px;height:40px}
+}
+@container (max-width:310px) {
+    .lib-meta [data-open="lib-edit"] {gap:.28rem;padding-inline:.38rem}
+    .lib-meta [data-pending="true"] svg:first-child {display:none}
+}
+@container (max-width:270px) {
+    .lib-meta [data-open="lib-edit"] svg {display:none}
+    .lib-meta a {max-width:28%}
+    .lib-meta .lib-date {font-size:.69rem}
+}
+.lib-confirm [value=delete] {
+    color:var(--danger); border-color:color-mix(in srgb,var(--danger) 24%,var(--line));
     background:color-mix(in srgb,var(--danger) 5%,var(--bg));
 }
-.lib-meta .lib-delete:hover,.lib-confirm [value=delete]:hover {
+.lib-meta button.lib-delete:is(:hover,:focus-visible,:active),.lib-confirm [value=delete]:hover {
     color:var(--danger); background:color-mix(in srgb,var(--danger) 11%,var(--bg));border-color:var(--danger)
 }
 .lib-meta .lib-delete:disabled {opacity:.55;cursor:wait}
@@ -176,4 +197,9 @@
     .lib-feedback:not([hidden]) {flex-wrap:wrap;justify-content:flex-end;gap:.4rem}
     .lib-feedback span {flex:1 0 100%;font-size:.84rem}
     .lib-meta {gap:.38rem}
+}
+@media(max-width:360px) {
+    .notes-index .library-tools {column-gap:.35rem}
+    .notes-index .library-tools .tool-toggle {padding-inline:.42rem;gap:.28rem}
+    .notes-index .library-tools>.count {padding-inline:.38rem}
 }
