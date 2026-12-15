@@ -10,7 +10,7 @@
     <a th:href="@{/library/stars}" th:attr="aria-current=${shelfScope == 'stars' ? 'page' : null}">
         <svg viewBox="0 0 24 24"><path d="M12 3l3 6 6 1-4.5 4.5 1 6-5.5-3-5.5 3 1-6L3 10l6-1z"/></svg>我的收藏</a>
 </div>
-<div th:fragment="domains" class="lib-nav" th:classappend="${singleDomain} ? 'lib-focused'">
+<div th:fragment="domains" class="lib-nav">
     <div th:replace="~{fragments/library :: quick}"></div>
     <div class="lib-domains" role="navigation" aria-label="知识领域">
         <button id="lib-switch" type="button" class="lib-btn lib-switch" data-open="lib-areas" aria-haspopup="dialog">
@@ -32,24 +32,9 @@
         <span class="lib-current" th:text="${pageTitle}"></span>
         <button th:replace="~{fragments/library :: fold('领域', 'lib-strip lib-switch')}"></button>
     </div>
-    <div class="lib-topic">
-        <h2 th:unless="${singleDomain}" th:text="${pageTitle}"></h2>
-        <div class="lib-suggest" th:unless="${tagCounts.isEmpty()}">
-            <div class="lib-top-tags" id="lib-top-tags">
-                <a class="item-tag" th:each="e, st : ${tagCounts}" th:if="${st.index < 4}"
-                    th:attr="data-tone=${tagTone.of(e.key)},aria-current=${tagFilter == e.key ? 'page' : null}"
-                    th:href="${basePath + '?tag=' + #uris.escapeQueryParam(e.key) + (rateFilter != null ? '&rate=' + rateFilter : '')}" th:text="${e.key}"></a>
-            </div>
-            <button th:replace="~{fragments/library :: fold('常用标签', 'lib-top-tags')}"></button>
-        </div>
-        <button type="button" class="lib-btn" th:if="${!tagCounts.isEmpty() or tagFilter != null}" data-open="lib-tags" aria-haspopup="dialog">
-            <svg th:replace="~{fragments/library :: tagIcon}"></svg><span th:text="${tagFilter ?: '标签'}"></span><i></i></button>
-    </div>
-    <div th:if="${smartDomains and (!singleDomain or reviewCount > 0)}" class="domain-status">
-        <span th:if="${!singleDomain and shelfScope != 'review'}">每篇保留一个主领域，原分类不变。</span>
+    <div th:if="${smartDomains and !singleDomain}" class="domain-status">
+        <span th:if="${shelfScope != 'review'}">每篇保留一个主领域，原分类不变。</span>
         <span th:if="${shelfScope == 'review'}">点笔记下方的领域可手动纠正，或请 DeepSeek 核对这一篇。</span>
-        <a th:if="${shelfScope != 'review' and reviewCount > 0}" th:href="@{/library/review}" class="lib-btn">
-            <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10l2 2 4-4"/></svg>待核对 <b th:text="${reviewCount}"></b></a>
     </div>
     <p class="lib-hint" th:if="${shelfScope == 'prep'}">汇集八股、面试记录、项目和标有「面试」的笔记，原分类不变。</p>
     <p class="lib-hint" th:if="${!smartDomains and shelfScope == 'ai'}">按原分类、标题和 AI 标签汇集。给其他笔记添加「AI」标签也能加入。</p>
@@ -58,19 +43,6 @@
     <dialog id="lib-areas" class="lib-modal" aria-labelledby="lib-area-title">
         <header><h2 id="lib-area-title">切换领域</h2><button th:replace="~{fragments/library :: close}"></button></header>
         <div class="lib-grid lib-content"></div>
-    </dialog>
-    <dialog id="lib-tags" class="lib-modal" aria-labelledby="lib-tag-title">
-        <header><h2 id="lib-tag-title" th:text="${pageTitle + ' · 标签'}"></h2><button th:replace="~{fragments/library :: close}"></button></header>
-        <div class="lib-content">
-            <input type="search" placeholder="查找标签" aria-label="查找标签">
-            <div class="lib-cloud">
-                <a th:href="${basePath + (rateFilter != null ? '?rate=' + rateFilter : '')}" th:attr="aria-current=${tagFilter == null ? 'page' : null}">全部标签</a>
-                <a th:each="e : ${tagCounts}" th:attr="data-label=${e.key},aria-current=${tagFilter == e.key ? 'page' : null}"
-                   th:href="${basePath + '?tag=' + #uris.escapeQueryParam(e.key) + (rateFilter != null ? '&rate=' + rateFilter : '')}">
-                   <span th:text="${e.key}"></span><small th:text="${e.value}"></small></a>
-            </div>
-            <p hidden role="status">没有匹配的标签</p>
-        </div>
     </dialog>
     <dialog id="lib-edit" class="lib-modal" aria-labelledby="lib-edit-title">
         <header><h2 id="lib-edit-title">领域与标签</h2><button th:replace="~{fragments/library :: close}"></button></header>

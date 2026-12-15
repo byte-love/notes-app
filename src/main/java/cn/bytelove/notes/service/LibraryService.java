@@ -129,16 +129,6 @@ public class LibraryService {
         return List.copyOf(out);
     }
 
-    public int pendingCount(long owner) {
-        return jdbc.queryForObject("""
-                select count(*) from library_domain d join content_item i on i.id=d.item_id and i.owner_id=d.owner_id
-                where d.owner_id=? and d.manual is null and d.reviewed is null and d.needs_review
-                  and i.deleted_at is null and i.updated_at=d.source_time and not i.is_folder
-                  and (i.supplement_of_id is null or i.supplement_of_id=i.id)
-                  and not exists(select from content_item ch where ch.owner_id=i.owner_id and ch.parent_id=i.id and ch.deleted_at is null)
-                """,Integer.class,owner);
-    }
-
     public boolean enabled(long owner) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "select exists(select 1 from library_domain_user where owner_id=?)",Boolean.class,owner));

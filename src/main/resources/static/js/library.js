@@ -109,14 +109,6 @@
                 e.target.close();
         }
     });
-    const search = document.querySelector('#lib-tags input');
-    search.addEventListener('input', () => {
-        const q = search.value.trim().toLowerCase();
-        const cloud = document.querySelector('#lib-tags .lib-cloud');
-        for (const a of cloud.querySelectorAll('[data-label]'))
-            a.hidden = !a.dataset.label.toLowerCase().includes(q);
-        cloud.nextElementSibling.hidden = !!cloud.querySelector('[data-label]:not([hidden])');
-    });
     form.addEventListener('submit', async e => {
         e.preventDefault();
         const button = form.querySelector('[type=submit]');

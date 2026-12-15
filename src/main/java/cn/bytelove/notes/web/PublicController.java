@@ -451,7 +451,6 @@ public class PublicController {
                 : "c:" + categorySlug);
         boolean smart = viewer.userId()!=null && library.enabled(viewer.userId());
         model.addAttribute("smartDomains",smart);
-        if (smart) model.addAttribute("reviewCount", library.pendingCount(viewer.userId()));
         model.addAttribute("domainOptions",DomainRules.NAMES);
         var tabs = categories.tabs(viewer.userId(), categorySlug);
         model.addAttribute("mineTabs", tabs);
