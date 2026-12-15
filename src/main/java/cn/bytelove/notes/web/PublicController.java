@@ -408,7 +408,7 @@ public class PublicController {
                     .thenComparing(ContentCard::getTitle, Comparator.nullsLast(String::compareTo)));
             List<AttachedNote> notes = new ArrayList<>(list.size());
             for (ContentCard s : list) {
-                notes.add(new AttachedNote(s.getTitle(), s.getSlug(), sizes.get(s.getId())));
+                notes.add(new AttachedNote(s.getId(), s.getTitle(), s.getSlug(), sizes.get(s.getId())));
             }
             cardAttachments.put(parentId, notes);
         });
@@ -629,7 +629,7 @@ public class PublicController {
             boolean after = s.getSortOrder() > current.getSortOrder()
                     || (s.getSortOrder() == current.getSortOrder() && s.getId() > current.getId());
             if (after) {
-                return new AttachedNote(s.getTitle(), s.getSlug(), null);
+                return new AttachedNote(s.getId(), s.getTitle(), s.getSlug(), null);
             }
         }
         return null;
@@ -649,7 +649,7 @@ public class PublicController {
                     || (s.getSortOrder() == current.getSortOrder() && s.getId() < current.getId());
             if (before) {
                 // peers 按 sortOrder、id 排过序，循环走到最后一个「在它前面」的就是紧挨着的那篇
-                prev = new AttachedNote(s.getTitle(), s.getSlug(), null);
+                prev = new AttachedNote(s.getId(), s.getTitle(), s.getSlug(), null);
             }
         }
         return prev;
@@ -688,7 +688,7 @@ public class PublicController {
         Map<Long, String> sizes = sizesOf(idsOf(kids));
         List<AttachedNote> out = new ArrayList<>(kids.size());
         for (ContentCard k : kids) {
-            out.add(new AttachedNote(k.getTitle(), k.getSlug(), sizes.get(k.getId())));
+            out.add(new AttachedNote(k.getId(), k.getTitle(), k.getSlug(), sizes.get(k.getId())));
         }
         return out;
     }
@@ -700,7 +700,7 @@ public class PublicController {
         }
         for (ContentCard s : siblings) {
             if (s.getId().equals(current.getSupplementOfId()) && !lockedIds.contains(s.getId())) {
-                return new AttachedNote(s.getTitle(), s.getSlug(), sizesOf(List.of(s.getId())).get(s.getId()));
+                return new AttachedNote(s.getId(), s.getTitle(), s.getSlug(), sizesOf(List.of(s.getId())).get(s.getId()));
             }
         }
         return null;
@@ -1091,8 +1091,8 @@ public class PublicController {
     /** 分组顺序兼容已有的分页游标。 */
     public record ItemGroup(long id, String title, List<ContentCard> items) {}
 
-    /** 正文末尾那张附件卡：标题、slug、体积（KB）。 */
-    public record AttachedNote(String title, String slug, String size) {
+    /** 附件卡携带笔记 ID，供列表删除时校验已确认的补充笔记。 */
+    public record AttachedNote(Long id, String title, String slug, String size) {
     }
 
     /** 树超过这么多节点就改成「顶层 + 当前路径」，其余展开时再取。 */

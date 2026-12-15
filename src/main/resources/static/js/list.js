@@ -74,7 +74,7 @@
     });
 
     // ---------- 分批加载 ----------
-    const load = async () => {
+    const load = async (restoring = false) => {
         const more = document.getElementById('list-more');
         if (!more || more.dataset.busy === '1') return;
         const base = more.dataset.base;
@@ -105,7 +105,8 @@
             }
             applyFolds(tpl.content);
             more.replaceWith(tpl.content);
-            watch();
+            if (restoring !== true) watch();
+            return true;
         } catch (e) {
             more.dataset.busy = '';
             manualLoad(more, '重新加载');
@@ -140,8 +141,25 @@
     // 等布局稳定再挂观察器，否则首屏就可能被判定成「到底了」
     const start = () => {
         applyFolds();
-        if (document.readyState === 'complete') watch();
-        else window.addEventListener('load', watch, { once: true });
+        const change = history.state?.shelfChange;
+        if (change) {
+            const state = {...history.state};
+            delete state.shelfChange;
+            history.replaceState(state, '');
+        }
+        const resume = async () => {
+            if (change && Date.now() - change.at < 60000) {
+                // 恢复到先前读到的批次后再滚动，避免长列表删除后跳回第一页。
+                while (document.getElementById('list-more') &&
+                        document.querySelectorAll('[data-trash-id]').length <= change.index) {
+                    if (!await load(true)) break;
+                }
+                window.scrollTo({top:change.y, behavior:'instant'});
+            }
+            watch();
+        };
+        if (document.readyState === 'complete') resume();
+        else window.addEventListener('load', resume, { once: true });
     };
     start();
 })();

@@ -133,6 +133,21 @@
     </main>
 </div>
 
+<th:block th:if="${mineTabsOwned}">
+    <dialog class="lib-modal lib-confirm" id="lib-confirm" aria-labelledby="lib-confirm-title" aria-describedby="lib-confirm-text">
+        <header><h2 id="lib-confirm-title">一起移入回收站？</h2><button th:replace="~{fragments/library :: close}"></button></header>
+        <form method="dialog" class="lib-content">
+            <p id="lib-confirm-text"></p>
+            <div><button class="lib-btn" value="cancel" autofocus>取消</button>
+                <button class="lib-btn" value="delete">一起删除</button></div>
+        </form>
+    </dialog>
+    <div class="lib-feedback" role="status" aria-live="polite" hidden>
+        <span></span><button type="button" class="lib-btn" data-undo>撤销</button>
+        <a class="lib-btn" th:href="@{/trash}">回收站</a>
+        <button type="button" class="lib-btn" aria-label="关闭提示" data-dismiss>×</button>
+    </div>
+</th:block>
 <script th:if="${mineTabsOwned}" th:src="${@uiAssets.url('js/library.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/list.js')}" defer></script>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/rate.js')}" defer></script>

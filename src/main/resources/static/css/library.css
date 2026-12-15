@@ -2,7 +2,7 @@
 .lib-quick,.lib-domains,.lib-strip,.lib-topic,.lib-top-tags,.lib-cloud,.lib-admin,.lib-meta,.lib-modal header,.lib-empty {
     display:flex; align-items:center; gap:.5rem; min-width:0;
 }
-.lib-nav svg,.lib-quick svg,.lib-meta svg {
+.lib-nav svg,.lib-quick svg,.lib-meta svg,.lib-confirm svg {
     width:1.1rem;height:1.1rem;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
 }
 .lib-nav a,.lib-quick a,.lib-btn,.lib-meta :is(button,a),.lib-admin summary {
@@ -147,3 +147,33 @@
 .lib-focused .domain-status {justify-content:flex-end}
 .lib-focused .lib-topic {min-width:0}
 .lib-focused .lib-topic:not(:has(~ .domain-status)) {grid-column:1/-1}
+
+/* 和分类入口同排，危险操作不依赖悬停才能辨认。 */
+.lib-meta button.lib-delete,.lib-confirm [value=delete] {
+    margin-left:0; color:var(--danger); border-color:color-mix(in srgb,var(--danger) 24%,var(--line));
+    background:color-mix(in srgb,var(--danger) 5%,var(--bg));
+}
+.lib-meta .lib-delete:hover,.lib-confirm [value=delete]:hover {
+    color:var(--danger); background:color-mix(in srgb,var(--danger) 11%,var(--bg));border-color:var(--danger)
+}
+.lib-meta .lib-delete:disabled {opacity:.55;cursor:wait}
+.lib-confirm .lib-content p {line-height:1.7;margin:0 0 1rem;overflow-wrap:anywhere}
+.lib-confirm form div,.lib-feedback:not([hidden]) {display:flex;align-items:center;gap:.5rem}
+.lib-confirm form div {justify-content:flex-end}
+.lib-feedback {position:fixed;bottom:calc(1.25rem + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+    z-index:3000;box-sizing:border-box;width:max-content;max-width:calc(100% - 1.5rem);
+    background:var(--bg);border:1px solid var(--line);border-radius:16px;color:var(--fg);
+    box-shadow:0 6px 30px #14203c25;padding:.65rem .8rem;font-size:.9rem}
+.lib-feedback span {max-width:26rem;overflow-wrap:anywhere;line-height:1.5}
+.lib-feedback .lib-btn {flex:none}
+.lib-feedback [hidden] {display:none}
+.lib-feedback [data-undo] {color:var(--fg);background:var(--accent-soft);font-weight:700}
+.lib-feedback [data-dismiss] {width:32px;padding:0;font-size:1.2rem}
+.lib-feedback .lib-btn:hover,.lib-confirm .lib-btn:hover {border-color:currentColor}
+.lib-feedback .lib-btn:active,.lib-confirm .lib-btn:active {transform:translateY(1px)}
+.lib-feedback .lib-btn:focus-visible,.lib-confirm .lib-btn:focus-visible {outline:2px solid var(--ui-accent)}
+@media(max-width:520px){
+    .lib-feedback:not([hidden]) {flex-wrap:wrap;justify-content:flex-end;gap:.4rem}
+    .lib-feedback span {flex:1 0 100%;font-size:.84rem}
+    .lib-meta {gap:.38rem}
+}

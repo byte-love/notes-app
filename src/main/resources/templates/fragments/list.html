@@ -30,7 +30,7 @@
            th:text="${i.summary}">摘要</p>
         <!-- 补充笔记挂在卡片里，不单独占一张卡：这是它的附件行 -->
         <th:block th:with="atts=${cardAttachments == null ? null : cardAttachments.get(i.id)}">
-            <a class="card-attach" th:each="n : ${atts}" th:href="${basePath + '/' + n.slug()}">
+            <a class="card-attach" th:attr="data-extra-id=${n.id()}" th:each="n : ${atts}" th:href="${basePath + '/' + n.slug()}">
                 <span class="card-attach-icon" aria-hidden="true">&lt;/&gt;</span>
                 <span class="card-attach-main">
                     <span class="card-attach-title" th:text="${n.title()}">补充笔记</span>
@@ -54,6 +54,12 @@
                 <span th:text="${d == null ? '标签' : (singleDomain and d.name == pageTitle ? '调整分类' : d.name)}"></span>
                 <span class="domain-flag" th:if="${d != null and d.pending}">待核对</span>
                 <svg viewBox="0 0 24 24" aria-hidden="true" th:if="${d != null}"><path d="M8 5l7 7-7 7"/></svg>
+            </button>
+            <button type="button" class="lib-delete" th:unless="${lockedIds.contains(i.id)}"
+                    th:attr="data-trash-id=${i.id},data-revision=${i.updatedAt},aria-label=|删除《${i.title}》|"
+                    title="移入回收站">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6"/></svg>
+                <span>删除</span>
             </button>
         </div>
         <time class="item-date" th:unless="${personalLabels != null or lockedIds.contains(i.id)}"
