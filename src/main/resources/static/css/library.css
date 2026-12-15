@@ -90,6 +90,12 @@
 .lib-content label {display:grid;gap:.4rem;margin:1rem 0 .4rem}
 .lib-content [type=submit] {background:var(--action-fill);color:white}
 .lib-content [role=alert] {color:var(--fg)}
+/* 复用正文标签的八种色相，随书架主题调节明暗。 */
+.notes-index .item-tag[data-tone] {
+    --tag-tint:hsl(var(--tc) 72% 50%);
+    background:color-mix(in srgb,var(--tag-tint) 14%,var(--bg));
+    color:color-mix(in srgb,var(--tag-tint) 34%,var(--fg));
+}
 .lib-meta {margin-top:auto;padding-top:.65rem;flex-wrap:nowrap;position:relative;container-type:inline-size;align-self:stretch}
 .lib-meta :is(button,a) {min-height:30px;font-size:.76rem;padding:.22rem .5rem;border-radius:8px}
 .lib-meta svg {width:.95rem;height:.95rem}
