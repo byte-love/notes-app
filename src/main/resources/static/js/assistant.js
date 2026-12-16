@@ -234,6 +234,7 @@
     const iconCamera = svg('M3 7h4l2-3h6l2 3h4v13H3zM15 13.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z');
     const iconGallery = svg('M3 4h18v16H3zM3 16l5-5 4 4 3-3 6 5M16 8h.01');
     const iconFolder = svg('M3 6h7l2 3h9v11H3z');
+    const iconReference = svg('M6 4h12v17l-6-4-6 4zM9 8h6M9 12h4');
 
     const iconClose = svg('M6 6l12 12M18 6L6 18');
     const panel = document.createElement('section');
@@ -306,7 +307,6 @@
                 <div class="ai-ctx" hidden>
                     <span class="ai-ctx-label">当前引用</span>
                     <span class="ai-ctx-title"></span>
-                    <button type="button" class="ai-ctx-choose" aria-haspopup="dialog" aria-controls="ai-reference-picker">选择引用</button>
                     <button type="button" class="ai-ctx-x" aria-label="取消当前引用">${iconClose}</button>
                     <button type="button" class="ai-ctx-restore">引用当前页</button>
                 </div>
@@ -321,6 +321,7 @@
                             <button type="button" class="btn-quiet ai-picker ai-mobile-picker" data-picker="camera">${iconCamera}拍照</button>
                             <button type="button" class="btn-quiet ai-picker ai-mobile-picker" data-picker="gallery">${iconGallery}相册</button>
                             <button type="button" class="btn-quiet ai-picker ai-file" data-picker="file">${iconFolder}选择文件</button>
+                            <button type="button" class="btn-quiet ai-picker ai-ctx-choose" aria-haspopup="dialog" aria-controls="ai-reference-picker">${iconReference}<span>选择引用</span></button>
                         </div>
                         <button type="button" class="btn-quiet ai-send">发送</button>
                     </div>
@@ -713,7 +714,7 @@
     const ctxEl = panel.querySelector('.ai-ctx');
     const ctxLabel = ctxEl.querySelector('.ai-ctx-label');
     const ctxTitle = ctxEl.querySelector('.ai-ctx-title');
-    const ctxChoose = ctxEl.querySelector('.ai-ctx-choose');
+    const ctxChoose = panel.querySelector('.ai-ctx-choose');
     const ctxRemove = ctxEl.querySelector('.ai-ctx-x');
     const ctxRestore = ctxEl.querySelector('.ai-ctx-restore');
     const referencePicker = panel.querySelector('#ai-reference-picker');
@@ -1479,7 +1480,7 @@
 
     /* ---------- 发送 / 停止 / 重试 ---------- */
     const voice = user !== 'guide-demo' && window.NoteVoice ? window.NoteVoice({
-        panel, input, sendBtn, autoGrow,
+        panel, input, sendBtn, autoGrow, user,
         busy: () => sending || preparing || !!chat.photoTask,
         lastReply: () => {
             const last = chat.messages.at(-1);
@@ -1781,13 +1782,15 @@
     };
 
     const renderCtx = () => {
-        ctxEl.hidden = user === 'guide-demo';
         const active = !!selectedReference;
+        ctxChoose.hidden = user === 'guide-demo';
+        ctxEl.hidden = ctxChoose.hidden || (!active && !currentPage);
         ctxEl.classList.toggle('is-active', active);
         ctxLabel.hidden = ctxTitle.hidden = ctxRemove.hidden = !active;
         ctxTitle.textContent = ctxTitle.title = selectedReference?.title || '';
-        ctxChoose.textContent = active ? '更换' : '选择引用';
-        ctxChoose.setAttribute('aria-label', active ? '更换引用' : '选择引用');
+        const label = active ? '更换引用' : '选择引用';
+        ctxChoose.querySelector('span').textContent = label;
+        ctxChoose.setAttribute('aria-label', label);
         ctxRestore.hidden = active || !currentPage;
     };
 

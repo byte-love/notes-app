@@ -134,3 +134,41 @@ test('no remote speech when local voice is unavailable',async()=>{
     assert.equal(f.spoken.length,0);
     assert.match(f.status.textContent,/本机中文语音/);
 });
+
+test('cloud preview uses a fixed clip, not the current reply',async()=>{
+    const f=fixture();
+    await f.open();
+    let url,stopped=false;
+    f.api.Audio=class {
+        constructor(path){url=path;}
+        play(){return Promise.resolve();}
+        pause(){stopped=true;}
+    };
+    f.widgets.select.value='Chelsie';
+    f.widgets.select.onchange();
+    f.widgets['.voice-preview'].onclick();
+    assert.equal(url,'/app/voice/Chelsie.mp3');
+    f.read.onclick();
+    assert(stopped);
+    assert(!f.calls.some(url=>url.endsWith('/speech')));
+});
+
+test('opt-in speech posts only readable text and cancellation discards pending audio',async()=>{
+    const f=fixture();
+    await f.open();
+    f.widgets.select.value='Maia';
+    let sent;
+    const original=f.api.fetch;
+    f.api.fetch=(url,opts)=>{
+        if (!url.endsWith('/speech')) return original(url,opts);
+        sent=opts;
+        return new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(new Error())));
+    };
+    f.read.onclick();
+    assert.deepEqual(JSON.parse(sent.body),{voice:'Maia',text:'原回答'});
+    assert.equal(sent.headers['X-CSRF-TOKEN'],'test');
+    f.voice.reset();
+    await tick();
+    assert(sent.signal.aborted);
+    assert.equal(f.spoken.length,0);
+});

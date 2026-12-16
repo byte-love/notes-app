@@ -112,4 +112,12 @@ where not exists (
     where released_on = date '2026-12-16' and version = '1.13.1' and sort_order = 13
 );
 
+insert into changelog_entry (released_on, version, title, section, content, sort_order)
+select date '2026-12-16', '1.13.1', '笔记助手模型选择', '修复与优化',
+       '选择引用移到选择文件右侧。语音面板可试听和选择三种云端音色，保留本机朗读。', 14
+where not exists (
+    select 1 from changelog_entry
+    where released_on = date '2026-12-16' and version = '1.13.1' and sort_order = 14
+);
+
 commit;

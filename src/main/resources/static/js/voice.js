@@ -35,7 +35,21 @@
         if (id) App.post(path+'/'+id+'/cancel',{}, {keepalive:true}).catch(()=>{});
     }
 
-    window.NoteVoice = ({panel,input,sendBtn,autoGrow,busy,lastReply}) => {
+    const voices = ['Chelsie','Maia','Ethan'];
+    function passages(text) {
+        const list=[];
+        let current='';
+        for (const piece of text.match(/[^。！？；\n]{1,179}[。！？；\n]?|[。！？；\n]/gu) || []) {
+            if (current && [...(current+piece)].length>180) {
+                list.push(current);
+                current='';
+            }
+            current+=piece;
+        }
+        return [...list,current].filter(p=>p.trim());
+    }
+
+    window.NoteVoice = ({panel,input,sendBtn,autoGrow,busy,lastReply,user}) => {
         const mic = document.createElement('button');
         mic.type='button';
         mic.className='voice-mic';
@@ -50,12 +64,24 @@
         strip.innerHTML='<div role="status"></div><div class="voice-tools">'+
             '<button class="voice-go" type="button">开始录音</button>'+
             '<button class="voice-read" type="button">朗读回答</button>'+
+            '<div class="voice-tone"><select aria-label="朗读音色">'+
+            '<option value="">本机语音</option><optgroup label="云端 · 朗读文字将发送给阿里云百炼">'+
+            '<option value="Chelsie">千雪 · 灵动</option><option value="Maia">四月 · 温柔</option>'+
+            '<option value="Ethan">晨煦 · 清朗男声</option></optgroup></select>'+
+            '<button class="voice-preview" type="button">试听</button></div>'+
             '<label><input type="checkbox" checked>自动朗读</label>'+
-            '<button class="voice-exit" type="button">收起</button></div>';
+            '<button class="voice-exit" type="button">收起</button></div>'+
+            '<small class="voice-notice" hidden>云端朗读会将朗读文字发给阿里云百炼，每天最多 3000 字。</small>';
         input.before(strip);
         const get = s => strip.querySelector(s);
         const status = get('[role=status]'), go=get('.voice-go'), read=get('.voice-read');
         const auto=get('input'), exit=get('.voice-exit');
+        const tone=get('select'), preview=get('.voice-preview'), toneKey='agent-voice:'+user;
+        try {
+            const saved=localStorage.getItem(toneKey);
+            if (voices.includes(saved)) tone.value=saved;
+        } catch {}
+        let playback=null;
         let session=null, epoch=0, quota=null, draft=false, waiting=false, speech=null;
         const show = text => {
             strip.hidden=false;
@@ -76,6 +102,9 @@
             read.textContent=speech ? '停止朗读' : '朗读回答';
             exit.textContent=recording ? '取消' : '收起';
             auto.parentElement.hidden=!!speech || waiting;
+            get('.voice-tone').hidden=recording || !!speech || waiting;
+            get('.voice-notice').hidden=!tone.value || recording || !!speech || waiting;
+            preview.disabled=!!busy();
             mic.disabled=!!busy() && strip.hidden;
         }
 
@@ -86,7 +115,7 @@
             controls();
             try {
                 const result=await request('');
-                if (token!==epoch) return;
+                if (token!==epoch || speech) return;
                 quota=result;
                 let tip='录音交给阿里云百炼转文字，本站不存录音。每次最多 '+quota.max+' 秒。';
                 if (!audioReady()) tip='当前页面无法录音，请使用支持麦克风的安全浏览器。';
@@ -95,16 +124,91 @@
                 const used='今日 '+clock(quota.used)+' / '+clock(quota.limit);
                 show((message || tip)+(quota.configured ? ' · '+used : ''));
                 controls();
-            } catch(e) { if (token===epoch) show(e.message); }
+            } catch(e) { if (token===epoch && !speech) show(e.message); }
+        }
+        function closePlayback() {
+            playback?.close().catch(()=>{});
+            playback=null;
+        }
+        function unlockPlayback() {
+            playback??=new AudioContext();
+            playback.resume().catch(()=>{});
         }
         function stopSpeech() {
             if (!speech) return;
+            const old=speech;
             speech=null;
-            synthesis.cancel();
+            if (old.controller) { old.controller.abort(); closePlayback(); }
+            else if (old.sample) old.sample.pause();
+            else synthesis?.cancel();
         }
-        function speak(text) {
-            const voice=localVoice();
+        async function playCloud(plain) {
+            const token=speech={controller:new AbortController()};
+            const voice=tone.value;
+            show('正在合成语音…');
+            controls();
+            try {
+                unlockPlayback();
+                const ctx=playback;
+                let ended=Promise.resolve();
+                for (const text of passages(plain)) {
+                    if (speech!==token) return;
+                    const timer=setTimeout(()=>token.controller.abort(),35000);
+                    let bytes;
+                    try {
+                        const response=await fetch(path+'/speech',{
+                            method:'POST',cache:'no-store',signal:token.controller.signal,
+                            headers:{'Content-Type':'application/json','X-CSRF-TOKEN':App.csrf()},
+                            body:JSON.stringify({voice,text})
+                        });
+                        if (!response.ok) {
+                            const data=await response.json().catch(()=>null);
+                            throw new Error(data?.message || '云端朗读暂不可用，可切换到本机。');
+                        }
+                        if (!response.headers.get('content-type')?.includes('application/octet-stream'))
+                            throw new Error('请刷新页面后重试。');
+                        bytes=await response.arrayBuffer();
+                    } finally { clearTimeout(timer); }
+                    if (speech!==token) return;
+                    const pcm=new Int16Array(bytes);
+                    const clip=ctx.createBuffer(1,pcm.length,24000);
+                    clip.copyToChannel(Float32Array.from(pcm,n=>n/32768),0);
+                    // Fetch at most one segment ahead, and never overlap playback.
+                    await ended;
+                    if (speech!==token) return;
+                    if (ctx.state!=='running') throw new Error('浏览器暂停了声音，请点「朗读回答」重试。');
+                    const node=ctx.createBufferSource();
+                    node.buffer=clip;
+                    node.connect(ctx.destination);
+                    ended=new Promise(resolve=>{node.onended=resolve;});
+                    show('正在朗读回答…');
+                    node.start();
+                }
+                await ended;
+                if (speech!==token) return;
+                stopSpeech();
+                prepare('朗读结束。');
+            } catch(e) {
+                if (speech!==token) return;
+                stopSpeech();
+                prepare(e.name==='Error' ? e.message : '云端朗读中断，请重试或切换到本机。');
+            }
+        }
+        function speak(text, sample=false) {
             const plain=readable(text);
+            if (tone.value && plain) {
+                if (!sample) return playCloud(plain);
+                const audio=new Audio(App.root+'/voice/'+tone.value+'.mp3');
+                const token=speech={sample:audio};
+                const finish=msg=>{ if (speech===token) {stopSpeech();prepare(msg);} };
+                show('正在试听…');
+                controls();
+                audio.onended=()=>finish('试听结束。');
+                audio.play().catch(()=>finish('试听失败，请重试。'));
+                return;
+            }
+            closePlayback();
+            const voice=localVoice();
             if (!voice || !plain) {
                 show(voice ? '没有可朗读的文字。' : '没有可用的本机中文语音，请查看文字回答。');
                 controls();
@@ -154,6 +258,7 @@
             ++epoch;
             if (session) endRecording(session,true);
             stopSpeech();
+            closePlayback();
             waiting=false;
             draft=false;
             strip.hidden=true;
@@ -262,6 +367,11 @@
         }
 
         go.onclick=()=>session ? finish(session) : start();
+        tone.onchange=()=>{
+            try { localStorage.setItem(toneKey,tone.value); } catch {}
+            controls();
+        };
+        preview.onclick=()=>speak('嗨，我是你的笔记助手。今天想复习点什么？上次聊到的缓存穿透，要不要接着讲？',true);
         read.onclick=()=>{
             if (speech) { stopSpeech(); prepare('已停止朗读。'); }
             else if (lastReply()) speak(lastReply());
@@ -278,6 +388,9 @@
                 const spoken=draft && !!input.value.trim();
                 draft=false;
                 waiting=spoken && auto.checked;
+                if (waiting && tone.value) {
+                    try { unlockPlayback(); } catch {}
+                }
                 if (waiting) { ++epoch; show('回答完成后将自动朗读。'); controls(); }
                 else reset();
                 return spoken;
@@ -286,7 +399,7 @@
                 if (active) {
                     if (session) endRecording(session,true);
                     stopSpeech();
-                } else if (waiting) { waiting=false; prepare('本次没有可朗读的回答。'); }
+                } else if (waiting) { waiting=false; closePlayback(); prepare('本次没有可朗读的回答。'); }
                 controls();
             },
             answer:text=>{

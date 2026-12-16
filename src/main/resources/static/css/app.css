@@ -6967,8 +6967,7 @@ html[data-theme='dark'] .cl-latest {
 }
 
 .ai-ctx-x,
-.ai-ctx-restore,
-.ai-ctx-choose {
+.ai-ctx-restore {
     display: inline-grid;
     flex: none;
     place-items: center;
@@ -6994,22 +6993,13 @@ html[data-theme='dark'] .cl-latest {
     stroke-linecap: round;
 }
 
-.ai-ctx-restore,
-.ai-ctx-choose {
+.ai-ctx-restore {
     padding-inline: 0.55rem;
     border-color: var(--line);
 }
 
-.ai-ctx.is-active .ai-ctx-choose {
-    padding-inline: 0.35rem;
-    border-color: transparent;
-    color: var(--accent);
-}
-
 .ai-ctx-x:hover,
-.ai-ctx-restore:hover,
-.ai-ctx-choose:hover,
-.ai-ctx.is-active .ai-ctx-choose:hover {
+.ai-ctx-restore:hover {
     border-color: var(--line);
     color: var(--fg);
 }
@@ -7649,10 +7639,12 @@ html[data-theme='dark'] .cl-latest {
 
 .ai-compose-actions {
     justify-content: space-between;
+    container: composer / inline-size;
+    white-space: nowrap;
 }
 
 .ai-pickers {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
 }
 
 .ai-quotebar {
@@ -7757,6 +7749,20 @@ html[data-theme='dark'] .cl-latest {
 .ai-mobile .ai-picker,
 .ai-mobile .ai-compose .ai-send {
     min-height: 44px;
+}
+
+@container composer (max-width: 350px) {
+    .ai-pickers { gap: 4px; }
+    .ai-pickers .ai-picker, .ai-compose .ai-send { padding-inline: 6px; }
+    .ai-mobile .ai-ctx-choose svg { display: none; }
+}
+@container composer (max-width: 310px) {
+    .ai-pickers .ai-picker svg { display: none; }
+    .ai-pickers .ai-picker { font-size: 12px; }
+}
+@container composer (max-width: 255px) {
+    .ai-pickers .ai-picker { width: 34px; font-size: 0; gap: 0; }
+    .ai-pickers .ai-picker svg { display: block; }
 }
 
 .ai-send.stopping {

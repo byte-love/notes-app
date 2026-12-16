@@ -1,6 +1,7 @@
 package cn.bytelove.notes.web;
 
 import cn.bytelove.notes.service.FunAsr;
+import cn.bytelove.notes.service.QwenSpeech;
 import cn.bytelove.notes.service.ViewerService;
 import jakarta.annotation.PreDestroy;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,15 +26,20 @@ public class VoiceController {
     private final Semaphore slots = new Semaphore(4);
     private final JdbcTemplate db;
     private final FunAsr asr;
+    private final QwenSpeech speech;
+    private final Semaphore speechSlots = new Semaphore(3);
+    private final Set<Long> speaking = ConcurrentHashMap.newKeySet();
+    private static final int SPEECH_LIMIT = 3000;
     private final ViewerService viewers;
     private final boolean enabled;
     private final long dailySamples;
 
-    public VoiceController(JdbcTemplate db, FunAsr asr, ViewerService viewers,
+    public VoiceController(JdbcTemplate db, FunAsr asr, ViewerService viewers, QwenSpeech speech,
             @Value("${notes.voice.enabled:false}") boolean enabled,
             @Value("${notes.voice.daily-seconds:300}") int seconds) {
         this.db=db;
         this.asr=asr;
+        this.speech=speech;
         this.viewers=viewers;
         this.enabled=enabled;
         dailySamples=(long)RATE*Math.max(0,seconds);
@@ -99,6 +105,37 @@ public class VoiceController {
                 Long.class,user,today());
         return ok(Map.of("configured",asr.configured(),"used",samples/RATE,"limit",dailySamples/RATE,
                 "max",Math.min(MAX_SECONDS,Math.max(0,dailySamples-samples)/RATE)));
+    }
+
+    record SpeechRequest(String voice, String text) {}
+
+    @PostMapping(value="/speech",consumes=MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<?> speech(Authentication auth, @RequestBody SpeechRequest request) {
+        long user=owner(auth);
+        if (!QwenSpeech.valid(request.voice(),request.text()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"请核对音色和朗读文字。");
+        if (!speech.configured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"云端语音尚未配置。");
+        if (!speaking.add(user)) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"上一段仍在合成，请稍后重试。");
+        try {
+            if (!speechSlots.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"朗读繁忙，请稍后重试。");
+            try {
+                int count=request.text().codePointCount(0,request.text().length());
+                if (db.update("""
+                        insert into voice_usage(user_id,day,speech_chars) values (?,?,?)
+                        on conflict (user_id,day) do update set speech_chars=voice_usage.speech_chars+excluded.speech_chars
+                        where voice_usage.speech_chars+excluded.speech_chars<=?
+                        """,user,today(),count,SPEECH_LIMIT)!=1)
+                    throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"今日云端朗读已达 3000 字，可切换到本机。");
+                byte[] pcm=speech.synthesize(request.voice(),request.text());
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                        .contentType(MediaType.APPLICATION_OCTET_STREAM).body(pcm);
+            } finally { speechSlots.release(); }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"朗读已中断。");
+        } catch (java.io.IOException | IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"云端朗读暂不可用，请重试或切换到本机。");
+        } finally { speaking.remove(user); }
     }
 
     @PostMapping("/start")
