@@ -129,6 +129,9 @@ async def run_turn(ws: WebSocket, request: dict, incoming: asyncio.Queue):
     model = DeepSeekChat(model=request["model"], api_key=request.pop("key"), base_url=BASE,
                          max_retries=0, timeout=60, stream_usage=True)
     try:
+        if request.get("owner", 0) > 0 and os.environ.get("NOTES_RAG_DEV") == "1":
+            from grounding import ground
+            await ground(ws, incoming, request, model)
         ctx = Session(ws, incoming, model.bind_tools(request["tools"], tool_choice="auto"), request["stream"])
         state = {"messages": convert_to_messages(request["messages"]), "rounds": 0, "limit": request["limit"]}
         await graph.ainvoke(state, context=ctx)

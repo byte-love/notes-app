@@ -149,11 +149,13 @@ class MultiQueryRetriever:
             req.results = [r for r in ranked if (r[0],) in valid][:req.limit]
         return {}
 
-    def search(self, db, owner, current, query, limit=5, *, model=None):
+    def search(self, db, owner, current, query, limit=5, *, model=None, stats=None):
         if owner <= 0 or not 1 <= limit <= 15 or not query.strip():
             raise ValueError("invalid scope or query")
         if not any(uid == owner for uid, _ in current):
             return []
         request = Request(db, owner, current, model, limit, [], [])
         self.graph.invoke({"query": query, "variants": []}, context=request)
+        if stats is not None:
+            stats["routes"] = len(request.routes)
         return request.results

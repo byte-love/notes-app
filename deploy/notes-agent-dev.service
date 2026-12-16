@@ -4,7 +4,11 @@ After=network.target
 
 [Service]
 Type=simple
-DynamicUser=yes
+User=notes-rag-dev
+Group=notes-rag-dev
+Environment=NOTES_RAG_DEV=1 OPENBLAS_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false
+Environment=PYTHONPATH=/opt/apps/notes-agent-dev/.venv/lib/python3.12/site-packages:/opt/apps/notes-rag-dev:/opt/apps/notes-rag-dev/usr/lib/python3/dist-packages:/opt/apps/notes-rag-dev/lib
+Environment=LD_LIBRARY_PATH=/opt/apps/notes-rag-dev/usr/lib/x86_64-linux-gnu
 WorkingDirectory=/opt/apps/notes-agent-dev
 EnvironmentFile=/etc/notes-app-dev/graph.env
 Environment=LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false
@@ -16,7 +20,8 @@ PrivateTmp=true
 ProtectHome=true
 ProtectSystem=strict
 LimitCORE=0
-MemoryMax=256M
+MemoryMax=370M
+CPUQuota=65%
 TasksMax=32
 
 [Install]

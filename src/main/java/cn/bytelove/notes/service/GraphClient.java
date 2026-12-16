@@ -51,6 +51,9 @@ public final class GraphClient {
     @FunctionalInterface
     public interface Tools {
         List<Map<String, Object>> execute(JsonNode calls) throws Exception;
+        default long knowledgeOwner() { return 0; }
+        default List<String> verifyNotes(JsonNode ids) { return List.of(); }
+        default Map<Long,String> registerNotes(JsonNode ids) { return Map.of(); }
     }
 
     private String proof(String text) throws Exception {
@@ -122,16 +125,38 @@ public final class GraphClient {
             return null;
         }
         try {
-            ws.sendText(mapper.writeValueAsString(Map.of("key", key, "model", model, "messages", messages,
+            long owner = tools.knowledgeOwner();
+            ws.sendText(mapper.writeValueAsString(Map.of("key", key, "model", model, "messages", messages, "owner", owner,
                     "tools", definitions, "stream", progress != null, "limit", limit)), true).get(10, TimeUnit.SECONDS);
             StringBuilder visible = new StringBuilder();
             String last = "";
             int rounds = 0;
             boolean awaitingTool = false;
+            boolean verified = false, registered = false;
             while (true) {
                 JsonNode event = mapper.readTree(inbox.read(ws, 130));
                 String value = event.path("value").asText();
                 switch (event.path("type").asText()) {
+                    case "verify_notes", "register_notes" -> {
+                        // Private preflight, never a model-callable tool.
+                        boolean check = event.path("type").asText().equals("verify_notes");
+                        JsonNode ids = event.path("ids");
+                        if (owner <= 0 || rounds != 0 || verified == check || registered
+                                || !ids.isArray() || ids.size() > 10) throw new IOException("Invalid retrieval");
+                        Object result;
+                        if (check) {
+                            verified = true;
+                            usage.accept(event);
+                            result = tools.verifyNotes(ids);
+                        } else {
+                            registered = true;
+                            var refs = tools.registerNotes(ids);
+                            log.info("Graph RAG routes={} passages={} sources={}", event.path("routes").asInt(),
+                                    event.path("passages").asInt(), refs.size());
+                            result = refs;
+                        }
+                        ws.sendText(mapper.writeValueAsString(result), true).get(10, TimeUnit.SECONDS);
+                    }
                     case "status" -> { if (progress != null) progress.emit("status", value); }
                     case "delta" -> {
                         visible.append(value);

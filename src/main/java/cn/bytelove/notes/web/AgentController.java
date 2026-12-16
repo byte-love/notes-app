@@ -24,6 +24,7 @@ import cn.bytelove.notes.service.QuestionFigures;
 import cn.bytelove.notes.service.StudySourcePages;
 import cn.bytelove.notes.service.ChatStream;
 import cn.bytelove.notes.service.GraphClient;
+import cn.bytelove.notes.service.RagEvidence;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -415,6 +416,33 @@ public class AgentController {
         class TurnTools implements GraphClient.Tools {
             private boolean checkedRelated;
             private int searches;
+            private final RagEvidence evidence = new RagEvidence();
+            private final Map<Long,String> retrieved = new LinkedHashMap<>();
+
+            @Override public long knowledgeOwner() {
+                return current == null && (in.contextSlug() == null || in.contextSlug().isBlank())
+                        && lastContent.isTextual() ? userId : 0;
+            }
+
+            @Override public List<String> verifyNotes(JsonNode ids) {
+                return evidence.verify(jdbc, knowledgeOwner(), ids);
+            }
+
+            @Override public Map<Long,String> registerNotes(JsonNode ids) {
+                for (var id : ids) {
+                    var note = evidence.get(id.asLong());
+                    if (note == null) continue;
+                    var source = noteSource(sources, note.slug(), note.title(), note.kind());
+                    retrieved.put(id.asLong(), source.get("id"));
+                }
+                if (!retrieved.isEmpty()) toolsUsed.add("search_notes");
+                return retrieved;
+            }
+
+            void keepCitations(String answer) {
+                if (!retrieved.isEmpty()) sources.values().removeIf(source ->
+                        source.containsKey("path") && !answer.contains("[" + source.get("id") + "]"));
+            }
 
             @Override public List<Map<String, Object>> execute(JsonNode calls) throws Exception {
                 List<Map<String, Object>> results = new ArrayList<>();
@@ -463,6 +491,7 @@ public class AgentController {
             reply = graph.answer(key, modelName, apiMessages, toolDefs(), MAX_ROUNDS, tools, progress, usage::record);
         }
         if (reply == null) reply = javaAnswer(key, modelName, apiMessages, tools, progress, usage);
+        tools.keepCitations(reply);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("reply", reply);
