@@ -28,7 +28,7 @@ for (const sampleRate of [16000,44100,48000]) {
     });
 }
 
-function fixture({permission=true,configured=true,connection=true,local=true,saved=''}={}) {
+function fixture({permission=true,configured=true,connection=true,local=true,saved=null}={}) {
     const widgets={}, calls=[],spoken=[],listeners={};
     const el=(name)=>widgets[name]??={
         value:'',parentElement:{},dataset:{},checked:true,disabled:false,readOnly:false,
@@ -56,7 +56,7 @@ function fixture({permission=true,configured=true,connection=true,local=true,sav
     const api={
         App:{root:'/app',csrf:()=> 'test',post:async url=>calls.push(url)},
         innerWidth:360,innerHeight:720,localStorage:{getItem:()=>saved,setItem:(_,value)=>{saved=value;}},
-        document:{currentScript:{dataset:{}},createElement:el,addEventListener:(name,cb)=>listeners[name]=cb},
+        document:{currentScript:{dataset:{speechLimit:'10000'}},createElement:el,addEventListener:(name,cb)=>listeners[name]=cb},
         addEventListener(){},isSecureContext:true,AudioContext,AudioWorkletNode,
         AbortController,DOMException,setTimeout,clearTimeout,setInterval,clearInterval,performance,
         SpeechSynthesisUtterance:class {constructor(text){this.text=text;}},
@@ -83,7 +83,7 @@ function fixture({permission=true,configured=true,connection=true,local=true,sav
 }
 
 test('partial is transient, final appended once, no auto send, local speech can stop',async()=>{
-    const f=fixture();
+    const f=fixture({saved:''});
     f.input.value='已有草稿';
     await f.open();
     await f.go.onclick();
@@ -135,17 +135,28 @@ test('network timeout releases mic and does not send interim text',async()=>{
 });
 
 test('no remote speech when local voice is unavailable',async()=>{
-    const f=fixture({local:false});
+    const f=fixture({local:false,saved:''});
     await f.open();f.read.onclick();
     assert.equal(f.spoken.length,0);
     assert.match(f.status.textContent,/本机中文语音/);
 });
 
-test('restore only available voices, default to local for removed voices',()=>{
-    for (const saved of ['Chelsie','Bunny','Bella','Vivian']) {
-        assert.equal(fixture({saved}).widgets['.voice-trigger'].value,'');
+test('new and retired preferences default to Maia, explicit choices persist',()=>{
+    for (const saved of [null,'Chelsie','Bunny','Bella','Vivian']) {
+        assert.equal(fixture({saved}).widgets['.voice-trigger'].value,'Maia');
     }
-    assert.equal(fixture({saved:'Maia'}).widgets['.voice-trigger'].value,'Maia');
+    for (const saved of ['','Maia','Nini','Momo','Stella','Ethan']) {
+        assert.equal(fixture({saved}).widgets['.voice-trigger'].value,saved);
+    }
+});
+
+test('default cloud voice displays daily allowance without initiating speech',async()=>{
+    const f=fixture();
+    await f.open();
+    assert.equal(f.widgets['.voice-label'].textContent,'四月 · 温柔');
+    assert.equal(f.widgets['.voice-notice'].hidden,false);
+    assert.match(f.widgets.div.innerHTML,/每天最多 10000 字/);
+    assert(!f.calls.some(url=>url.endsWith('/speech')));
 });
 
 test('menu fits narrow width, arrows and Escape preserve the choice, click saves it',async()=>{
@@ -193,10 +204,9 @@ test('every cloud voice previews a bundled clip without synthesizing the reply',
     assert(!f.calls.some(url=>url.endsWith('/speech')));
 });
 
-test('opt-in speech posts only readable text and cancellation discards pending audio',async()=>{
+test('default speech uses Maia, posts only readable text and discards cancelled audio',async()=>{
     const f=fixture();
     await f.open();
-    f.widgets['option-Maia'].onclick();
     let sent;
     const original=f.api.fetch;
     f.api.fetch=(url,opts)=>{

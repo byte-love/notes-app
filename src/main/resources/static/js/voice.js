@@ -1,5 +1,6 @@
 (() => {
     const processor = document.currentScript.dataset.processor;
+    const speechLimit = Number(document.currentScript.dataset.speechLimit);
     const path = App.root + '/api/agent/voice';
     const synthesis = window.speechSynthesis;
     const localVoice = () => synthesis?.getVoices().find(v => v.localService &&
@@ -61,9 +62,10 @@
             tone.setAttribute('aria-label','朗读音色，'+label);
             for (const item of items) item.setAttribute('aria-checked',String(item.value===tone.value));
         }
-        let saved='';
+        let saved;
         try { saved=localStorage.getItem(key); } catch {}
-        select(saved);
+        // An empty string is an explicit choice of device speech.
+        select(saved==='' || voices.has(saved) ? saved : 'Maia');
         function close(focus=false) {
             menu.hidden=true;
             tone.setAttribute('aria-expanded','false');
@@ -148,7 +150,7 @@
             '<button class="voice-preview" type="button">试听</button></div>'+
             '<label><input type="checkbox" checked>自动朗读</label>'+
             '<button class="voice-exit" type="button">收起</button></div>'+
-            '<small class="voice-notice" hidden>云端朗读会将朗读文字发给阿里云百炼，每天最多 3000 字。</small>';
+            `<small class="voice-notice" hidden>云端朗读会将朗读文字发给阿里云百炼，每天最多 ${speechLimit} 字。</small>`;
         input.before(strip);
         const get = s => strip.querySelector(s);
         const status = get('[role=status]'), go=get('.voice-go'), read=get('.voice-read');
