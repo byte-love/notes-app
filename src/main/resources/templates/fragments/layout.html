@@ -198,6 +198,10 @@
 </div>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/study-timer.js')}" defer></script>
 <th:block sec:authorize="isAuthenticated()"><script th:replace="~{fragments/layout :: questionFields}"></script></th:block>
+<th:block sec:authorize="isAuthenticated()" th:if="${@voiceController.enabled}">
+    <link rel="stylesheet" th:href="${@uiAssets.url('css/voice.css')}">
+    <script th:src="${@uiAssets.url('js/voice.js')}" th:attr="data-processor=${@uiAssets.url('js/voice-pcm.js')}" defer></script>
+</th:block>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/assistant.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/csrf.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/confirm.js')}" defer></script>

@@ -173,7 +173,10 @@ public class AgentController {
     public record Msg(String role, JsonNode content) {
     }
 
-    public record ChatIn(List<Msg> messages, String contextSlug, String model, String assistantName) {
+    public record ChatIn(List<Msg> messages, String contextSlug, String model, String assistantName, boolean voice) {
+        public ChatIn(List<Msg> messages, String contextSlug, String model, String assistantName) {
+            this(messages,contextSlug,model,assistantName,false);
+        }
     }
 
     public record ApplyIn(String id, DraftEdit edit, String category) {
@@ -399,7 +402,8 @@ public class AgentController {
         }
         Map<String, Object> sys = new LinkedHashMap<>();
         sys.put("role", "system");
-        sys.put("content", SYSTEM + "\n" + placement.prompt(userId));
+        sys.put("content", SYSTEM + "\n" + placement.prompt(userId) + (in.voice()
+                ? "\n本轮为语音提问。先说结论，再用适合朗读的简短口语解释。一般在 150 字内，用户明确要求详细说明时可展开。保留笔记依据，不要省略必要的限定条件。" : ""));
         String assistantName = in.assistantName();
         if (assistantName != null && !assistantName.isBlank() && assistantName.length() <= 24 && assistantName.chars().noneMatch(Character::isISOControl)) {
             apiMessages.add(0, Map.of("role", "user", "content", "我给助手取的昵称是 " + mapper.writeValueAsString(assistantName.strip()) + "。"));

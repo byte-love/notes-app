@@ -753,6 +753,7 @@
     });
 
     const cancelRequest = () => {
+        voice?.reset();
         if (ctl) ctl.abort();
         ctl = null;
         reqId++;
@@ -1477,6 +1478,15 @@
     }
 
     /* ---------- 发送 / 停止 / 重试 ---------- */
+    const voice = user !== 'guide-demo' && window.NoteVoice ? window.NoteVoice({
+        panel, input, sendBtn, autoGrow,
+        busy: () => sending || preparing || !!chat.photoTask,
+        lastReply: () => {
+            const last = chat.messages.at(-1);
+            return last?.role === 'assistant' && typeof last.content === 'string' ? last.content : '';
+        }
+    }) : null;
+
     const post = async (url, body, headers) => {
         const call = () => fetch(url, {
             method: 'POST',
@@ -1506,6 +1516,7 @@
 
     const setSending = (v) => {
         sending = v;
+        voice?.sending(v);
         sendBtn.textContent = v ? '停止' : '发送';
         sendBtn.classList.toggle('stopping', v);
         if (v) downBtn.hidden = true;
@@ -1534,7 +1545,7 @@
         }
     }
 
-    const runRequest = async () => {
+    const runRequest = async (spoken = false) => {
         const target = chat;
         const my = ++reqId;
         setSending(true);
@@ -1575,6 +1586,7 @@
             const payload = {messages, assistantName:AssistantName.get(),
                 contextSlug:(lastMessage.reference === undefined ? selectedReference : lastMessage.reference)?.slug ?? null,
                 model:modelSel.value};
+            if (spoken) payload.voice = true;
             let data;
             if (photo) {
                 const task = target.photoTask ??= {requestId:App.photoRequestId(), startedAt:Date.now(), contextSlug:payload.contextSlug};
@@ -1606,10 +1618,14 @@
             }
             if (photo) delete target.photoTask;
             const reply = (data && data.reply) || '';
+            if (spoken && !reply.trim() && !data.proposals?.length) {
+                throw new Error('本次没有收到回答，请点「重新生成」或换个说法。');
+            }
             target.messages.push({ role: 'assistant', content: reply, sources: data.sources });
             if (bubble) renderReply(bubble, reply);
             else if (reply) bubble = append('assistant', reply);
             if (bubble) appendSources(bubble, data.sources);
+            if (spoken && reply && !signal.aborted) voice?.answer(reply);
             ((data && data.proposals) || []).forEach((p) => {
                 if (!target.pending.some((x) => x.id === p.id)) target.pending.push(p);
                 renderProposal(p);
@@ -1659,7 +1675,7 @@
     window.addEventListener('online', () => { if (!panel.hidden) resumePhoto(); });
 
     const send = async () => {
-        if (sending || preparing) return;
+        if (sending || preparing || voice?.recording()) return;
         if (chat.photoTask && hasKey()) { resumePhoto(); return; }
         if (!hasKey()) {
             renderKey();
@@ -1675,6 +1691,7 @@
         pendingImages.forEach((b) => blocks.push(b));
         const content = blocks.length === 1 && blocks[0].type === 'text' ? blocks[0].text : blocks;
 
+        const spoken = voice?.consume() || false;
         input.value = '';
         quote = null;
         renderQuote();
@@ -1692,7 +1709,7 @@
         }
         renderUserContent(content, reference);
         saveChats();
-        await runRequest();
+        await runRequest(spoken);
     };
 
     const regen = async () => {
@@ -1900,6 +1917,7 @@
     };
 
     const close = () => {
+        voice?.reset();
         showBubbles(false);
         if (referencePicker.open) referencePicker.close();
         panel.hidden = true;

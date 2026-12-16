@@ -1,0 +1,26 @@
+.ai-compose .voice-mic {
+    flex:none; margin-left:auto; width:36px; height:36px; padding:0;
+    display:grid; place-items:center; color:var(--fg-2); border:1px solid var(--line);
+    background:var(--bg-2); border-radius:10px; cursor:pointer;
+}
+.ai-mobile .voice-mic {width:40px; height:44px}
+.ai-compose .voice-mic[aria-expanded=true] {background:var(--accent-soft); color:var(--ui-accent)}
+.ai-compose .voice-strip {
+    border:1px solid var(--line); border-radius:12px; background:var(--bg-2);
+    padding:9px 11px; font:13px/1.55 var(--sans); color:var(--fg-2);
+}
+.voice-strip [role=status] {overflow-wrap:anywhere; max-height:5em; overflow:auto}
+.voice-strip .voice-tools {display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:7px}
+.voice-tools button {color:var(--fg); font:600 13px/1.4 var(--sans); cursor:pointer; padding:6px 10px;
+    background:var(--doc-bg); border:1px solid var(--line); border-radius:8px}
+.voice-tools .voice-go {background:var(--action-fill); color:white; border-color:transparent}
+.voice-tools label {display:inline-flex; gap:4px; align-items:center; font-size:12px; cursor:pointer}
+.voice-tools input {margin:0; accent-color:var(--ui-accent)}
+.voice-tools .voice-exit {margin-left:auto}
+.ai-compose :is(.voice-tools button, .voice-mic):hover {border-color:var(--ui-accent); filter:brightness(.96)}
+.ai-compose :is(.voice-tools button, .voice-mic):active {filter:brightness(.90)}
+.ai-compose :is(.voice-tools button, .voice-mic):focus-visible {outline:2px solid var(--ui-accent); outline-offset:2px}
+.ai-compose :is(.voice-tools button, .voice-mic):disabled {opacity:.55; cursor:default}
+.ai-compose .voice-strip[data-recording] {border-color:var(--ui-accent); background:var(--accent-soft)}
+.ai-compose .voice-strip[data-recording] [role=status] {color:var(--fg)}
+.ai-mobile .voice-tools button {min-height:38px}
