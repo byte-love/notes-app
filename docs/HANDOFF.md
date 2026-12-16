@@ -1,5 +1,11 @@
 # 开发版交接
 
+## 2026-12-16 · 笔记助手显示 DeepSeek 版本，仅测试站
+
+开发提交 c47a24f、a438b2c。依据 [官方更新日志](https://api-docs.deepseek.com/zh-cn/updates/) 和 [模型列表](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)，对话菜单标明 V4.1 Flash · 1214 和 V4 Pro · 0813。展示版本随官方发布手动核对，实际调用与偏好存储沿用 deepseek-flash 和 deepseek-v4-pro，含图片时沿用 Flash。测试站已登记 1.13.1，正式发布时同步 deploy/releases/2026-12-16.sql。
+
+构建、配色和本地切换测试通过。比对原包仅助手脚本与 app.css 变化。测试站登录后核验切换、刷新记忆、计费说明和 1280、390、320 像素显示，已恢复原选择。未发起付费推理。测试包 SHA-256 为 058b4d9d2048c40bfd52a11720bb212b4aca7fd2650fdfee4519af68f59b9d08。改动前测试站包与日志备份在 /srv/backup/releases/pre-ds1214-dev-20261216-105642.lKrMsIlZ。正式站未动。
+
 ## 2026-12-16 · 我的笔记领域、标签与卡片已发布正式站
 
 测试通过的功能提交 57a1530，发布合并 d6fb8be，合并后文件树一致。正式站与测试站应用包 SHA-256 均为 60bdf6c538b5fffb69ef1940e3f87a5ba3b6230379409f9a7794248e31fc35cf。正式库常规备份通过，另存旧包、原配置及已校验的 notes.dump 到 /srv/backup/releases/pre-library-prod-20261216-094114.CWS2HK6j。V43、V44 迁移成功。正式站沿用 1.13.0 更新日志，与测试站四条记录一致。
