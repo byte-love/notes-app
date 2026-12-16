@@ -75,7 +75,7 @@ def render(archive):
             continue
         data = archive.read(path)
         if path.endswith('.svg'):
-            # Only the application's bundled project diagram is allowed by the Java resolver.
+            # Java only supplies bundled or administrator-provisioned project diagrams.
             assets[path] = data
             continue
         with Image.open(io.BytesIO(data), formats=['PNG','JPEG','GIF','WEBP']) as pic:

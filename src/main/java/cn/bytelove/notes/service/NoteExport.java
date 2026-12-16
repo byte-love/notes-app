@@ -27,19 +27,23 @@ public final class NoteExport {
     public interface Resolver { byte[] read(String path) throws IOException; }
     private record Edit(int from, int to, String text) {}
     private final Map<String, byte[]> assets = new LinkedHashMap<>();
+    private final Map<String, String> names = new LinkedHashMap<>();
     private final String body;
     private final String title;
     private final String byline;
     private int bytes;
 
     public NoteExport(String title, String byline, String markdown, Resolver resolver) throws IOException {
+        this(title, byline, markdown, resolver, null);
+    }
+
+    public NoteExport(String title, String byline, String markdown, Resolver resolver, List<String> missingImages) throws IOException {
         this.title = title;
         this.byline = byline;
         String source = markdown.replace("\r\n","\n").replace('\r','\n');
         if (source.length() > 450000) throw limit();
         var root = PARSER.parse(source);
         var edits = new ArrayList<Edit>();
-        var names = new HashMap<String,String>();
         var starts = new ArrayList<Integer>();
         starts.add(0);
         for (int i=0;i<source.length();i++) if (source.charAt(i)=='\n') starts.add(i+1);
@@ -59,18 +63,23 @@ public final class NoteExport {
             if (resolver != null) {
                 String name = names.get(path);
                 if (name == null) {
-                    if (assets.size() >= 150) throw limit();
-                    byte[] data = resolver.read(path);
-                    if (data == null || data.length < 12) throw missing();
-                    bytes += data.length;
-                    if (bytes > 32 * 1024 * 1024) throw limit();
-                    String ext = path.substring(path.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
-                    if (!ext.matches("png|jpe?g|webp|gif|svg")) throw missing();
-                    name = "images/%03d.%s".formatted(assets.size()+1, ext);
-                    assets.put(name, data);
-                    names.put(path, name);
+                    try {
+                        if (assets.size() >= 150) throw limit();
+                        byte[] data = resolver.read(path);
+                        if (data == null || data.length < 12) throw missing();
+                        if (bytes + data.length > 32 * 1024 * 1024) throw limit();
+                        String ext = path.substring(path.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
+                        if (!ext.matches("png|jpe?g|webp|gif|svg")) throw missing();
+                        bytes += data.length;
+                        name = "images/%03d.%s".formatted(assets.size()+1, ext);
+                        assets.put(name, data);
+                        names.put(path, name);
+                    } catch (IOException | ResponseStatusException e) {
+                        if (missingImages == null) throw e;
+                        missingImages.add(path);
+                    }
                 }
-                replacement = "![" + alt + "](" + name + ")";
+                replacement = name == null ? "（配图未能导出 · " + alt + "）" : "![" + alt + "](" + name + ")";
             }
             edits.add(new Edit(starts.get(first.getLineIndex())+first.getColumnIndex(),
                     starts.get(last.getLineIndex())+last.getColumnIndex()+last.getLength(), replacement));
@@ -102,6 +111,8 @@ public final class NoteExport {
     }
 
     public boolean illustrated() { return !assets.isEmpty(); }
+    public Map<String,byte[]> assets() { return Collections.unmodifiableMap(assets); }
+    public Map<String,String> imagePaths() { return Collections.unmodifiableMap(names); }
     public String html() { return HTML.render(PARSER.parse(body)); }
 
     public byte[] markdown() {

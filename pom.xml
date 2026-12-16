@@ -24,6 +24,11 @@
 
     <dependencies>
         <dependency>
+            <groupId>net.lingala.zip4j</groupId>
+            <artifactId>zip4j</artifactId>
+            <version>2.11.5</version>
+        </dependency>
+        <dependency>
             <groupId>org.webjars.npm</groupId>
             <artifactId>katex</artifactId>
             <version>0.18.11</version>

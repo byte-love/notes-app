@@ -48,9 +48,13 @@ public class LegacyImageController {
     @GetMapping("/media/{collection:redis|mysql|java-ch7}/{name}")
     public ResponseEntity<Resource> read(@PathVariable String collection, @PathVariable String name,
                                          Authentication auth) {
+        return read(collection, name, viewers.current(auth));
+    }
+
+    ResponseEntity<Resource> read(String collection, String name,
+                                  cn.bytelove.notes.service.VisibilityService.Viewer viewer) {
         String relative = collection + "/" + name;
         Entry entry = files.get(relative);
-        var viewer = viewers.current(auth);
         if (entry == null || !viewer.authenticated() || !Files.isRegularFile(entry.file, LinkOption.NOFOLLOW_LINKS)
                 || !Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from content_item where id=? and owner_id=?

@@ -76,6 +76,7 @@
                             <button th:if="${canRate == true}" type="button" class="act-item" th:unless="${item.hasCanonicalStudySheet()}" id="doc-tidy">整理排版</button>
                             <button th:if="${canRate == true}" type="button" class="act-item" data-act="supplement">插入笔记卡片</button>
                             <button th:if="${canRate == true and !item.folder}" type="button" class="act-item" data-export-note aria-haspopup="dialog">导出笔记</button>
+                            <button th:if="${canRate == true and !item.folder}" type="button" class="act-item" data-archives aria-haspopup="dialog">批量导出与备份</button>
                         </div>
                     </div>
                 </div>
@@ -189,6 +190,7 @@
 
 <th:block th:if="${canRate == true}">
     <th:block th:unless="${item.folder}"><th:block th:replace="~{fragments/export :: dialog}"></th:block></th:block>
+    <th:block th:unless="${item.folder}"><th:block th:replace="~{fragments/archives :: dialog(${item.id})}"></th:block></th:block>
     <th:block th:replace="~{fragments/drill :: panel}"></th:block>
 </th:block>
 </body>
