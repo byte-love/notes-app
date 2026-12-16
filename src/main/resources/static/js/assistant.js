@@ -13,14 +13,17 @@
     const bubbleThemes = { tide: '海盐蓝', journal: '方格手帐', jade: '青瓷' };
     const LOOK_KEY = 'agent-appearance:' + user;
 
+    // 版本号只用于展示。会话、计费与请求继续使用官方模型 ID。
     const MODELS = {
         'deepseek-flash': {
-            hint: '官方：更强、更快、更普惠；支持图片 · 输入 $0.15–0.30 / 输出 $0.60–1.20（每百万 tokens）；高峰价是非高峰的 2 倍',
+            label: 'DeepSeek V4.1 Flash · 1214',
+            hint: '支持文字和图片。deepseek-flash 随官方更新，当前为 12 月 14 日版。每百万 tokens 输入（未命中缓存）$0.15–0.30，输出 $0.60–1.20。',
             inPrice: 0.30,
             outPrice: 1.20,
         },
         'deepseek-v4-pro': {
-            hint: 'V4 系列旧旗舰（不支持图片）· 输入 $0.66–1.32 / 输出 $1.98–3.96（每百万 tokens）；高峰价是非高峰的 2 倍',
+            label: 'DeepSeek V4 Pro · 0813',
+            hint: 'deepseek-v4-pro 仅支持文字。对话上下文含图片时自动使用 Flash。每百万 tokens 输入（未命中缓存）$0.66–1.32，输出 $1.98–3.96。',
             inPrice: 1.32,
             outPrice: 3.96,
         },
@@ -1719,10 +1722,10 @@
     });
 
     /* ---------- 模型 ---------- */
-    Object.keys(MODELS).forEach((m) => {
+    Object.entries(MODELS).forEach(([id, model]) => {
         const opt = document.createElement('option');
-        opt.value = m;
-        opt.textContent = m;
+        opt.value = id;
+        opt.textContent = model.label;
         modelSel.appendChild(opt);
     });
 
