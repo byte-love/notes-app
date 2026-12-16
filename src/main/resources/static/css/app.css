@@ -6726,7 +6726,8 @@ html[data-theme='dark'] .cl-latest {
 }
 
 .act-menu .act-item,
-.act-menu form > button {
+.act-menu form > button,
+#doc-acts .reader-action {
     width: 100%;
     display: block;
     text-align: left;
@@ -6742,6 +6743,20 @@ html[data-theme='dark'] .cl-latest {
     white-space: nowrap;
 }
 
+#doc-acts .reader-action {
+    box-sizing: border-box;
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 0;
+    text-decoration: none;
+    box-shadow: none;
+}
+
+#doc-acts .reader-action :is(svg, .study-icon) { width: 1rem; height: 1rem; }
+#doc-acts .reader-action:focus-visible { outline: 2px solid var(--ui-accent); }
+#doc-acts .reader-action:hover,
 .act-menu .act-item:hover,
 .act-menu form > button:hover {
     color: var(--fg);

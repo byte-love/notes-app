@@ -153,7 +153,7 @@
     </div>
 </main>
 
-<th:block th:if="${myCategories != null}"><th:block th:replace="~{fragments/archives :: dialog(0)}"></th:block></th:block>
+<th:block th:if="${myCategories != null}"><th:block th:replace="~{fragments/archives :: dialog(-1)}"></th:block></th:block>
 <footer th:replace="~{fragments/layout :: foot}"></footer>
 <script th:src="${@uiAssets.url('js/settings.js')}" defer></script>
 </body>

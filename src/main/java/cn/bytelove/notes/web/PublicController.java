@@ -298,6 +298,7 @@ public class PublicController {
         String categorySlug = uncategorized ? CategoryService.UNCATEGORIZED
                 : (category == null ? null : category.getSlug());
         model.addAttribute("categorySlug", categorySlug);
+        model.addAttribute("archiveCategory", category != null ? category.getId() : (uncategorized ? 0L : -1L));
         model.addAttribute("writeCategoryName", category != null ? category.getName() : (uncategorized ? "未分类" : null));
         model.addAttribute("basePath", contextPath() + (scope != null ? "/library/" + scope
                 : categorySlug == null ? basePath(kind) : "/c/" + categorySlug));

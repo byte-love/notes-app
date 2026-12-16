@@ -78,8 +78,7 @@
             const data = await request('');
             if (current !== session) return;
             notes = data;
-            const active = notes.find(n => n.id === Number(dialog.dataset.current));
-            if (active) selected.add(active.id);
+            const category = Number(dialog.dataset.category);
             f.scope.options.length = 2;
             const groups = new Map();
             for (const n of notes) if (!n.supplement) {
@@ -87,10 +86,10 @@
                 groups.get(n.category).count++;
             }
             for (const [id, group] of groups) {
-                const prefix = id === active?.category ? '当前分类 · ' : '';
+                const prefix = id === category ? '当前分类 · ' : '';
                 f.scope.add(new Option(prefix+group.name+'（'+group.count+'）',id));
             }
-            if (active && !active.supplement) f.scope.value = String(active.category);
+            if (groups.has(category)) f.scope.value = String(category);
             fields.hidden = false;
             drawList();
             update();

@@ -1,6 +1,6 @@
-<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="dialog(current)">
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="dialog(category)">
     <link rel="stylesheet" th:href="${@uiAssets.url('css/note-archives.css')}">
-    <dialog id="note-archives" aria-labelledby="archives-title" th:attr="data-url=@{/admin/note-archives},data-current=${current}">
+    <dialog id="note-archives" aria-labelledby="archives-title" th:attr="data-url=@{/admin/note-archives},data-category=${category}">
         <form autocomplete="off">
             <h2 id="archives-title">批量导出与备份</h2>
             <fieldset>
