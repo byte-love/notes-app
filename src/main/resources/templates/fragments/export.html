@@ -1,0 +1,32 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="dialog">
+    <link rel="stylesheet" th:href="${@uiAssets.url('css/note-export.css')}">
+    <dialog id="note-export" aria-labelledby="export-heading">
+        <form th:attr="data-url=@{/admin/{id}/export(id=${item.id})}">
+            <h2 id="export-heading">导出笔记</h2>
+            <p class="export-title" th:text="${item.title}"></p>
+            <fieldset>
+                <legend>文件格式</legend>
+                <div class="export-types">
+                    <label><input type="radio" name="format" value="pdf" checked><b>PDF</b><small>分享与打印</small></label>
+                    <label><input type="radio" name="format" value="md"><b>Markdown</b><small>离线编辑</small></label>
+                </div>
+            </fieldset>
+            <fieldset>
+                <legend>导出内容</legend>
+                <div class="export-options">
+                    <label><input type="checkbox" name="pictures" checked>包含图片</label>
+                    <label th:if="${attachedNotes != null and !#lists.isEmpty(attachedNotes)}"><input type="checkbox" name="supplement">补充笔记卡片</label>
+                    <label><input type="checkbox" name="author">作者昵称</label>
+                    <label><input type="checkbox" name="annotations">个人注解</label>
+                    <label><input type="checkbox" name="hidden">隐藏文字</label>
+                </div>
+            </fieldset>
+            <p role="status"></p>
+            <div class="export-actions">
+                <button type="button">取消</button>
+                <button type="submit">开始导出</button>
+            </div>
+        </form>
+    </dialog>
+    <script th:src="${@uiAssets.url('js/note-export.js')}" defer></script>
+</th:block>

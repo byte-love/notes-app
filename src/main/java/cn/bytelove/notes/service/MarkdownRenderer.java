@@ -399,6 +399,11 @@ public class MarkdownRenderer {
         return new Split(String.join("\n", lines), secrets, List.of());
     }
 
+    /** Use the same privacy markers as the reader while retaining Markdown syntax. */
+    public static String withoutHidden(String source) {
+        return splitHidden(source).markdown().replaceAll("\\x01H[0-9]+\\x01", "");
+    }
+
     private static String tokenOf(int index) {
         return "\u0001H" + index + "\u0001";
     }
@@ -889,6 +894,16 @@ public class MarkdownRenderer {
         boolean touched = false;
 
         while (i < literal.length()) {
+            // Leave the whole hidden-text placeholder intact for restoreHidden.
+            // Styling H0 as an English word would save the token instead of the owner's text.
+            if (literal.startsWith("\u0001H", i)) {
+                int end = literal.indexOf('\u0001', i + 2);
+                if (end >= 0) {
+                    buffer.append(literal, i, end + 1);
+                    i = end + 1;
+                    continue;
+                }
+            }
             GlossaryService.Match hit = used == null ? null : glossary.matchAt(literal, i, used, context);
             if (hit != null) {
                 if (buffer.length() > 0) {

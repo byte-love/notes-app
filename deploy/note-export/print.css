@@ -1,0 +1,32 @@
+@page {
+  size: A4;
+  margin: 21mm 19mm 20mm;
+  @top-left { content: "byte-love   /   笔记"; color: #3e5b92; font: 9pt "WenQuanYi Micro Hei"; }
+  @bottom-left { content: string(name); color: #64748b; font: 8pt "WenQuanYi Micro Hei"; width: 76%; overflow: hidden; white-space: nowrap; }
+  @bottom-right { content: counter(page) "  /  " counter(pages); color: #3463bf; font: 9pt "DejaVu Sans"; }
+}
+body { margin: 0; color: #202e46; font: 11pt/1.78 "WenQuanYi Micro Hei", "DejaVu Sans"; overflow-wrap: anywhere; }
+header { border-top: 3pt solid #2859cf; padding-top: 11pt; margin-bottom: 21pt; break-after: avoid; }
+header h1 { string-set: name content(); font-size: 23pt; margin: 0 0 7pt; color: #14254b; bookmark-level: none; }
+header div { color: #61718d; font-size: 9.5pt; }
+h1,h2,h3,h4,h5,h6 { line-height: 1.4; color: #183769; break-after: avoid; margin: 17pt 0 7pt; }
+main h1, h2 { font-size: 16pt; border-left: 3pt solid #3764d5; padding-left: 9pt; }
+h3 { font-size: 13pt; }
+nav { margin: 10pt 0 20pt; background: #f2f6ff; padding: 11pt 15pt; box-decoration-break: clone; }
+nav b { display:block; color: #244885; break-after: avoid; }
+nav a { display:block; text-decoration:none; font-size:10pt; break-inside:avoid; }
+nav a::after { content: leader(dotted) target-counter(attr(href), page); }
+p,ul,ol { margin: 6pt 0 9pt; orphans: 2; widows: 2; }
+ul,ol { padding-left: 18pt; }
+li::marker,a { color: #275abc; }
+blockquote { margin: 10pt 0; background: #f2f6ff; color: #334e7c; border-left: 2pt solid #89a9e8; padding: 4pt 12pt; }
+code { font: 9.3pt/1.6 "DejaVu Sans Mono","WenQuanYi Micro Hei"; background:#eff4fc; color:#24447b; }
+pre { padding: 10pt; background: #f5f7fb; border: .6pt solid #dce4f0; border-radius: 5pt; white-space: pre-wrap; overflow-wrap: anywhere; line-height:1.42; box-decoration-break: clone; }
+pre code { background:none; color:#162b46; white-space:pre-wrap; }
+table { width: 100%; border-collapse: collapse; table-layout:fixed; font-size:10pt; }
+tr { break-inside: avoid; }
+th,td { border:.6pt solid #ccdaeb; padding:5pt 7pt; text-align:left; vertical-align:top; }
+th { background:#eaf1ff; color:#20467c; }
+img { display:block; max-width:100%; max-height:217mm; margin:9pt auto; object-fit:contain; break-inside:avoid; }
+img.equation { display:inline; vertical-align:middle; margin: 0 2pt; }
+hr { border:0; border-top:1pt solid #d6e0f3; }

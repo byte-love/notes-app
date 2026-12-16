@@ -19,6 +19,7 @@
             <button type="button" class="drill-open" aria-haspopup="dialog" aria-controls="drill">考考我</button>
             <button th:replace="~{fragments/note-check :: open}"></button>
             <a th:replace="~{fragments/layout :: editNote(${item.id})}"></a>
+            <button th:unless="${item.folder}" type="button" class="reader-action" data-export-note aria-haspopup="dialog">导出笔记</button>
         </div>
         <h1 th:text="${project != null and project.title != null} ? ${project.title} : ${item.title}"
             th:attr="contenteditable=${canRate == true} ? 'true' : null, data-item-id=${canRate == true} ? ${item.id} : null">标题</h1>
@@ -157,6 +158,7 @@
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/rate.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/gl-tip.js')}" defer></script>
 <th:block th:if="${canEditProject}">
+    <th:block th:unless="${item.folder}"><th:block th:replace="~{fragments/export :: dialog}"></th:block></th:block>
     <th:block th:replace="~{fragments/drill :: panel}"></th:block>
 </th:block>
 </body>
