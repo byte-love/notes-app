@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh the test knowledge index after each pass
+
+[Timer]
+OnBootSec=90s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=notes-rag-dev.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,54 @@
+# RAG 2.1 测试站知识库
+
+范围仅限独立索引和离线验证。测试站的 Java、对话服务、现有搜索配置、原有 note_search_chunk 表和页面均不依赖本服务。不要配置 NOTES_EMBEDDINGS_URL 来开启此索引。
+
+## 数据流
+
+- sync.sh 从本机 notes-pg 容器的 notes_test 做一次有超时的只读查询。snapshot.sql 的范围为每个账号自己的未删除非目录条目，包括正文、标签、个人标签、领域、本人注释、试题文字和项目说明。不会取其他人评论、图片二进制、账号凭据或会话。结果只过管道，以低权限账号解析，错误日志只记异常类别和状态码。空正文且无结构化内容时用摘要或标题。
+- 每轮按原文、元数据、模型和处理版本计算摘要，在隔离库对账。现阶段每轮读取全部原文，只有变化项进入推理。软删、硬删和归属变化会清除旧任务与切片。可变数据量变大后再评估改用变更队列。
+- 每个任务单独提交，失败按 1 到 64 分钟退避，崩溃后从未完成任务继续。保留待更新条目的旧向量用于本篇复用，active_passage 过滤未就绪项。检索还须用可信来源的最新账号与版本集合过滤。未来接入助手时由 Java 从登录身份取范围并复核权限，不能接受模型或浏览器传入的账号，也不能直接把视图当实时授权。
+- Markdown 保留标题层级、代码围栏内的标题符号、课程时间链接。试卷按题拆分，项目按字段，注释按原文与解释。长段按分词结果选取 256 至 352 个 token，末段可更短，相邻窗口重叠 48 个 token，保留本节约 1500 字符上下文和节内字符范围。短节不跨题拼接。代码过长时也会分窗。正文不设固定片数上限。
+- 使用测试站领域模型的独立副本 BAAI/bge-small-zh-v1.5，单线程 ONNX CPU 推理，512 维归一化向量，不截断超限输入。输入包含标题、节名和标签。按模型、分词文件、版本与输入计算复用键。更改切片等规则时递增 encoder.VERSION 中的版本号。更换模型或规则将触发重建。
+- 定时任务每次结束后约一分钟启动下一轮。单轮普通处理在 60 秒后停止领取下一篇。首次批量导入可用同等隔离和限额的一次性服务执行 bash sync.sh --backfill，处理窗口 900 秒，服务超时需大于该值。不要与定时任务并行启动。会话级锁防止重复处理。
+
+## 运行环境
+
+仅用于 Ubuntu 24.04 x86_64 测试机。先备份 notes_test 并校验。使用独立无登录系统账号 notes-vector-dev 和 notes-rag-dev，程序与模型由 root 管理，服务账号只有读权限。应用根目录 /opt/apps/notes-rag-dev。保留测试站领域模型的 model.onnx、tokenizer.json 和 lib 副本（onnxruntime 1.20.1、tokenizers 0.20.3、numpy 1.26.4）。代码放在同一层。
+
+从系统软件源用 apt-get download 下载 postgresql-16、postgresql-client-16、postgresql-16-pgvector、libpq5、python3-psycopg 和 python3-typing-extensions。使用 dpkg-deb -x 解包到上述应用根，保留 usr 层级及只读可执行权限。在 usr/lib/x86_64-linux-gnu 下创建 libpq.so 指向 libpq.so.5 的相对链接，系统需有 ld。测试机版本为 PostgreSQL 16.16、pgvector 0.6.0、psycopg 3.1.17。二进制独立维护，系统升级不会自动替换这些文件。
+
+1. 在空的 /var/lib/notes-vector-dev（0700，属主 notes-vector-dev）下以该用户执行独立目录的 usr/lib/postgresql/16/bin/initdb，使用 --auth-local=peer --auth-host=reject --locale=C.UTF-8 --encoding=UTF8。安装三个 systemd 文件，重载后启动 notes-vector-dev。数据库无 TCP 监听，使用 /run/notes-vector-dev 下的套接字，编号 17995。
+2. 以下操作只在新实例做一次。使用应用目录下的 usr/lib/postgresql/16/bin/psql，指定 -X -h /run/notes-vector-dev -p 17995，并指定 LD_LIBRARY_PATH 为解包的 libpq 所在目录。以系统账号 notes-vector-dev 连接 postgres，执行以下语句。
+
+```sql
+CREATE ROLE "notes-rag-dev" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE CONNECTION LIMIT 3;
+CREATE DATABASE notes_rag_dev;
+REVOKE ALL ON DATABASE notes_rag_dev FROM PUBLIC;
+GRANT CONNECT,TEMPORARY ON DATABASE notes_rag_dev TO "notes-rag-dev";
+\connect notes_rag_dev
+CREATE EXTENSION vector;
+CREATE SCHEMA rag AUTHORIZATION "notes-rag-dev";
+ALTER ROLE "notes-rag-dev" IN DATABASE notes_rag_dev SET search_path=rag,public;
+```
+
+3. 以系统账号 notes-rag-dev 连接该套接字的 notes_rag_dev，执行 schema.sql。运行测试，再启动定时器。systemctl enable --now notes-vector-dev.service notes-rag-dev.timer。日志只核对统计，异常时检查失败任务数、系统限额和驱动。回退时先停用定时器，等当前任务完成，再停用独立向量服务。保留数据目录。不需要回退网站应用或共享库结构。
+4. 数据目录含私有笔记内容，以用户数据标准保护。不要同步到其他站点或提交仓库。本目录明确绑定测试环境，不可直接复用作正式部署。
+
+## 验收
+
+在测试专用目录运行。test_index.py 仅使用独立库的临时表并回滚，故障注入会记录一次预期错误。evaluate.py 等待索引完整后运行，账号编号来自受信任的测试库。每次只输出主题、排名和统计。
+
+```sh
+cd /opt/apps/notes-rag-dev
+rag_python() {
+    runuser -u notes-rag-dev -- env LD_LIBRARY_PATH="$PWD/usr/lib/x86_64-linux-gnu" \
+        PYTHONPATH="$PWD/usr/lib/python3/dist-packages:$PWD/lib" OPENBLAS_NUM_THREADS=1 \
+        TOKENIZERS_PARALLELISM=false nice -n 15 /usr/bin/python3 -Bs "$@"
+}
+rag_python test_index.py -v
+# 追加 --topics 可改用主题名做对照。
+docker exec -i notes-pg psql -XqAt -U notes -d notes_test -v ON_ERROR_STOP=1 <snapshot.sql |
+    rag_python evaluate.py "${TEST_OWNER_ID:?}"
+```
+
+baseline.tsv 固定 50 个技术问题和预期主题词。以标题、节名或片段命中对应词作为近似相关性标记，按片段排名计算前 5、前 10 命中数和前 10 平均倒数排名。预热后计时只包含问题向量化、权限范围构造和向量检索，排除快照读取、网络及回答生成。下一阶段需补人工相关性标注，尤其审查同义表达与只提到关键词的误判。
