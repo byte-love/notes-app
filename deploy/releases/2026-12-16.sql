@@ -136,4 +136,12 @@ where not exists (
     where released_on = date '2026-12-16' and version = '1.13.1' and sort_order = 16
 );
 
+insert into changelog_entry (released_on, version, title, section, content, sort_order)
+select date '2026-12-16', '1.13.1', '笔记助手模型选择', '体验与排版',
+       '助手默认使用四月朗读，保留已选音色。每个账号的云端朗读额度提高到每天 10000 字。', 17
+where not exists (
+    select 1 from changelog_entry
+    where released_on = date '2026-12-16' and version = '1.13.1' and sort_order = 17
+);
+
 commit;

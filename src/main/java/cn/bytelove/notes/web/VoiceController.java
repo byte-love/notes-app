@@ -29,7 +29,7 @@ public class VoiceController {
     private final QwenSpeech speech;
     private final Semaphore speechSlots = new Semaphore(3);
     private final Set<Long> speaking = ConcurrentHashMap.newKeySet();
-    private static final int SPEECH_LIMIT = 3000;
+    private static final int SPEECH_LIMIT = 10_000;
     private final ViewerService viewers;
     private final boolean enabled;
     private final long dailySamples;
@@ -46,6 +46,7 @@ public class VoiceController {
     }
 
     public boolean isEnabled() { return enabled; }
+    public int getSpeechLimit() { return SPEECH_LIMIT; }
     private static LocalDate today() { return LocalDate.now(ZoneId.of("Asia/Shanghai")); }
 
     static final class Recording {
@@ -125,7 +126,8 @@ public class VoiceController {
                         on conflict (user_id,day) do update set speech_chars=voice_usage.speech_chars+excluded.speech_chars
                         where voice_usage.speech_chars+excluded.speech_chars<=?
                         """,user,today(),count,SPEECH_LIMIT)!=1)
-                    throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"今日云端朗读已达 3000 字，可切换到本机。");
+                    throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                            "本次朗读将超过每天 " + SPEECH_LIMIT + " 字的云端额度，可切换到本机。");
                 byte[] pcm=speech.synthesize(request.voice(),request.text());
                 return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                         .contentType(MediaType.APPLICATION_OCTET_STREAM).body(pcm);
