@@ -24,7 +24,7 @@ public final class RagEvidence {
                              and entry_kind='ANNOTATION' and deleted_at is null order by id) annotations
                 from content_item i left join project_meta m on m.item_id=i.id
                 left join library_domain d on d.owner_id=i.owner_id and d.item_id=i.id
-                where current_database()='notes_test' and i.deleted_at is null and not i.is_folder
+                where current_database()=? and i.deleted_at is null and not i.is_folder
                   and i.owner_id=? and i.id in (select jsonb_array_elements_text(?::jsonb)::bigint)
             ) n
             """;
@@ -32,7 +32,9 @@ public final class RagEvidence {
     public record Note(String title, String slug, String kind) {}
     private final Map<Long,Note> allowed = new LinkedHashMap<>();
 
-    public List<String> verify(JdbcTemplate jdbc, long owner, JsonNode ids) {
+    public List<String> verify(JdbcTemplate jdbc, String database, long owner, JsonNode ids) {
+        allowed.clear();
+        if (!"notes_test".equals(database) && !"notes".equals(database)) return List.of();
         if (owner <= 0 || !ids.isArray() || ids.isEmpty() || ids.size() > 10) return List.of();
         for (var id : ids) if (!id.isIntegralNumber() || id.asLong() <= 0) return List.of();
         var snapshots = new ArrayList<String>();
@@ -47,7 +49,7 @@ public final class RagEvidence {
                     allowed.put(rs.getLong("id"), new Note(rs.getString("title"), rs.getString("slug"), rs.getString("kind")));
                 }
                 return null;
-            }, owner, ids.toString());
+            }, database, owner, ids.toString());
             return snapshots;
         } catch (DataAccessException unavailable) {
             allowed.clear();

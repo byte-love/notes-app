@@ -1,6 +1,12 @@
 # 笔记助手的文字对话工作流
 
-仅在测试站开启。浏览器沿用 /app/api/agent/chat 和 /app/api/agent/chat/stream。Java 处理登录、当前笔记引用、最近 20 条消息和用户选择的模型。包含图片的对话、自定义上游、拍照识题、批改、检查更新及考考我仍走原路径。
+浏览器沿用 /app/api/agent/chat 和 /app/api/agent/chat/stream。Java 处理登录、当前笔记引用、最近 20 条消息和用户选择的模型。包含图片的对话、自定义上游、拍照识题、批改、检查更新及考考我仍走原路径。
+
+## 正式环境
+
+仓库中的知识库文件默认绑定测试环境。用 `bash deploy/prepare-agent-prod.sh <新目录>` 生成正式服务代码和单元文件，分别对应 /opt/apps/notes-agent-prod、/opt/apps/notes-rag-prod 和 /etc/systemd/system。生成步骤不覆盖运行目录，不带模型、依赖、用户文件或密钥。正式服务使用独立系统用户、密钥和索引。禁止直接把测试目录覆盖到正式站。
+
+正式 Java 与对话服务使用 /etc/notes-app/graph.env，端口 17996，Java 另设 NOTES_GRAPH_DATABASE=notes。测试站默认值 notes_test。数据库名只用于核对当前连接，检索结果仍须匹配所有者、原文快照及版本。正式索引在 /run/notes-vector-prod 的 17997 私有套接字，数据库 notes_rag_prod。首次安装参考 knowledge/README.md 并使用生成后的正式环境路径和角色。增量更新由 notes-rag-prod.timer 触发。独立语音配置在 /etc/notes-app/voice.env。
 
 ## 一次请求
 
