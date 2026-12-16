@@ -1,6 +1,7 @@
 """Structure-aware source passages. All offsets are Unicode character offsets in a section."""
 import json
 import re
+from image_text import REF
 
 HEADING = re.compile(r"^ {0,3}(#{1,6})\s+(.+)")
 FENCE = re.compile(r"^ {0,3}(\x60{3,}|~{3,})")
@@ -52,7 +53,12 @@ def readable(value):
 
 
 def sections(note):
-    yield from markdown(note["body"])
+    for meta, text in markdown(note["body"]):
+        yield meta, text
+        for path in REF.findall(text):
+            image = note.get("_images", {}).get(path)
+            if image:
+                yield dict(meta, source="ocr", image=path, digest=image["digest"]), image["text"]
     if note["study_sheet"]:
         sheet = json.loads(note["study_sheet"])
         for i, q in enumerate(sheet["questions"], 1):

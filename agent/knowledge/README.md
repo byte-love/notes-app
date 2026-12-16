@@ -1,5 +1,15 @@
 # RAG 测试站知识库与助手问答
 
+## 旧配图、单题改写与引用校验
+
+仅在测试站启用。图片服务与 OCR 使用同一份经核对的静态清单，不给整个上传目录开放访问。清单中的路径指向隔离的只读副本。以下文件均在服务器内生成，禁止将原图、识别文本或清单提交到仓库。
+
+1. 由管理员核对测试库原笔记（未删除、非副本）、所有者与本地图片的对应关系。将相对路径限定为 redis、mysql 或 java-ch7 下的两位数字文件，保留正文实际引用的 -clean 版本。拒绝重名、软链接和外部地址。在检索目录的 legacy/owners.tsv 里每行以制表符分隔所有者编号、笔记编号、slug、相对路径，同目录保留对应只读文件。目录只允许应用和检索服务读取。只有测试应用服务的 NOTES_LEGACY_IMAGES 指向该目录，重启后加载。旧路径仍需登录，每次请求再核对在库原文是否引用该图片、所有者、删除和推荐可见性。原 /media/notes 接口不变。
+2. OCR 在测试机本地执行，Ubuntu 的 tesseract-ocr、简体中文、英文与依赖仅解包到 offline-ocr。设定其 PATH、LD_LIBRARY_PATH、TESSDATA_PREFIX 以及 OMP_THREAD_LIMIT=1。用 notes-rag-dev 账号在禁网、只读、限 CPU 和内存的临时任务中运行 python3 -B recognize.py /opt/apps/notes-rag-dev/legacy，输出重定向到受保护的临时文件。可用 --resume 从标准输入读取同一批次的先前结果，按文件摘要复用并重试稀疏文本。GIF 只处理静态帧。先核对清单条数，成功后以 root 属主、服务组只读权限原子替换 legacy/recognized.jsonl。更新文件后运行 notes-rag-dev.service。图片变动时需重新导入，尚未自动识别新上传的图片。
+3. image_text.py 按所有者、原笔记编号、slug、原文图片链接和文件摘要匹配，识别文字仅附加到索引快照。索引和问答复核共用相同逻辑。正文未变也会因识别内容变动触发增量重建。图片或引用变更、删除后旧证据无法通过复核。OCR 片段按图片分段，保留所属章节，链接仍打开原笔记。删除配置并撤下识别文件后重新同步可停用。
+4. 单题改写请求 JSON 对象 term 和 alternate，仍接受旧格式。原问题始终保留。回答使用原文短语与编号配对，citations.py 缓冲跨数据包的标注，在对应资料中核验短语后才发出普通编号。旧格式按相邻文本重合检查。字符串匹配只能减少错引，不能判断全部语义或证明笔记正确。日志只记每轮候选图文数量、是否有原文锚点命中图文以及被拒标注数。
+5. 部署时一并安装 image_text.py、recognize.py、citations.py、test_evidence.py，更新 chunks.py、indexer.py、multi_query.py、grounding.py 和对话目录的 graph_service.py。原测试命令增加 test_evidence。旧图恢复还需新版开发包和上述测试站专用目录配置。
+
 ## 实际问答
 
 在 2.4 基础上，更新检索目录中的 grounding.py、multi_query.py 和 test_grounding.py、对话服务的 graph_service.py、测试服务单元与 Java 包。不需数据库迁移或新端口。测试站 notes-agent-dev 以 notes-rag-dev 身份通过私有套接字访问独立索引，查询连接默认只读。服务单元优先加载虚拟环境依赖，避免系统 typing_extensions 版本冲突。原有站内搜索、note_search_chunk 和页面不变。不要配置 NOTES_EMBEDDINGS_URL 来开启此索引。

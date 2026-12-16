@@ -2,6 +2,7 @@
 import asyncio
 import hmac
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass
@@ -45,6 +46,7 @@ class Session:
     incoming: asyncio.Queue
     model: object
     streaming: bool
+    citations: object = None
 
 
 async def completion(state: State, runtime: Runtime[Session]):
@@ -58,8 +60,9 @@ async def completion(state: State, runtime: Runtime[Session]):
                 if not thinking and chunk.additional_kwargs.get("reasoning_content"):
                     await ctx.socket.send_json({"type": "status", "value": "正在思考…"})
                     thinking = True
-                if chunk.text:
-                    await ctx.socket.send_json({"type": "delta", "value": chunk.text})
+                text = ctx.citations.feed(chunk.text) if ctx.citations and chunk.text else chunk.text
+                if text:
+                    await ctx.socket.send_json({"type": "delta", "value": text})
                 chunks.append(chunk)
                 if len(chunks) == 128:
                     chunks = [chunks[0] + chunks[1:]]
@@ -67,8 +70,14 @@ async def completion(state: State, runtime: Runtime[Session]):
                 raise ValueError("empty stream")
             total = chunks[0] + chunks[1:]
             answer = message_chunk_to_message(total)
+            if ctx.citations:
+                tail = ctx.citations.feed("", final=True)
+                if tail:
+                    await ctx.socket.send_json({"type": "delta", "value": tail})
         else:
             answer = await ctx.model.ainvoke(messages)
+            if ctx.citations and answer.text:
+                answer = answer.model_copy(update={"content": ctx.citations.feed(answer.text, final=True)})
 
     finish = answer.response_metadata.get("finish_reason")
     if not finish or answer.invalid_tool_calls or bool(answer.tool_calls) != (finish == "tool_calls"):
@@ -102,6 +111,8 @@ async def tools(state: State, runtime: Runtime[Session]):
     results = await asyncio.wait_for(ctx.incoming.get(), timeout=120)
     if [c["id"] for c in calls] != [m["tool_call_id"] for m in results]:
         raise ValueError("mismatched tool results")
+    if ctx.citations:
+        ctx.citations.include_tools(results)
     added = [ToolMessage(content=m["content"], tool_call_id=m["tool_call_id"]) for m in results]
     return {"messages": state["messages"] + added}
 
@@ -129,12 +140,16 @@ async def run_turn(ws: WebSocket, request: dict, incoming: asyncio.Queue):
     model = DeepSeekChat(model=request["model"], api_key=request.pop("key"), base_url=BASE,
                          max_retries=0, timeout=60, stream_usage=True)
     try:
+        citations = None
         if request.get("owner", 0) > 0 and os.environ.get("NOTES_RAG_DEV") == "1":
             from grounding import ground
-            await ground(ws, incoming, request, model)
-        ctx = Session(ws, incoming, model.bind_tools(request["tools"], tool_choice="auto"), request["stream"])
+            citations = await ground(ws, incoming, request, model)
+        ctx = Session(ws, incoming, model.bind_tools(request["tools"], tool_choice="auto"), request["stream"], citations)
         state = {"messages": convert_to_messages(request["messages"]), "rounds": 0, "limit": request["limit"]}
         await graph.ainvoke(state, context=ctx)
+        if citations:
+            logging.getLogger("uvicorn.error").info("Evidence ocr=%d cited=%d rejected=%d",
+                                                    len(citations.images), citations.image_cited, citations.rejected)
         await ws.send_json({"type": "done"})
     finally:
         await model.root_async_client.close()

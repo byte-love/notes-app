@@ -9,6 +9,7 @@ from psycopg.types.json import Jsonb
 
 from chunks import passages
 from encoder import Encoder, VERSION
+from image_text import load, attach
 
 
 def connect():
@@ -21,10 +22,12 @@ def snapshot(stream):
     if data["database"] != "notes_test" or not isinstance(data["notes"], list):
         raise ValueError("wrong source")
     result = {}
+    images = load()
     for note in data["notes"]:
         key = note["owner_id"], note["id"]
         if key in result or min(key) < 1:
             raise ValueError("invalid key")
+        attach(note, images)
         revision = sha256((VERSION + json.dumps(note, sort_keys=True)).encode()).hexdigest()
         result[key] = revision, note
     return result
