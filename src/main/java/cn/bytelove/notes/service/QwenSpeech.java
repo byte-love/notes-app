@@ -17,7 +17,7 @@ import java.util.Set;
 @Service
 public class QwenSpeech {
     private static final Set<String> VOICES = Set.of(
-            "Bunny", "Stella", "Nini", "Bella", "Momo", "Vivian", "Maia", "Ethan");
+            "Stella", "Nini", "Momo", "Maia", "Ethan");
     private final ObjectMapper mapper;
     private final String key;
     private final URI endpoint;

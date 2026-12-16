@@ -32,10 +32,15 @@ function fixture({permission=true,configured=true,connection=true,local=true,sav
     const widgets={}, calls=[],spoken=[],listeners={};
     const el=(name)=>widgets[name]??={
         value:'',parentElement:{},dataset:{},checked:true,disabled:false,readOnly:false,
-        before(node){this.sibling=node;},setAttribute(){},toggleAttribute(){},
+        before(node){this.sibling=node;},setAttribute(key,val){this[key]=val;},toggleAttribute(){},
+        focus(){widgets.focused=this;},style:{},offsetWidth:218,getBoundingClientRect:()=>({top:500,bottom:532,left:240}),
         querySelector:el,querySelectorAll:()=>[],addEventListener:(type,cb)=>listeners[type]=cb
     };
     const input=el('text'),sendBtn=el('send');
+    el('.voice-menu').hidden=true;
+    el('.voice-menu').querySelectorAll=()=>widgets.items=Array.from(
+        widgets.div.innerHTML.matchAll(/role="menuitemradio" tabindex="-1" value="(\w*)"/g),
+        ([,value])=>Object.assign(el('option-'+value),{value}));
     const t={released:false};
     class AudioContext {
         resume(){return Promise.resolve();}
@@ -50,7 +55,7 @@ function fixture({permission=true,configured=true,connection=true,local=true,sav
     }
     const api={
         App:{root:'/app',csrf:()=> 'test',post:async url=>calls.push(url)},
-        localStorage:{getItem:()=>saved,setItem:(_,value)=>{saved=value;}},
+        innerWidth:360,innerHeight:720,localStorage:{getItem:()=>saved,setItem:(_,value)=>{saved=value;}},
         document:{currentScript:{dataset:{}},createElement:el,addEventListener:(name,cb)=>listeners[name]=cb},
         addEventListener(){},isSecureContext:true,AudioContext,AudioWorkletNode,
         AbortController,DOMException,setTimeout,clearTimeout,setInterval,clearInterval,performance,
@@ -137,9 +142,32 @@ test('no remote speech when local voice is unavailable',async()=>{
 });
 
 test('restore only available voices, default to local for removed voices',()=>{
-    assert.equal(fixture({saved:'Chelsie'}).widgets.select.value,'');
-    assert.equal(fixture({saved:'Maia'}).widgets.select.value,'Maia');
-    assert.equal(fixture({saved:'Bunny'}).widgets.select.value,'Bunny');
+    for (const saved of ['Chelsie','Bunny','Bella','Vivian']) {
+        assert.equal(fixture({saved}).widgets['.voice-trigger'].value,'');
+    }
+    assert.equal(fixture({saved:'Maia'}).widgets['.voice-trigger'].value,'Maia');
+});
+
+test('menu fits narrow width, arrows and Escape preserve the choice, click saves it',async()=>{
+    const f=fixture({saved:'Nini'});
+    await f.open();
+    const w=f.widgets, menu=w['.voice-menu'],trigger=w['.voice-trigger'];
+    trigger.onclick();
+    assert.equal(menu.style.left,'134px');
+    assert.equal(w.focused.value,'Nini');
+    const key=key=>menu.onkeydown({key,target:w.focused,preventDefault(){},stopPropagation(){}});
+    key('ArrowDown');
+    assert.equal(w.focused.value,'Momo');
+    key('Escape');
+    assert(menu.hidden && w.focused===trigger);
+    assert.equal(trigger.value,'Nini');
+    trigger.onclick();
+    w['option-Maia'].onclick();
+    assert.equal(f.api.localStorage.getItem(),'Maia');
+    assert.deepEqual(w.items.filter(i=>i['aria-checked']==='true').map(i=>i.value),['Maia']);
+    trigger.onclick();
+    f.voice.reset();
+    assert(menu.hidden);
 });
 
 test('every cloud voice previews a bundled clip without synthesizing the reply',async()=>{
@@ -151,12 +179,11 @@ test('every cloud voice previews a bundled clip without synthesizing the reply',
         play(){return Promise.resolve();}
         pause(){stopped=true;}
     };
-    const choices=Array.from(f.widgets.div.innerHTML.matchAll(/<option value="(\w+)">/g),m=>m[1]);
-    assert.deepEqual(choices,['Bunny','Stella','Nini','Bella','Momo','Vivian','Maia','Ethan']);
+    const choices=f.widgets.items.map(item=>item.value).filter(Boolean);
+    assert.deepEqual(choices,['Stella','Nini','Momo','Maia','Ethan']);
     for(const id of choices){
         stopped=false;
-        f.widgets.select.value=id;
-        f.widgets.select.onchange();
+        f.widgets['option-'+id].onclick();
         f.widgets['.voice-preview'].onclick();
         assert.equal(url,'/app/voice/'+id+'.mp3');
         assert(readFileSync(new URL('../../src/main/resources/static/voice/'+id+'.mp3',import.meta.url)).length>0);
@@ -169,7 +196,7 @@ test('every cloud voice previews a bundled clip without synthesizing the reply',
 test('opt-in speech posts only readable text and cancellation discards pending audio',async()=>{
     const f=fixture();
     await f.open();
-    f.widgets.select.value='Maia';
+    f.widgets['option-Maia'].onclick();
     let sent;
     const original=f.api.fetch;
     f.api.fetch=(url,opts)=>{

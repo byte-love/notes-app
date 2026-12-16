@@ -36,15 +36,80 @@
     }
 
     const voices = new Map([
-        ['Bunny','萌小姬 · 俏皮'],
         ['Stella','少女阿月 · 元气'],
         ['Nini','邻家妹妹 · 软糯'],
-        ['Bella','萌宝 · 童声'],
         ['Momo','茉兔 · 轻甜'],
-        ['Vivian','十三 · 率真'],
         ['Maia','四月 · 温柔'],
         ['Ethan','晨煦 · 清朗男声']
     ]);
+    function voiceOption(id,label) {
+        const [name,style]=label.split(' · ');
+        return `<button type="button" role="menuitemradio" tabindex="-1" value="${id}" aria-checked="false">
+            <span>${name}</span><small>${style || ''}</small>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 3 3 7-7"/></svg>
+        </button>`;
+    }
+
+    function setupVoiceMenu(get,key,changed) {
+        const tone=get('.voice-trigger'), menu=get('.voice-menu');
+        const items=Array.from(menu.querySelectorAll('[role=menuitemradio]'));
+        function select(id) {
+            tone.value=voices.has(id) ? id : '';
+            const label=voices.get(tone.value) || '本机语音';
+            get('.voice-label').textContent=label;
+            tone.setAttribute('aria-label','朗读音色，'+label);
+            for (const item of items) item.setAttribute('aria-checked',String(item.value===tone.value));
+        }
+        let saved='';
+        try { saved=localStorage.getItem(key); } catch {}
+        select(saved);
+        function close(focus=false) {
+            menu.hidden=true;
+            tone.setAttribute('aria-expanded','false');
+            if (focus) tone.focus({preventScroll:true});
+        }
+        function open() {
+            const box=tone.getBoundingClientRect();
+            menu.hidden=false;
+            const above=box.top > innerHeight-box.bottom;
+            menu.style.maxHeight=Math.max(0,(above ? box.top : innerHeight-box.bottom)-16)+'px';
+            menu.style.left=Math.max(8,Math.min(box.left,innerWidth-menu.offsetWidth-8))+'px';
+            menu.style.top=above ? 'auto' : box.bottom+6+'px';
+            menu.style.bottom=above ? innerHeight-box.top+6+'px' : 'auto';
+            tone.setAttribute('aria-expanded','true');
+            items.find(item=>item.value===tone.value).focus();
+        }
+        tone.onclick=()=>menu.hidden ? open() : close();
+        tone.onkeydown=e=>{
+            if (e.key==='ArrowUp' || e.key==='ArrowDown') {e.preventDefault();open();}
+        };
+        for (const item of items) item.onclick=()=>{
+            select(item.value);
+            try { localStorage.setItem(key,tone.value); } catch {}
+            close(true);
+            changed();
+        };
+        menu.onkeydown=e=>{
+            if (e.key==='Tab') {close(true);return;}
+            const index=items.indexOf(e.target);
+            const next={ArrowDown:(index+1)%items.length,ArrowUp:(index+items.length-1)%items.length,
+                Home:0,End:items.length-1}[e.key];
+            if (e.key!=='Escape' && next===undefined) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.key==='Escape') close(true);
+            else items[next].focus();
+        };
+        function outside(e) {
+            if (!menu.hidden && !menu.contains(e.target) && !tone.contains(e.target)) close();
+        }
+        document.addEventListener('pointerdown',outside,true);
+        document.addEventListener('focusin',outside);
+        window.addEventListener('resize',()=>close());
+        return {tone,close};
+    }
+
     function passages(text) {
         const list=[];
         let current='';
@@ -73,10 +138,13 @@
         strip.innerHTML='<div role="status"></div><div class="voice-tools">'+
             '<button class="voice-go" type="button">开始录音</button>'+
             '<button class="voice-read" type="button">朗读回答</button>'+
-            '<div class="voice-tone"><select aria-label="朗读音色">'+
-            '<option value="">本机语音</option><optgroup label="云端 · 朗读文字将发送给阿里云百炼">'+
-            Array.from(voices, ([id,label])=>`<option value="${id}">${label}</option>`).join('')+
-            '</optgroup></select>'+
+            '<div class="voice-tone"><button class="voice-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="voice-menu">'+
+            '<span class="voice-label"></span><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg></button>'+
+            '<div class="voice-menu" id="voice-menu" role="menu" aria-label="朗读音色" hidden>'+
+            voiceOption('','本机语音')+
+            '<div class="voice-group" role="group" aria-label="云端音色，朗读文字发送至阿里云百炼">'+
+            '<div class="voice-caption">朗读文字将发送至阿里云百炼</div>'+
+            Array.from(voices, ([id,label])=>voiceOption(id,label)).join('')+'</div></div>'+
             '<button class="voice-preview" type="button">试听</button></div>'+
             '<label><input type="checkbox" checked>自动朗读</label>'+
             '<button class="voice-exit" type="button">收起</button></div>'+
@@ -85,11 +153,8 @@
         const get = s => strip.querySelector(s);
         const status = get('[role=status]'), go=get('.voice-go'), read=get('.voice-read');
         const auto=get('input'), exit=get('.voice-exit');
-        const tone=get('select'), preview=get('.voice-preview'), toneKey='agent-voice:'+user;
-        try {
-            const saved=localStorage.getItem(toneKey);
-            if (voices.has(saved)) tone.value=saved;
-        } catch {}
+        const preview=get('.voice-preview');
+        const {tone,close:closeMenu}=setupVoiceMenu(get,'agent-voice:'+user,controls);
         let playback=null;
         let session=null, epoch=0, quota=null, draft=false, waiting=false, speech=null;
         const show = text => {
@@ -112,6 +177,7 @@
             exit.textContent=recording ? '取消' : '收起';
             auto.parentElement.hidden=!!speech || waiting;
             get('.voice-tone').hidden=recording || !!speech || waiting;
+            if (strip.hidden || get('.voice-tone').hidden) closeMenu();
             get('.voice-notice').hidden=!tone.value || recording || !!speech || waiting;
             preview.disabled=!!busy();
             mic.disabled=!!busy() && strip.hidden;
@@ -376,10 +442,6 @@
         }
 
         go.onclick=()=>session ? finish(session) : start();
-        tone.onchange=()=>{
-            try { localStorage.setItem(toneKey,tone.value); } catch {}
-            controls();
-        };
         preview.onclick=()=>speak('嗨，我是你的笔记助手。今天想复习点什么？上次聊到的缓存穿透，要不要接着讲？',true);
         read.onclick=()=>{
             if (speech) { stopSpeech(); prepare('已停止朗读。'); }

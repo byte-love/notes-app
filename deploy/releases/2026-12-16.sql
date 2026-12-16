@@ -128,4 +128,12 @@ where not exists (
     where released_on = date '2026-12-16' and version = '1.13.1' and sort_order = 15
 );
 
+insert into changelog_entry (released_on, version, title, section, content, sort_order)
+select date '2026-12-16', '1.13.1', '笔记助手模型选择', '修复与优化',
+       '精简朗读音色，保留少女阿月、邻家妹妹、茉兔、四月和晨煦。音色菜单跟随网站主题，选中项带对勾，焦点框不再超出按钮边界。', 16
+where not exists (
+    select 1 from changelog_entry
+    where released_on = date '2026-12-16' and version = '1.13.1' and sort_order = 16
+);
+
 commit;
