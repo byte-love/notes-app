@@ -7587,6 +7587,7 @@ html[data-theme='dark'] .cl-latest {
 }
 
 .ai-model {
+    width: auto;
     max-width: 100%;
     padding: 0.1rem 0.2rem;
     border: 1px solid var(--line);
