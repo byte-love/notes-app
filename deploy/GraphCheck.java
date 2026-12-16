@@ -1,0 +1,113 @@
+import cn.bytelove.notes.service.GraphClient;
+import cn.bytelove.notes.service.ChatStream;
+import cn.bytelove.notes.service.AgentNoteContext;
+import cn.bytelove.notes.service.AgentNotePlacement;
+import cn.bytelove.notes.service.ViewerService;
+import cn.bytelove.notes.service.VisibilityService.Viewer;
+import cn.bytelove.notes.domain.ContentItem;
+import cn.bytelove.notes.domain.ContentKind;
+import cn.bytelove.notes.domain.Visibility;
+import cn.bytelove.notes.repo.ContentItemRepository;
+import cn.bytelove.notes.web.AgentController;
+import org.springframework.security.core.Authentication;
+import java.lang.reflect.Proxy;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.*;
+import java.util.concurrent.*;
+import org.springframework.web.server.ResponseStatusException;
+
+public class GraphCheck {
+    static final ObjectMapper mapper = new ObjectMapper();
+    static final List<Map<String,Object>> defs = List.of("search_notes", "read_note", "create_note").stream()
+            .map(name -> Map.<String,Object>of("type","function", "function",
+                    Map.of("name", name, "description", name, "parameters", Map.of("type","object")))).toList();
+
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+
+    static void run(GraphClient graph, String prompt, boolean stream, int turns) throws Exception {
+        List<String> invoked = new ArrayList<>();
+        List<Long> tokens = new ArrayList<>();
+        StringBuilder deltas = new StringBuilder();
+        ChatStream.Progress progress = (type, text) -> {
+            check(!text.contains("fixture-only"));
+            if (type.equals("delta")) deltas.append(text);
+        };
+        String model = prompt.endsWith("pro") ? "deepseek-v4-pro" : "deepseek-flash";
+        try {
+            var reply = graph.answer("fixture-" + prompt, model,
+                    List.of(Map.of("role","system","content","system"),Map.of("role","user","content",prompt)),
+                    defs, 6, calls -> {
+                        List<Map<String,Object>> results = new ArrayList<>();
+                        for (var c : calls) {
+                            var f = c.get("function");
+                            check(mapper.readTree(f.get("arguments").asText()).get("query").asText().equals("测试"));
+                            invoked.add(f.get("name").asText());
+                            var id = c.get("id").asText();
+                            results.add(Map.of("role","tool","tool_call_id",id,"content","result-" + id));
+                        }
+                        return results;
+                    }, stream ? progress : null, event -> tokens.add(event.path("usage").path("total_tokens").asLong()));
+            if (turns == 0) { check(reply == null && invoked.isEmpty()); return; }
+            check(tokens.equals(Collections.nCopies(turns,15L)));
+            if (turns == 6) { check(invoked.size() == 12); return; }
+            check(reply.equals("回答" + prompt) && (!stream || reply.contentEquals(deltas)));
+            if (turns == 3) check(invoked.equals(List.of("search_notes","read_note","create_note")));
+            else check(invoked.isEmpty());
+        } catch (ResponseStatusException e) {
+            check(invoked.isEmpty() && (prompt.equals("invalid") ||
+                    prompt.equals("error") && e.getReason().contains("401")));
+        }
+    }
+    static void controller(GraphClient graph) throws Exception {
+        ContentItem original = new ContentItem(7L, ContentKind.NOTE, "fixture", "标题", "", "测试资料", Visibility.PRIVATE) {
+            @Override public Long getId() { return 17L; }
+        };
+        var items = (ContentItemRepository) Proxy.newProxyInstance(GraphCheck.class.getClassLoader(),
+                new Class<?>[]{ContentItemRepository.class}, (proxy, method, args) -> {
+                    check(args[0].equals(7L));
+                    return switch (method.getName()) {
+                        case "findByOwnerIdAndSlug" -> Optional.of(original);
+                        case "findAgentRelated" -> List.of();
+                        default -> throw new AssertionError("Unexpected write or query " + method.getName());
+                    };
+                });
+        var viewers = new ViewerService(null) {
+            @Override public Viewer current(Authentication auth) { return new Viewer(7L, false, true); }
+        };
+        var placement = new AgentNotePlacement(null, mapper) {
+            @Override public String prompt(long id) { return "fixture"; }
+        };
+        var controller = new AgentController(items, null, mapper, viewers, null, null, null, null, null, null,
+                placement, null, null, new AgentNoteContext(items, null), null, null, null, graph);
+        var upstream = AgentController.class.getDeclaredField("upstream");
+        upstream.setAccessible(true);
+        upstream.set(controller, "https://api.deepseek.com/chat/completions");
+        var msg = new AgentController.Msg("user", mapper.valueToTree("controller"));
+        var result = mapper.valueToTree(controller.chat("fixture-controller", null,
+                new AgentController.ChatIn(List.of(msg), "fixture", "deepseek-flash", null)));
+        check(result.path("reply").asText().equals("回答controller"));
+        check(result.path("sources").size() == 1 && result.path("tools").size() == 3);
+        check(result.path("billedPrompt").asLong() == 30 && result.path("billedCompletion").asLong() == 15);
+        var draft = result.path("proposals").path(0);
+        check(draft.path("body").asText().equals("新草稿") && draft.path("oldBody").asText().equals(original.getBody()));
+        check(original.getBody().equals("测试资料") && draft.path("action").asText().equals("update"));
+    }
+    public static void main(String[] args) throws Exception {
+        int port = Integer.parseInt(args[0]);
+        var graph = new GraphClient(mapper, System.getenv("NOTES_GRAPH_SECRET"), port);
+        run(new GraphClient(mapper, "", 0), "disabled", true, 0);
+        run(new GraphClient(mapper, "incorrect".repeat(8), port), "fallback", true, 0);
+        run(graph, "plain", true, 1);
+        run(graph, "plain-pro", false, 1);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = pool.submit(() -> {run(graph, "tools", true, 3); return null;});
+            var b = pool.submit(() -> {run(graph, "tools-pro", false, 3); return null;});
+            a.get(); b.get();
+        }
+        run(graph, "limit", true, 6);
+        run(graph, "invalid", true, -1);
+        run(graph, "error", true, -1);
+        controller(graph);
+        System.out.println("PASS Graph bridge + ChatDeepSeek + LangGraph, isolated local fixture");
+    }
+}

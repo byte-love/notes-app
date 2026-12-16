@@ -23,6 +23,7 @@ import cn.bytelove.notes.service.PlazaCatalog.Topic;
 import cn.bytelove.notes.service.QuestionFigures;
 import cn.bytelove.notes.service.StudySourcePages;
 import cn.bytelove.notes.service.ChatStream;
+import cn.bytelove.notes.service.GraphClient;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -126,6 +127,7 @@ public class AgentController {
     private final LearningCatalog learning;
     private final NoteCheck noteCheck;
     private final DomainClassifier classifier;
+    private final GraphClient graph;
     private final ObjectMapper mapper;
     private final ViewerService viewers;
     private final TagService tags;
@@ -145,7 +147,9 @@ public class AgentController {
                            ViewerService viewers, TagService tags, CategoryService categories,
                            ExploreSearchService explore, PhotoJobs photoJobs, QuestionFigures questionFigures,
                            StudySourcePages studySourcePages, AgentNotePlacement placement, PlazaCatalog catalog,
-                           NoteSemanticSearch semanticSearch, AgentNoteContext noteContext, LearningCatalog learning, NoteCheck noteCheck, DomainClassifier classifier) {
+                           NoteSemanticSearch semanticSearch, AgentNoteContext noteContext, LearningCatalog learning, NoteCheck noteCheck,
+                           DomainClassifier classifier, GraphClient graph) {
+        this.graph = graph;
         this.classifier = classifier;
         this.items = items;
         this.jdbc = jdbc;
@@ -408,8 +412,71 @@ public class AgentController {
 
         List<Map<String, Object>> made = new ArrayList<>();
         List<String> toolsUsed = new ArrayList<>();
-        boolean checkedRelated = false;
-        int searches = 0;
+        class TurnTools implements GraphClient.Tools {
+            private boolean checkedRelated;
+            private int searches;
+
+            @Override public List<Map<String, Object>> execute(JsonNode calls) throws Exception {
+                List<Map<String, Object>> results = new ArrayList<>();
+                // Parallel tool calls in the same round share a scope; widening requires the model
+                // to have received the related results before it asks to search again.
+                ContentItem searchScope = checkedRelated ? null : current;
+                for (JsonNode call : calls) {
+                    String id = call.path("id").asText("");
+                    String name = call.path("function").path("name").asText("");
+                    JsonNode args = parseArgs(call.path("function").path("arguments").asText("{}"));
+                    boolean searchWeb = "search_web".equals(name);
+                    if (progress != null) {
+                        String status = switch (name) {
+                            case "search_web" -> "正在联网查找资料…";
+                            case "search_notes" -> searchScope == null ? "正在搜索我的笔记…" : "正在查找引用页和关联笔记…";
+                            default -> "正在处理笔记…";
+                        };
+                        progress.emit("status", status);
+                    }
+                    Map<String, Object> result;
+                    if (searchWeb) {
+                        result = ++searches <= 3 ? webSearch(key, args.path("query").asText(""), sources)
+                                : Map.of("error", "本轮检索已结束，请根据已有结果回答。");
+                    } else {
+                        result = runTool(name, args, userId, made, sources, searchScope);
+                        if (searchScope != null && "search_notes".equals(name)
+                                && !args.path("query").asText("").isBlank()) checkedRelated = true;
+                    }
+                    if (!toolsUsed.contains(name)) {
+                        toolsUsed.add(name);
+                    }
+                    Map<String, Object> toolMsg = new LinkedHashMap<>();
+                    toolMsg.put("role", "tool");
+                    toolMsg.put("tool_call_id", id);
+                    toolMsg.put("content", mapper.writeValueAsString(result));
+                    results.add(toolMsg);
+                }
+                return results;
+            }
+        }
+        var tools = new TurnTools();
+        String reply = null;
+        // Keep photos and custom upstream configurations on their existing paths.
+        if (!imageHistory && "https://api.deepseek.com/chat/completions".equals(upstream)
+                && Set.of("deepseek-flash", "deepseek-v4-pro").contains(modelName)) {
+            reply = graph.answer(key, modelName, apiMessages, toolDefs(), MAX_ROUNDS, tools, progress, usage::record);
+        }
+        if (reply == null) reply = javaAnswer(key, modelName, apiMessages, tools, progress, usage);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("reply", reply);
+        out.put("proposals", made);
+        out.put("tools", toolsUsed);
+        out.put("sources", sources.values());
+        out.put("contextLimit", CONTEXT_LIMIT);
+        out.put("model", modelName);
+        usage.includeIn(out);
+        return out;
+    }
+
+    private String javaAnswer(String key, String modelName, List<Map<String, Object>> apiMessages,
+                              GraphClient.Tools tools, ChatStream.Progress progress, Usage usage) throws Exception {
         String reply = "";
         StringBuilder visible = new StringBuilder();
         for (int round = 0; round < MAX_ROUNDS; round++) {
@@ -443,51 +510,9 @@ public class AgentController {
             assistant.put("tool_calls", mapper.convertValue(calls, List.class));
             apiMessages.add(assistant);
 
-            // Parallel tool calls in the same round share a scope; widening requires the model
-            // to have received the related results before it asks to search again.
-            ContentItem searchScope = checkedRelated ? null : current;
-            for (JsonNode call : calls) {
-                String id = call.path("id").asText("");
-                String name = call.path("function").path("name").asText("");
-                JsonNode args = parseArgs(call.path("function").path("arguments").asText("{}"));
-                boolean searchWeb = "search_web".equals(name);
-                if (progress != null) {
-                    String status = switch (name) {
-                        case "search_web" -> "正在联网查找资料…";
-                        case "search_notes" -> searchScope == null ? "正在搜索我的笔记…" : "正在查找引用页和关联笔记…";
-                        default -> "正在处理笔记…";
-                    };
-                    progress.emit("status", status);
-                }
-                Map<String, Object> result;
-                if (searchWeb) {
-                    result = ++searches <= 3 ? webSearch(key, args.path("query").asText(""), sources)
-                            : Map.of("error", "本轮检索已结束，请根据已有结果回答。");
-                } else {
-                    result = runTool(name, args, userId, made, sources, searchScope);
-                    if (searchScope != null && "search_notes".equals(name)
-                            && !args.path("query").asText("").isBlank()) checkedRelated = true;
-                }
-                if (!toolsUsed.contains(name)) {
-                    toolsUsed.add(name);
-                }
-                Map<String, Object> toolMsg = new LinkedHashMap<>();
-                toolMsg.put("role", "tool");
-                toolMsg.put("tool_call_id", id);
-                toolMsg.put("content", mapper.writeValueAsString(result));
-                apiMessages.add(toolMsg);
-            }
+            apiMessages.addAll(tools.execute(calls));
         }
-
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("reply", progress == null ? reply : visible.toString().stripTrailing());
-        out.put("proposals", made);
-        out.put("tools", toolsUsed);
-        out.put("sources", sources.values());
-        out.put("contextLimit", CONTEXT_LIMIT);
-        out.put("model", modelName);
-        usage.includeIn(out);
-        return out;
+        return progress == null ? reply : visible.toString().stripTrailing();
     }
 
     private static boolean hasImages(JsonNode content) {

@@ -1,0 +1,23 @@
+[Unit]
+Description=Notes test chat graph (loopback only)
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/apps/notes-agent-dev
+EnvironmentFile=/etc/notes-app-dev/graph.env
+Environment=LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false
+ExecStart=/opt/apps/notes-agent-dev/.venv/bin/python -B -m uvicorn graph_service:app --host 127.0.0.1 --port 17994 --no-access-log --no-proxy-headers --ws websockets-sansio --ws-max-size 8388608 --limit-concurrency 16
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+LimitCORE=0
+MemoryMax=256M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

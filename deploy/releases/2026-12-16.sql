@@ -8,4 +8,12 @@ where not exists (
     where released_on = date '2026-12-16' and version = '1.13.1' and sort_order = 0
 );
 
+insert into changelog_entry (released_on, version, title, section, content, sort_order)
+select date '2026-12-16', '1.13.1', '笔记助手模型选择', '修复与优化',
+       '笔记助手的文字对话接入 LangChain 和 LangGraph，沿用原来的模型选择、笔记引用和草稿确认。新服务暂时无法连接时，由原有服务接手。', 1
+where not exists (
+    select 1 from changelog_entry
+    where released_on = date '2026-12-16' and version = '1.13.1' and sort_order = 1
+);
+
 commit;
