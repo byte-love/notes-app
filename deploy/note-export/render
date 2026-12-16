@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+export PATH=/usr/bin:/bin
+export LANG=C.UTF-8
+export PYTHONPATH="$PWD/packages" LD_LIBRARY_PATH="$PWD/lib/usr/lib/x86_64-linux-gnu"
+export FONTCONFIG_FILE="$PWD/fonts.conf" HOME=/nonexistent
+# No shell arguments supplied by the request. Drop privileges before reading the note.
+exec /usr/bin/setpriv --reuid=nobody --regid=nogroup --clear-groups --no-new-privs \
+  /usr/bin/prlimit --cpu=35 --as=629145600 --fsize=41943040 --core=0 -- \
+  /usr/bin/nice -n 10 /usr/bin/python3 -sB render.py

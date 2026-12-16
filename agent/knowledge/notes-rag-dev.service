@@ -1,0 +1,22 @@
+[Unit]
+Description=Reconcile only notes_test into its local knowledge index
+Requires=notes-vector-dev.service
+After=notes-vector-dev.service docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/apps/notes-rag-dev/sync.sh
+TimeoutStartSec=180
+LimitCORE=0
+CPUQuota=45%
+CPUWeight=10
+Nice=15
+MemoryMax=260M
+MemorySwapMax=32M
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+UMask=0077

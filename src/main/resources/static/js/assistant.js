@@ -13,14 +13,17 @@
     const bubbleThemes = { tide: '海盐蓝', journal: '方格手帐', jade: '青瓷' };
     const LOOK_KEY = 'agent-appearance:' + user;
 
+    // 版本号只用于展示。会话、计费与请求继续使用官方模型 ID。
     const MODELS = {
         'deepseek-flash': {
-            hint: '官方：更强、更快、更普惠；支持图片 · 输入 $0.15–0.30 / 输出 $0.60–1.20（每百万 tokens）；高峰价是非高峰的 2 倍',
+            label: 'DeepSeek V4.1 Flash · 1214',
+            hint: '支持文字和图片。deepseek-flash 随官方更新，当前为 12 月 14 日版。每百万 tokens 输入（未命中缓存）$0.15–0.30，输出 $0.60–1.20。',
             inPrice: 0.30,
             outPrice: 1.20,
         },
         'deepseek-v4-pro': {
-            hint: 'V4 系列旧旗舰（不支持图片）· 输入 $0.66–1.32 / 输出 $1.98–3.96（每百万 tokens）；高峰价是非高峰的 2 倍',
+            label: 'DeepSeek V4 Pro · 0813',
+            hint: 'deepseek-v4-pro 仅支持文字。对话上下文含图片时自动使用 Flash。每百万 tokens 输入（未命中缓存）$0.66–1.32，输出 $1.98–3.96。',
             inPrice: 1.32,
             outPrice: 3.96,
         },
@@ -231,6 +234,7 @@
     const iconCamera = svg('M3 7h4l2-3h6l2 3h4v13H3zM15 13.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z');
     const iconGallery = svg('M3 4h18v16H3zM3 16l5-5 4 4 3-3 6 5M16 8h.01');
     const iconFolder = svg('M3 6h7l2 3h9v11H3z');
+    const iconReference = svg('M6 4h12v17l-6-4-6 4zM9 8h6M9 12h4');
 
     const iconClose = svg('M6 6l12 12M18 6L6 18');
     const panel = document.createElement('section');
@@ -303,7 +307,6 @@
                 <div class="ai-ctx" hidden>
                     <span class="ai-ctx-label">当前引用</span>
                     <span class="ai-ctx-title"></span>
-                    <button type="button" class="ai-ctx-choose" aria-haspopup="dialog" aria-controls="ai-reference-picker">选择引用</button>
                     <button type="button" class="ai-ctx-x" aria-label="取消当前引用">${iconClose}</button>
                     <button type="button" class="ai-ctx-restore">引用当前页</button>
                 </div>
@@ -318,6 +321,7 @@
                             <button type="button" class="btn-quiet ai-picker ai-mobile-picker" data-picker="camera">${iconCamera}拍照</button>
                             <button type="button" class="btn-quiet ai-picker ai-mobile-picker" data-picker="gallery">${iconGallery}相册</button>
                             <button type="button" class="btn-quiet ai-picker ai-file" data-picker="file">${iconFolder}选择文件</button>
+                            <button type="button" class="btn-quiet ai-picker ai-ctx-choose" aria-haspopup="dialog" aria-controls="ai-reference-picker">${iconReference}<span>选择引用</span></button>
                         </div>
                         <button type="button" class="btn-quiet ai-send">发送</button>
                     </div>
@@ -710,7 +714,7 @@
     const ctxEl = panel.querySelector('.ai-ctx');
     const ctxLabel = ctxEl.querySelector('.ai-ctx-label');
     const ctxTitle = ctxEl.querySelector('.ai-ctx-title');
-    const ctxChoose = ctxEl.querySelector('.ai-ctx-choose');
+    const ctxChoose = panel.querySelector('.ai-ctx-choose');
     const ctxRemove = ctxEl.querySelector('.ai-ctx-x');
     const ctxRestore = ctxEl.querySelector('.ai-ctx-restore');
     const referencePicker = panel.querySelector('#ai-reference-picker');
@@ -750,6 +754,7 @@
     });
 
     const cancelRequest = () => {
+        voice?.reset();
         if (ctl) ctl.abort();
         ctl = null;
         reqId++;
@@ -1474,6 +1479,15 @@
     }
 
     /* ---------- 发送 / 停止 / 重试 ---------- */
+    const voice = user !== 'guide-demo' && window.NoteVoice ? window.NoteVoice({
+        panel, input, sendBtn, autoGrow, user,
+        busy: () => sending || preparing || !!chat.photoTask,
+        lastReply: () => {
+            const last = chat.messages.at(-1);
+            return last?.role === 'assistant' && typeof last.content === 'string' ? last.content : '';
+        }
+    }) : null;
+
     const post = async (url, body, headers) => {
         const call = () => fetch(url, {
             method: 'POST',
@@ -1503,6 +1517,7 @@
 
     const setSending = (v) => {
         sending = v;
+        voice?.sending(v);
         sendBtn.textContent = v ? '停止' : '发送';
         sendBtn.classList.toggle('stopping', v);
         if (v) downBtn.hidden = true;
@@ -1531,7 +1546,7 @@
         }
     }
 
-    const runRequest = async () => {
+    const runRequest = async (spoken = false) => {
         const target = chat;
         const my = ++reqId;
         setSending(true);
@@ -1572,6 +1587,7 @@
             const payload = {messages, assistantName:AssistantName.get(),
                 contextSlug:(lastMessage.reference === undefined ? selectedReference : lastMessage.reference)?.slug ?? null,
                 model:modelSel.value};
+            if (spoken) payload.voice = true;
             let data;
             if (photo) {
                 const task = target.photoTask ??= {requestId:App.photoRequestId(), startedAt:Date.now(), contextSlug:payload.contextSlug};
@@ -1603,10 +1619,14 @@
             }
             if (photo) delete target.photoTask;
             const reply = (data && data.reply) || '';
+            if (!reply.trim() && !data.proposals?.length) {
+                throw new Error('本次没有收到回答，请点「重新生成」或换个说法。');
+            }
             target.messages.push({ role: 'assistant', content: reply, sources: data.sources });
             if (bubble) renderReply(bubble, reply);
             else if (reply) bubble = append('assistant', reply);
             if (bubble) appendSources(bubble, data.sources);
+            if (spoken && reply && !signal.aborted) voice?.answer(reply);
             ((data && data.proposals) || []).forEach((p) => {
                 if (!target.pending.some((x) => x.id === p.id)) target.pending.push(p);
                 renderProposal(p);
@@ -1631,7 +1651,7 @@
                     delete target.photoTask;
                     saveChats();
                 }
-                if (partial && !target.photoTask && e.name !== 'AbortError') {
+                if (partial.trim() && !target.photoTask && e.name !== 'AbortError') {
                     target.messages.push({role:'assistant', content:partial});
                     saveChats();
                 }
@@ -1656,7 +1676,7 @@
     window.addEventListener('online', () => { if (!panel.hidden) resumePhoto(); });
 
     const send = async () => {
-        if (sending || preparing) return;
+        if (sending || preparing || voice?.recording()) return;
         if (chat.photoTask && hasKey()) { resumePhoto(); return; }
         if (!hasKey()) {
             renderKey();
@@ -1672,6 +1692,7 @@
         pendingImages.forEach((b) => blocks.push(b));
         const content = blocks.length === 1 && blocks[0].type === 'text' ? blocks[0].text : blocks;
 
+        const spoken = voice?.consume() || false;
         input.value = '';
         quote = null;
         renderQuote();
@@ -1689,7 +1710,7 @@
         }
         renderUserContent(content, reference);
         saveChats();
-        await runRequest();
+        await runRequest(spoken);
     };
 
     const regen = async () => {
@@ -1719,10 +1740,10 @@
     });
 
     /* ---------- 模型 ---------- */
-    Object.keys(MODELS).forEach((m) => {
+    Object.entries(MODELS).forEach(([id, model]) => {
         const opt = document.createElement('option');
-        opt.value = m;
-        opt.textContent = m;
+        opt.value = id;
+        opt.textContent = model.label;
         modelSel.appendChild(opt);
     });
 
@@ -1761,13 +1782,15 @@
     };
 
     const renderCtx = () => {
-        ctxEl.hidden = user === 'guide-demo';
         const active = !!selectedReference;
+        ctxChoose.hidden = user === 'guide-demo';
+        ctxEl.hidden = ctxChoose.hidden || (!active && !currentPage);
         ctxEl.classList.toggle('is-active', active);
         ctxLabel.hidden = ctxTitle.hidden = ctxRemove.hidden = !active;
         ctxTitle.textContent = ctxTitle.title = selectedReference?.title || '';
-        ctxChoose.textContent = active ? '更换' : '选择引用';
-        ctxChoose.setAttribute('aria-label', active ? '更换引用' : '选择引用');
+        const label = active ? '更换引用' : '选择引用';
+        ctxChoose.querySelector('span').textContent = label;
+        ctxChoose.setAttribute('aria-label', label);
         ctxRestore.hidden = active || !currentPage;
     };
 
@@ -1897,6 +1920,7 @@
     };
 
     const close = () => {
+        voice?.reset();
         showBubbles(false);
         if (referencePicker.open) referencePicker.close();
         panel.hidden = true;

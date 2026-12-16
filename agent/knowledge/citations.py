@@ -1,0 +1,105 @@
+"""Validate citation anchors against the actual turn's excerpts before emitting links."""
+import json
+import re
+import unicodedata
+
+
+def compact(text):
+    return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", text).casefold())
+
+
+class Citations:
+    def __init__(self, evidence):
+        self.texts = {}
+        self.web = set()
+        self.images = set()
+        self.image_cited = False
+        self.rejected = 0
+        for row in evidence:
+            # A bare heading or Markdown image URL cannot verify a claim.
+            text = re.sub(r"(?m)^#{1,6} .*|!\[.*?\]\(.*?\)", "", row["text"])
+            self.add(row["source"], text)
+            if row.get("image"):
+                self.images.add((str(row["source"]), compact(text)))
+        self.buffer = ""
+        self.previous = ""
+        self.last_ref = ""
+
+    def add(self, ref, text):
+        if text:
+            self.texts.setdefault(str(ref), []).append(compact(text))
+
+    def include_tools(self, results):
+        for result in results:
+            body = json.loads(result["content"])
+            if not isinstance(body, dict):
+                continue
+            rows = body.get("results")
+            for row in [body, *(rows if isinstance(rows, list) else [])]:
+                if not isinstance(row, dict) or not isinstance(row.get("source"), dict):
+                    continue
+                source = row["source"]
+                if source.get("url"):
+                    self.web.add(source["id"])
+                if source.get("path"):
+                    for field in ("body", "excerpt", "projectDetails", "annotations"):
+                        value = row.get(field)
+                        if isinstance(value, str):
+                            self.add(source["id"], value)
+
+    def citation(self, ref, quote):
+        if ref in self.web:
+            return "[" + ref + "]"
+        texts = self.texts.get(ref, ())
+        if quote is not None:
+            key = compact(quote)
+            matches = [text for text in texts if 4 <= len(key) <= 32 and key in text]
+        else:
+            # Some models use the old [n] format. Require a shared literal phrase.
+            clause = re.split(r"[。！？\n]", self.previous.rstrip(" 。！？\n"))[-1]
+            words = compact(clause[-128:])
+            matches = [text for text in texts if any(words[i:i+5] in text for i in range(len(words)-4))]
+        if matches:
+            self.image_cited |= all((ref, text) in self.images for text in matches)
+            return "[" + ref + "]"
+        self.rejected += 1
+        return ""
+
+    def feed(self, chunk, final=False):
+        self.buffer += chunk
+        out = []
+        while self.buffer:
+            start = re.search(r"[〔\[]", self.buffer)
+            if not start:
+                self.last_ref = ""
+                out.append(self.buffer)
+                self.previous = (self.previous + self.buffer)[-200:]
+                self.buffer = ""
+                break
+            prefix = self.buffer[:start.start()]
+            if prefix:
+                self.last_ref = ""
+            out.append(prefix)
+            self.previous = (self.previous + prefix)[-200:]
+            self.buffer = self.buffer[start.start():]
+            marker = self.buffer[0]
+            end = self.buffer.find("〕" if marker == "〔" else "]")
+            if end < 0 and not final and len(self.buffer) < 80 and "\n" not in self.buffer:
+                break
+            match = re.fullmatch(r"([1-9]\d{0,2})(?:[|｜]([^\n]*))?", self.buffer[1:end]) if end > 0 else None
+            # Preserve ordinary array accesses and code blocks.
+            literal = marker == "[" and (self.previous.endswith(("]", ")")) or
+                      re.search(r"[A-Za-z0-9_]$", self.previous) or self.previous.count("~~~") % 2
+                      or self.previous.count("\x60") % 2)
+            if match and not literal:
+                link = self.citation(*match.groups())
+                if link and link != self.last_ref:
+                    out.append(link)
+                    self.last_ref = link
+                self.buffer = self.buffer[end+1:]
+            else:
+                self.last_ref = ""
+                self.previous = (self.previous + marker)[-200:]
+                out.append(marker)
+                self.buffer = self.buffer[1:]
+        return "".join(out)

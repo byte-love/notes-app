@@ -29,6 +29,13 @@
                     <span class="search-status" role="status"></span>
                 </div></div>
             <a class="desk-create" th:if="${hasDirectory or shelfScope != null}" th:href="@{/write(kind=${kind.name()},category=${categorySlug})}" th:title="${writeCategoryName != null ? '在「' + writeCategoryName + '」写笔记' : '写笔记'}"><span th:if="${writeCategoryName != null}" th:text="${'在「' + writeCategoryName + '」'}"></span>写笔记</a>
+            <button th:if="${mineTabsOwned}" class="desk-archives" type="button" data-archives
+                    aria-label="批量导出与备份" title="批量导出与备份" aria-haspopup="dialog" aria-controls="note-archives">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+                </svg>
+            </button>
             <a class="btn-quiet note-semantic-entry" th:if="${navUser != null and @noteSemanticSearch.configured()}"
                th:href="@{/note-search}">语义搜索</a>
         </header>
@@ -133,6 +140,7 @@
 </div>
 
 <th:block th:if="${mineTabsOwned}">
+    <th:block th:replace="~{fragments/archives :: dialog(${archiveCategory})}"></th:block>
     <dialog class="lib-modal lib-confirm" id="lib-confirm" aria-labelledby="lib-confirm-title" aria-describedby="lib-confirm-text">
         <header><h2 id="lib-confirm-title">一起移入回收站？</h2><button th:replace="~{fragments/library :: close}"></button></header>
         <form method="dialog" class="lib-content">

@@ -66,7 +66,7 @@ window.App = (() => {
         if (res.status !== 204) throw new Error('正文保存失败');
         let offset = 0;
         while (offset < body.length && body[offset] === previous[offset]) offset++;
-        document.dispatchEvent(new CustomEvent('note-saved', {detail:{offset}}));
+        document.dispatchEvent(new CustomEvent('note-saved', {detail:{offset, previous, body}}));
     };
 
     const esc = (value) => String(value == null ? '' : value)

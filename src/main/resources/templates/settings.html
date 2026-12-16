@@ -132,6 +132,7 @@
                 <input type="text" name="name" maxlength="40" placeholder="新分类" aria-label="新分类名">
                 <button type="submit" class="cat-btn">新建</button>
             </form>
+            <button type="button" class="cat-btn" data-archives aria-haspopup="dialog">批量导出与备份</button>
         </section>
         <section sec:authorize="isAuthenticated()" class="settings-card" id="account-recovery">
             <h2>账号找回</h2>
@@ -152,6 +153,7 @@
     </div>
 </main>
 
+<th:block th:if="${myCategories != null}"><th:block th:replace="~{fragments/archives :: dialog(-1)}"></th:block></th:block>
 <footer th:replace="~{fragments/layout :: foot}"></footer>
 <script th:src="${@uiAssets.url('js/settings.js')}" defer></script>
 </body>

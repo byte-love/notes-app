@@ -1,0 +1,43 @@
+#note-archives {
+    --blue:var(--ui-accent,#2555dd);
+    box-sizing:border-box; width:min(500px,94vw); padding:clamp(16px,4vw,26px);
+    max-height:92dvh; overflow:auto; border:1px solid var(--line); border-radius:18px;
+    background:var(--doc-bg); color:var(--fg); font:14px/1.55 var(--sans);
+    box-shadow:0 18px 70px #0e213235;
+}
+#note-archives::backdrop { background:#0c192c55 }
+#note-archives [hidden] { display:none }
+#note-archives h2 { font-size:21px; margin:0 0 14px }
+#note-archives fieldset { min-width:0; margin:0; border:0; padding:0 }
+#note-archives label, #note-archives .archive-checks, #note-archives .archive-actions {
+    display:flex; align-items:center; gap:7px; cursor:pointer; flex-wrap:wrap;
+}
+#note-archives input, #note-archives progress { accent-color:var(--blue); margin:0 }
+#note-archives :is([type=checkbox],[type=radio]) { width:16px; height:16px; flex:none }
+#note-archives .archive-modes { display:grid; grid-template-columns:1fr 1fr; gap:10px }
+#note-archives :is(.archive-modes label,select,input[type=search],input[type=password],button,a) {
+    background:var(--doc-bg); border:1px solid var(--line); border-radius:10px;
+    color:var(--fg); font:inherit; padding:9px 12px; box-sizing:border-box; min-width:0;
+}
+#note-archives .archive-modes label { justify-content:center; font-weight:650; padding-inline:5px }
+#note-archives .archive-modes label:has(:checked) { background:color-mix(in srgb,var(--blue) 7%,var(--doc-bg)); border-color:var(--blue) }
+#note-archives .archive-field { margin:14px 0; font-weight:600; gap:14px }
+#note-archives select { flex:1; font-weight:400; text-overflow:ellipsis; cursor:pointer }
+#note-archives :is([type=search],[type=password],progress) { width:100%; margin-bottom:8px }
+#archive-password, #note-archives progress { margin-top:14px }
+#archive-list { max-height:min(23dvh,180px); overflow:auto; margin-top:7px; border-block:1px solid var(--line); overscroll-behavior:contain }
+#archive-list label { padding:6px 4px; flex-wrap:nowrap; overflow-wrap:anywhere }
+#archive-list label:hover { background:var(--bg-2) }
+#archive-list small { margin-left:auto; color:var(--fg-2); flex:none; max-width:35% }
+#note-archives .archive-checks { gap:8px 16px }
+#note-archives p { margin:12px 0; font-size:13px; color:var(--fg-2) }
+#note-archives [role=status] { background:var(--bg-2); padding:10px 12px; border-radius:9px; color:var(--fg); font-weight:550 }
+#note-archives [role=status].error { color:var(--danger) }
+#note-archives .archive-actions { justify-content:flex-end; gap:10px }
+#note-archives .archive-actions :is(button,a) { font-weight:600; cursor:pointer; text-decoration:none; padding-inline:16px }
+#note-archives .archive-actions :is(button[type=submit],a) { background:var(--action-fill,#2555dd); color:white; border-color:transparent }
+#note-archives :is(button,a,.archive-modes label):hover { border-color:var(--blue); filter:brightness(.96) }
+#note-archives :is(button,a,.archive-modes label):active { filter:brightness(.9) }
+#note-archives :focus-visible { outline:2px solid var(--blue); outline-offset:2px }
+#note-archives button:disabled { opacity:.6; cursor:default }
+.settings-categories [data-archives] { margin-top:12px }

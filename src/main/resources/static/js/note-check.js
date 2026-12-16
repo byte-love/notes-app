@@ -271,7 +271,37 @@
             else sessionStorage.removeItem(storage);
         } catch {}
     }
-    function schedule(slug, offset=0, delay=1600) {
+    // 只比较正文，忽略 Markdown 排版、链接地址和列表编号。原文仍由编辑器照常保存。
+    const prose = text => text.replace(/^[ \t]*\d+[.)][ \t]+/gm, '')
+        .replace(/\]\([^()\n]*\)/g, ']').replace(/[^\p{L}\p{N}]/gu, '');
+    const minChanges = 20, idleMs = 60000;
+    function substantial(a, b) {
+        if (a === b) return false;
+        if (Math.abs(a.length - b.length) >= minChanges) return true;
+        let start = 0, endA = a.length, endB = b.length;
+        while (start < endA && a[start] === b[start]) start++;
+        while (endA > start && endB > start && a[endA-1] === b[endB-1]) { endA--; endB--; }
+        const m = endA - start, n = endB - start;
+        if (Math.max(m, n) < minChanges) return false;
+        // 只算阈值以内的编辑距离，避免两处分散的错字被视为整段重写。
+        const row = new Uint32Array(n + 1);
+        for (let j = 0; j <= n; j++) row[j] = j;
+        for (let i = 1; i <= m; i++) {
+            const left = Math.max(1, i - minChanges + 1), right = Math.min(n, i + minChanges - 1);
+            let diagonal = row[left - 1], best = minChanges;
+            row[left - 1] = left === 1 ? i : minChanges;
+            for (let j = left; j <= right; j++) {
+                const above = row[j];
+                row[j] = Math.min(above + 1, row[j-1] + 1, diagonal + (a[start+i-1] !== b[start+j-1]));
+                diagonal = above;
+                best = Math.min(best, row[j]);
+            }
+            if (best >= minChanges) return true;
+        }
+        return row[n] >= minChanges;
+    }
+    let editing;
+    function schedule(slug, offset=0, delay=1600, edit) {
         if (!slug) return;
         const stamp = ++generation;
         clearTimeout(timer);
@@ -290,6 +320,19 @@
                 error.hidden = false;
             } else invalidate();
         }
+        // 小改也使旧摘录失效。只在当前页面的内存中累计净变化，实际展示后才停止提醒。
+        const bodySave = typeof edit?.body === 'string' && typeof edit.previous === 'string';
+        if (bodySave) {
+            const now = Date.now();
+            if (!editing || editing.slug !== slug || now - editing.time >= idleMs) {
+                editing = {slug, baseline:prose(edit.previous), shown:false};
+            }
+            editing.time = now;
+            if (editing.shown || !substantial(editing.baseline, prose(edit.body))) {
+                remember(null);
+                return;
+            }
+        }
         offset = Math.min(200000,Math.max(0,Number(offset)||0));
         remember({slug,offset,time:Date.now()});
         timer = setTimeout(async () => {
@@ -306,6 +349,10 @@
                 remember(null);
                 saved = {slug,offset,data};
                 renderHint();
+                if (bodySave && editing?.slug === slug) {
+                    if (data.choices.length) editing.shown = true;
+                    else editing = null;
+                }
             } catch {
                 if (stamp !== generation) return;
                 remember(null);
@@ -318,7 +365,7 @@
         }, delay);
     }
     document.addEventListener('note-saved', event => {
-        schedule(event.detail?.slug || page?.noteSlug,event.detail?.offset);
+        schedule(event.detail?.slug || page?.noteSlug,event.detail?.offset,1600,event.detail);
     });
     if (panel.dataset.saved) schedule(panel.dataset.saved,panel.dataset.offset,0);
     else {

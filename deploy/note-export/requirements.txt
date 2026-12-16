@@ -1,0 +1,6 @@
+weasyprint==66.0
+pygments==2.19.2
+ziamath==0.12
+lxml==6.2.1
+pillow==13.0.0
+pydyf==0.13.0

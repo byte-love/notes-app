@@ -39,14 +39,14 @@ function load() {
     get('[data-note-slug]').dataset = {noteSlug:'note', noteTitle:'当前'};
     get('meta[name="user-name"]').content = 'test';
     get('#nc-report').hidden = true;
-    let onSave, seq = 0;
+    let onSave, seq = 0, now = 100000;
     const document = {
         body:new Element(), querySelector:q => q.startsWith('.doc-head') ? null : get(q),
         createElement:() => new Element(),
         addEventListener(type, cb) { if (type === 'note-saved') onSave = cb; },
     };
     vm.runInNewContext(source, {
-        document, App:{root:'/app', csrf:() => ''}, localStorage:{getItem:() => 'test-only'},
+        document, Date:{now:() => now}, App:{root:'/app', csrf:() => ''}, localStorage:{getItem:() => 'test-only'},
         sessionStorage:{setItem:(k,v) => storage.set(k,v), getItem:k => storage.get(k), removeItem:k => storage.delete(k)},
         setTimeout(fn) { jobs.set(++seq, fn); return seq; },
         clearTimeout:id => jobs.delete(id),
@@ -55,6 +55,9 @@ function load() {
     const card = () => document.body.children.find(n => !n.removed);
     return {
         calls, get, card, storage,
+        edit:(previous, body, offset = 0) => onSave({detail:{previous, body, offset}}),
+        pending:() => jobs.size,
+        advance:ms => { now += ms; },
         save:(offset, slug) => onSave({detail:{offset, slug}}),
         run() {
             assert.equal(jobs.size, 1);
@@ -65,6 +68,51 @@ function load() {
         click:label => card().all().find(n => n.textContent === label).onclick(),
     };
 }
+
+test('回车、空格、排版、分散的错别字均静默，主动检查仍可查找', async () => {
+    const c = load(), text = '正文里的知识点'.repeat(100);
+    c.edit(text, '## **正文**\n\n' + text.slice(2) + '  ');
+    c.edit(text, '改' + text.slice(1,-1) + '字');
+    assert.equal(c.pending(), 0);
+    assert.equal(c.storage.size, 0);
+    c.get('.check-open').onclick();
+    assert.equal(c.calls.length, 1);
+    assert.ok(!('X-Agent-Key' in c.calls[0].headers));
+});
+
+test('多次小段输入累计触发，连续编辑只提示一次，停手一分钟后重新判断', async () => {
+    const c = load(), line = '一二三四五六七八九十';
+    c.edit('',line);
+    assert.equal(c.pending(), 0);
+    c.edit(line,line.repeat(2),10);
+    assert.equal(c.pending(), 1);
+    assert.ok(![...c.storage.values()][0].includes(line));
+    const pending = c.run();
+    c.calls[0].resolve(response(sample()));
+    await pending;
+    assert.ok(c.card());
+    c.click('×');
+    c.advance(50000);
+    c.edit(line.repeat(2),line.repeat(6));
+    c.advance(11000);
+    c.edit(line.repeat(6),line.repeat(9));
+    assert.equal(c.pending(), 0);
+    c.advance(60000);
+    c.edit(line.repeat(9),'甲'.repeat(20) + line.repeat(7));
+    assert.equal(c.pending(), 1);
+});
+
+test('撤回大段编辑会取消提醒，过期请求不能恢复卡片', async () => {
+    const c = load(), extra = '补充'.repeat(20);
+    c.edit('原文','原文'+extra);
+    const pending = c.run();
+    c.edit('原文'+extra,'原文');
+    c.calls[0].resolve(response(sample()));
+    await pending;
+    assert.equal(c.card(), undefined);
+    assert.equal(c.pending(), 0);
+    assert.equal(c.storage.size, 0);
+});
 
 test('连续保存只查最后一次，不带密钥，确认后只发一次', async () => {
     const c = load();

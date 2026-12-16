@@ -1,0 +1,27 @@
+# 笔记助手的文字对话工作流
+
+仅在测试站开启。浏览器沿用 /app/api/agent/chat 和 /app/api/agent/chat/stream。Java 处理登录、当前笔记引用、最近 20 条消息和用户选择的模型。包含图片的对话、自定义上游、拍照识题、批改、检查更新及考考我仍走原路径。
+
+## 一次请求
+
+1. GraphClient 连到本机 127.0.0.1 的 /chat。Java 与 Python 使用随机请求编号和方向不同的 HMAC 校验彼此。只有握手成功后，Java 才发送这一轮的模型名、消息、工具定义和用户密钥。每次请求独立建连。Python 不接收浏览器 Cookie。测试站为符合条件的文字问题附上服务端登录用户编号，Python 只查询独立知识索引，业务库的实时权限与笔记版本由 Java 复核。详见[问答流程](knowledge/README.md)。
+2. LangChain 通过 ChatDeepSeek 绑定现有工具。保留 DeepSeek 工具调用后续轮次需要的 reasoning_content，只回传给模型。升级适配包时优先检查是否已原生支持该字段。
+3. LangGraph 的 model 节点负责调用模型，有工具请求时进入 tools 节点。整批调用经原连接回到 Java，同一轮检索共享引用范围。Java 按登录用户执行，返回带原始调用编号的结果。最多六轮允许调用工具，联网搜索上限仍由 Java 控制。若第六轮仍在调用工具，或正常停止却没有可见正文，summary 节点利用已有结果再生成一次回答。此步不绑定工具，单独计入用量，不能再次执行写入。仍无正文且没有待确认草稿时，返回可重试的错误。Java 备用路径执行相同限制。
+4. Java 按现有协议返回流式文本、引用、累计用量和待确认草稿。笔记新建与正文修改仍须在前端确认。第一期没有持久化图状态，刷新、停止和建议过期沿用原行为。
+
+## 验证
+
+Python 3.11 或 3.12，JDK 21。使用独立虚拟环境安装 agent/requirements.txt。按项目构建说明生成 target/classes 后，在仓库根目录执行以下命令。
+
+```sh
+JAVA_HOME=/path/to/jdk21 PYTHON=/path/to/venv/bin/python bash deploy/test-graph.sh
+```
+
+本地测试使用回环随机端口和合成数据，运行真实的 GraphClient、FastAPI、LangGraph、ChatDeepSeek 和站内控制器。测试上游由 test_server.py 模拟，不使用真实密钥。不要把测试入口作为常驻服务运行。
+
+## 测试站启用与回退
+
+- 在 /opt/apps/notes-agent-dev 的 .venv 中安装锁定版本，复制 graph_service.py 作为服务入口。当前 deploy/notes-agent-dev.service 依赖测试站的 Python 3.12 和已安装的知识库，按单进程运行，仅监听 127.0.0.1:17994。无需对外端口和反向代理。
+- /etc/notes-app-dev/graph.env 仅 root 可读。NOTES_GRAPH_SECRET 在服务器上随机生成，至少 32 字节，NOTES_GRAPH_PORT 与服务端口一致。仅测试站的两个 systemd 服务读取此文件。这里不放 DeepSeek Key。禁用外部追踪，不记录请求体和模型返回体。
+- 先启动 notes-agent-dev，检查 /health 返回 ready，再让 notes-app-dev 通过独立的 graph.conf 加载环境文件并发布 Java 包。新版本需复测消息、工具、模型和用量。服务状态由 systemd 及 Java 的 Graph chat complete 轮次日志核对。
+- 端口未配置或校验失败时，原 Java 模型调用仍能工作。派发后失败只提示重试，防止重复执行。紧急回退可先停 notes-agent-dev，持久关闭时从测试站 Java 服务移除 graph.conf 并重载、重启。需要还原应用时使用部署前备份的旧包。

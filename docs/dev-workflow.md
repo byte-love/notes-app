@@ -19,6 +19,8 @@
 
 ## 笔记语义搜索
 
+2026-12-16 的 RAG 2.1 索引、2.2 混合检索、2.3 重排和 2.4 查询改写与多路召回在测试站独立运行，参见[知识库运维与验收](../agent/knowledge/README.md)。下述配置属于原有搜索入口。部署后台检索模块时保持这些配置不变。
+
 配置 OpenAI 兼容的 Embedding 地址并在目标 PostgreSQL 数据库启用 pgvector 后，「我的笔记」显示「语义搜索」。站内助手的 `search_notes` 同时使用这套检索，命中时返回原文片段和可打开的引用。未配置 Embedding 时，助手继续走现有关键词检索。
 
 | 设置 | 含义 |
@@ -876,10 +878,9 @@ Java / SQL / JS / Python / Shell，其余默认 Java，猜出来写成 `language
   「上下文 8.2k / 1M · ≈$0.003」，超过 70% 变黄、90% 变红；价格按峰值价估算；
 - key 存 `localStorage` 的 `agent-key:<username>`（按账号分开，只在这台设备/浏览器里，换设备要重填）；
   首次使用显示「DeepSeek API Key」和获取链接，标题栏的钥匙图标可以随时更换或清空；
-  每次请求放 `X-Agent-Key`，服务端只在 `AgentController` 里拼到上游 `Authorization`，**不落库、不写日志**；
+  每次请求放 `X-Agent-Key`。启用[文字对话工作流](../agent/README.md)时，Java 在本机验证 Python 服务身份后将本次密钥交给 DeepSeek 适配器。其余路径仍由 Java 请求上游。密钥不落库、不写日志。
 - 删除会话走站内 `uiConfirm` 二次确认；`chat.pinned` 置顶，`search` 按标题过滤；
-- `POST /app/api/agent/chat` 带 `messages`、`contextSlug` 和 `model`；服务端把当前笔记正文（截断 8000 字）
-  拼进 system prompt，工具 `search_notes / read_note / create_note / update_note` 仍按 `owner_id` 过滤。
+- `POST /app/api/agent/chat` 和 `/app/api/agent/chat/stream` 带 `messages`、`contextSlug` 和 `model`。Java 把本轮引用资料拼入用户消息，工具 `search_notes / read_note / create_note / update_note` 仍按 `owner_id` 过滤。
   面板上没有「答疑 / 记一条」这些模式按钮，用户直接说需求；空会话时显示一条招呼语说明能做什么；
 - 写入不直接发生：`create_note` / `update_note` 只返回 proposal（内存 30 分钟），点「写入」才落库；
   update 前把旧版本写进 `content_revision(source='AGENT')`；

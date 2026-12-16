@@ -226,6 +226,9 @@
     let saving = false;
     let dirty = false;
     let lastSaved = toMarkdown();
+    document.addEventListener('before-note-export', event => {
+        if (dirty || saving) event.preventDefault();
+    });
 
     const save = async () => {
         clearTimeout(timer);

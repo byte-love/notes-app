@@ -38,7 +38,7 @@ for (const file of await readdir(dir)) {
 assert(checks.includes('--accent') && checks.includes('--sheet-accent'));
 console.log('PASS reading palette · ' + checks.length + ' colors');
 
-// Edit navigation must keep its visible button affordance on both reading pages.
+// Both reading pages reuse the edit action. The note keeps it inside More.
 const template = file => readFile(new URL('../../templates/' + file, dir), 'utf8');
 for (const file of ['project.html', 'detail.html']) {
     const page = await template(file);
@@ -62,6 +62,18 @@ console.log('PASS shared edit action · project and note');
 // Preview options are a subset of the themes supported on the next page load.
 const settings = await template('settings.html');
 const shelf = await template('list.html');
+const reader = await template('detail.html');
+const actions = reader.match(/id="doc-acts"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
+assert.equal(reader.match(/data-favorite=/g)?.length, 1);
+for (const control of ['editNote(', 'note-check :: open', 'data-favorite=', 'data-export-note']) {
+    assert(actions.includes(control), control + ' must be in the note menu');
+}
+assert.doesNotMatch(reader, /data-archives|fragments\/archives/);
+for (const page of [shelf, settings]) {
+    assert.equal(page.match(/\bdata-archives\b/g)?.length, 1);
+    assert.match(page, /fragments\/archives :: dialog/);
+}
+console.log('PASS note actions and batch export entry points');
 const palettes = Array.from(shelf.matchAll(/data-palette="([a-z]+)"/g), match => match[1]);
 assert(palettes.includes('light') && palettes.includes('blue') && new Set(palettes).size >= 5);
 assert.doesNotMatch(settings, /data-value="mist"|雾青/);

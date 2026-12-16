@@ -1,0 +1,54 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="dialog(category)">
+    <link rel="stylesheet" th:href="${@uiAssets.url('css/note-archives.css')}">
+    <dialog id="note-archives" aria-labelledby="archives-title" th:attr="data-url=@{/admin/note-archives},data-category=${category}">
+        <form autocomplete="off">
+            <h2 id="archives-title">批量导出与备份</h2>
+            <fieldset>
+                <legend hidden>选择用途</legend>
+                <div class="archive-modes">
+                    <label><input type="radio" name="mode" value="batch" checked>批量导出</label>
+                    <label><input type="radio" name="mode" value="backup">完整备份</label>
+                </div>
+                <div id="archive-batch">
+                    <label class="archive-field">导出范围<select name="scope">
+                        <option value="selected">自选笔记</option>
+                        <option value="all">全部主笔记</option>
+                    </select></label>
+                    <div id="archive-picker">
+                        <input name="keyword" type="search" placeholder="搜索标题或分类" aria-label="搜索标题或分类">
+                        <label><input type="checkbox" name="visible">全选搜索结果</label>
+                        <div id="archive-list"></div>
+                    </div>
+                    <label class="archive-field">文件格式<select name="format">
+                        <option value="md">Markdown · 离线编辑</option>
+                        <option value="pdf">PDF · 分享与打印</option>
+                    </select></label>
+                    <div class="archive-checks">
+                        <label><input type="checkbox" name="pictures" checked>包含图片</label>
+                        <label><input type="checkbox" name="annotations">个人注解</label>
+                        <label><input type="checkbox" name="privateText">隐藏文字</label>
+                    </div>
+                    <p id="archive-hint"></p>
+                </div>
+                <div id="archive-backup" hidden>
+                    <p>备份全部有效笔记、目录和补充卡片，包含 Markdown、原始正文、站内图片、试卷原图和分类、标签、星级、收藏等信息。</p>
+                    <p><strong>含隐藏文字和个人注解，请勿直接转发。</strong>不含回收站、历史版本、对话或评论。暂不支持一键恢复。</p>
+                    <label><input type="checkbox" name="encrypt">用密码保护 ZIP（AES-256）</label>
+                    <div id="archive-password" hidden>
+                        <input type="password" name="secret" autocomplete="new-password" minlength="10" maxlength="128" placeholder="设置 10 至 128 位密码" aria-label="备份密码">
+                        <input type="password" name="repeatSecret" autocomplete="new-password" maxlength="128" placeholder="再次输入密码" aria-label="确认备份密码">
+                        <p>密码无法找回。请使用 7-Zip 或 Keka 解压。</p>
+                    </div>
+                </div>
+            </fieldset>
+            <progress hidden aria-label="打包进度"></progress>
+            <p role="status"></p>
+            <div class="archive-actions">
+                <button type="button">取消</button>
+                <button type="submit">生成 ZIP</button>
+                <a hidden download>下载 ZIP</a>
+            </div>
+        </form>
+    </dialog>
+    <script th:src="${@uiAssets.url('js/note-archives.js')}" defer></script>
+</th:block>
