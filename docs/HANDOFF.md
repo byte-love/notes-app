@@ -1,5 +1,13 @@
 # 开发版交接
 
+## 2026-12-16 · 笔记助手第一期 Java + Python，仅测试站
+
+开发提交 2cb5be9，测试站在 1.13.1 下补记第二条。文字对话由 LangChain ChatDeepSeek 和 LangGraph 调度，Java 处理用户、引用、工具、用量和草稿确认。前端、图片与专项学习功能未变。新服务派发前不可用时由 Java 接手，派发后不自动重试。部署、依赖、回退及测试方法见 [agent/README.md](../agent/README.md)。
+
+测试环境 notes-agent-dev 仅监听 127.0.0.1:17994，notes-app-dev 已加载配置。两个服务运行正常，验证内部双向握手和到上游的无效凭据 401。开发机与测试机均通过模拟上游的 Java、Python 联调，包括流式与普通回答、双模型并发、三轮检索及读取和修改草稿、引用与用量、六轮上限、错误与回退。登录测试站核验了助手、模型、引用窗口和更新日志。未使用真实 Key 进行付费推理，真实回答质量和延迟待验证。
+
+测试包 SHA-256 为 f69e4571a20177dbf03b841a275780d3ff8404d8c59597f079e1604114d96971。旧包和测试日志备份在 /srv/backup/releases/graph-dev-f69e4571a201。正式站未发布，正式部署时须单独配置配套服务和环境，单独替换 Java 包默认沿用旧路径。
+
 ## 2026-12-16 · 笔记助手显示 DeepSeek 版本，仅测试站
 
 开发提交 c47a24f、a438b2c。依据 [官方更新日志](https://api-docs.deepseek.com/zh-cn/updates/) 和 [模型列表](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)，对话菜单标明 V4.1 Flash · 1214 和 V4 Pro · 0813。展示版本随官方发布手动核对，实际调用与偏好存储沿用 deepseek-flash 和 deepseek-v4-pro，含图片时沿用 Flash。测试站已登记 1.13.1，正式发布时同步 deploy/releases/2026-12-16.sql。
