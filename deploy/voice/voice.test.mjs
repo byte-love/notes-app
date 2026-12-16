@@ -28,7 +28,7 @@ for (const sampleRate of [16000,44100,48000]) {
     });
 }
 
-function fixture({permission=true,configured=true,connection=true,local=true}={}) {
+function fixture({permission=true,configured=true,connection=true,local=true,saved=''}={}) {
     const widgets={}, calls=[],spoken=[],listeners={};
     const el=(name)=>widgets[name]??={
         value:'',parentElement:{},dataset:{},checked:true,disabled:false,readOnly:false,
@@ -50,6 +50,7 @@ function fixture({permission=true,configured=true,connection=true,local=true}={}
     }
     const api={
         App:{root:'/app',csrf:()=> 'test',post:async url=>calls.push(url)},
+        localStorage:{getItem:()=>saved,setItem:(_,value)=>{saved=value;}},
         document:{currentScript:{dataset:{}},createElement:el,addEventListener:(name,cb)=>listeners[name]=cb},
         addEventListener(){},isSecureContext:true,AudioContext,AudioWorkletNode,
         AbortController,DOMException,setTimeout,clearTimeout,setInterval,clearInterval,performance,
@@ -135,7 +136,13 @@ test('no remote speech when local voice is unavailable',async()=>{
     assert.match(f.status.textContent,/本机中文语音/);
 });
 
-test('cloud preview uses a fixed clip, not the current reply',async()=>{
+test('restore only available voices, default to local for removed voices',()=>{
+    assert.equal(fixture({saved:'Chelsie'}).widgets.select.value,'');
+    assert.equal(fixture({saved:'Maia'}).widgets.select.value,'Maia');
+    assert.equal(fixture({saved:'Bunny'}).widgets.select.value,'Bunny');
+});
+
+test('every cloud voice previews a bundled clip without synthesizing the reply',async()=>{
     const f=fixture();
     await f.open();
     let url,stopped=false;
@@ -144,12 +151,18 @@ test('cloud preview uses a fixed clip, not the current reply',async()=>{
         play(){return Promise.resolve();}
         pause(){stopped=true;}
     };
-    f.widgets.select.value='Chelsie';
-    f.widgets.select.onchange();
-    f.widgets['.voice-preview'].onclick();
-    assert.equal(url,'/app/voice/Chelsie.mp3');
-    f.read.onclick();
-    assert(stopped);
+    const choices=Array.from(f.widgets.div.innerHTML.matchAll(/<option value="(\w+)">/g),m=>m[1]);
+    assert.deepEqual(choices,['Bunny','Stella','Nini','Bella','Momo','Vivian','Maia','Ethan']);
+    for(const id of choices){
+        stopped=false;
+        f.widgets.select.value=id;
+        f.widgets.select.onchange();
+        f.widgets['.voice-preview'].onclick();
+        assert.equal(url,'/app/voice/'+id+'.mp3');
+        assert(readFileSync(new URL('../../src/main/resources/static/voice/'+id+'.mp3',import.meta.url)).length>0);
+        f.read.onclick();
+        assert(stopped);
+    }
     assert(!f.calls.some(url=>url.endsWith('/speech')));
 });
 

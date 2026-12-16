@@ -120,4 +120,12 @@ where not exists (
     where released_on = date '2026-12-16' and version = '1.13.1' and sort_order = 14
 );
 
+insert into changelog_entry (released_on, version, title, section, content, sort_order)
+select date '2026-12-16', '1.13.1', '笔记助手模型选择', '修复与优化',
+       '语音面板新增萌小姬、少女阿月、邻家妹妹、萌宝、茉兔和十三，保留四月与晨煦。八款音色可用同一句话反复试听，不消耗云端朗读额度。', 15
+where not exists (
+    select 1 from changelog_entry
+    where released_on = date '2026-12-16' and version = '1.13.1' and sort_order = 15
+);
+
 commit;

@@ -35,7 +35,16 @@
         if (id) App.post(path+'/'+id+'/cancel',{}, {keepalive:true}).catch(()=>{});
     }
 
-    const voices = ['Chelsie','Maia','Ethan'];
+    const voices = new Map([
+        ['Bunny','萌小姬 · 俏皮'],
+        ['Stella','少女阿月 · 元气'],
+        ['Nini','邻家妹妹 · 软糯'],
+        ['Bella','萌宝 · 童声'],
+        ['Momo','茉兔 · 轻甜'],
+        ['Vivian','十三 · 率真'],
+        ['Maia','四月 · 温柔'],
+        ['Ethan','晨煦 · 清朗男声']
+    ]);
     function passages(text) {
         const list=[];
         let current='';
@@ -66,8 +75,8 @@
             '<button class="voice-read" type="button">朗读回答</button>'+
             '<div class="voice-tone"><select aria-label="朗读音色">'+
             '<option value="">本机语音</option><optgroup label="云端 · 朗读文字将发送给阿里云百炼">'+
-            '<option value="Chelsie">千雪 · 灵动</option><option value="Maia">四月 · 温柔</option>'+
-            '<option value="Ethan">晨煦 · 清朗男声</option></optgroup></select>'+
+            Array.from(voices, ([id,label])=>`<option value="${id}">${label}</option>`).join('')+
+            '</optgroup></select>'+
             '<button class="voice-preview" type="button">试听</button></div>'+
             '<label><input type="checkbox" checked>自动朗读</label>'+
             '<button class="voice-exit" type="button">收起</button></div>'+
@@ -79,7 +88,7 @@
         const tone=get('select'), preview=get('.voice-preview'), toneKey='agent-voice:'+user;
         try {
             const saved=localStorage.getItem(toneKey);
-            if (voices.includes(saved)) tone.value=saved;
+            if (voices.has(saved)) tone.value=saved;
         } catch {}
         let playback=null;
         let session=null, epoch=0, quota=null, draft=false, waiting=false, speech=null;

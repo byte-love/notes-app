@@ -9,7 +9,8 @@ public class SpeechCheck {
     public static void main(String[] args) throws Exception {
         var tts = new QwenSpeech(new ObjectMapper(), "", "");
         assert !tts.configured();
-        for (String id : new String[]{"Chelsie","Maia","Ethan"}) {
+        assert !QwenSpeech.valid("Chelsie","测试");
+        for (String id : new String[]{"Bunny","Stella","Nini","Bella","Momo","Vivian","Maia","Ethan"}) {
             assert QwenSpeech.valid(id, "测试");
             assert !QwenSpeech.valid(id, " ");
             assert !QwenSpeech.valid(id, "字".repeat(201));

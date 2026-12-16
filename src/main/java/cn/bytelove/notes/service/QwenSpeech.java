@@ -16,7 +16,8 @@ import java.util.Set;
 /** Return only PCM16 to the authenticated caller. Never forward signed audio URLs. */
 @Service
 public class QwenSpeech {
-    private static final Set<String> VOICES = Set.of("Chelsie", "Maia", "Ethan");
+    private static final Set<String> VOICES = Set.of(
+            "Bunny", "Stella", "Nini", "Bella", "Momo", "Vivian", "Maia", "Ethan");
     private final ObjectMapper mapper;
     private final String key;
     private final URI endpoint;
