@@ -1618,7 +1618,7 @@
             }
             if (photo) delete target.photoTask;
             const reply = (data && data.reply) || '';
-            if (spoken && !reply.trim() && !data.proposals?.length) {
+            if (!reply.trim() && !data.proposals?.length) {
                 throw new Error('本次没有收到回答，请点「重新生成」或换个说法。');
             }
             target.messages.push({ role: 'assistant', content: reply, sources: data.sources });
@@ -1650,7 +1650,7 @@
                     delete target.photoTask;
                     saveChats();
                 }
-                if (partial && !target.photoTask && e.name !== 'AbortError') {
+                if (partial.trim() && !target.photoTask && e.name !== 'AbortError') {
                     target.messages.push({role:'assistant', content:partial});
                     saveChats();
                 }

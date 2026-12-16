@@ -132,6 +132,9 @@ public final class GraphClient {
             String last = "";
             int rounds = 0;
             boolean awaitingTool = false;
+            boolean summarized = false;
+            boolean hasText = false;
+            boolean blankRound = false;
             boolean verified = false, registered = false;
             while (true) {
                 JsonNode event = mapper.readTree(inbox.read(ws, 130));
@@ -159,12 +162,23 @@ public final class GraphClient {
                     }
                     case "status" -> { if (progress != null) progress.emit("status", value); }
                     case "delta" -> {
+                        hasText |= !value.isBlank();
                         visible.append(value);
                         if (progress != null) progress.emit("delta", value);
                     }
                     case "round" -> {
-                        if (++rounds > limit || awaitingTool) throw new IOException("Unexpected model round");
+                        if (++rounds > limit || awaitingTool || summarized) throw new IOException("Unexpected model round");
                         awaitingTool = true;
+                        usage.accept(event);
+                        last = event.path("text").asText();
+                        blankRound = progress == null ? last.isBlank() : !hasText;
+                        hasText = false;
+                    }
+                    case "summary" -> {
+                        if (summarized || !(awaitingTool ? blankRound : rounds == limit))
+                            throw new IOException("Unexpected summary");
+                        summarized = true;
+                        awaitingTool = false;
                         usage.accept(event);
                         last = event.path("text").asText();
                     }
@@ -174,15 +188,16 @@ public final class GraphClient {
                         awaitingTool = false;
                         var result = tools.execute(calls);
                         ws.sendText(mapper.writeValueAsString(result), true).get(10, TimeUnit.SECONDS);
-                        if (rounds < limit && progress != null && !visible.isEmpty()) {
+                        if (progress != null && !visible.isEmpty()) {
                             visible.append("\n\n");
                             progress.emit("delta", "\n\n");
                         }
                     }
                     case "done" -> {
-                        if (rounds == 0 || (!awaitingTool && rounds != limit)) throw new IOException("Missing result");
-                        log.info("Graph chat complete, rounds={}", rounds);
-                        return progress == null ? last : visible.toString().stripTrailing();
+                        if (rounds == 0 || (!awaitingTool && !summarized)) throw new IOException("Missing result");
+                        String reply = progress == null ? last : visible.toString().stripTrailing();
+                        log.info("Graph chat complete, rounds={} summary={} blank={}", rounds, summarized, reply.isBlank());
+                        return reply;
                     }
                     case "error" -> {
                         int status = event.path("status").asInt();

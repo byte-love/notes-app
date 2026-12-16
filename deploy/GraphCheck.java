@@ -48,17 +48,20 @@ public class GraphCheck {
                         return results;
                     }, stream ? progress : null, event -> tokens.add(event.path("usage").path("total_tokens").asLong()));
             if (turns == 0) { check(reply == null && invoked.isEmpty()); return; }
+            if ("limit".equals(prompt)) {
+                System.out.printf("limit: rounds=%d, tools=%d, blank=%s%n", tokens.size(), invoked.size(), reply.isBlank());
+                check(invoked.size() == 12 && !reply.isBlank());
+            }
             check(tokens.equals(Collections.nCopies(turns,15L)));
-            if (turns == 6) { check(invoked.size() == 12); return; }
             check(reply.equals("回答" + prompt) && (!stream || reply.contentEquals(deltas)));
             if (turns == 3) check(invoked.equals(List.of("search_notes","read_note","create_note")));
-            else check(invoked.isEmpty());
+            else if (!"limit".equals(prompt)) check(invoked.isEmpty());
         } catch (ResponseStatusException e) {
             check(invoked.isEmpty() && (prompt.equals("invalid") ||
                     prompt.equals("error") && e.getReason().contains("401")));
         }
     }
-    static void controller(GraphClient graph) throws Exception {
+    static void controller(GraphClient graph, int port) throws Exception {
         ContentItem original = new ContentItem(7L, ContentKind.NOTE, "fixture", "标题", "", "测试资料", Visibility.PRIVATE) {
             @Override public Long getId() { return 17L; }
         };
@@ -91,6 +94,25 @@ public class GraphCheck {
         var draft = result.path("proposals").path(0);
         check(draft.path("body").asText().equals("新草稿") && draft.path("oldBody").asText().equals(original.getBody()));
         check(original.getBody().equals("测试资料") && draft.path("action").asText().equals("update"));
+        verifyBlankResponses(controller);
+        upstream.set(controller, "http://127.0.0.1:" + port + "/chat/completions");
+        verifyBlankResponses(controller);
+    }
+    static void verifyBlankResponses(AgentController controller) throws Exception {
+        var first = new AgentController.Msg("user", mapper.valueToTree("blank"));
+        var recovered = controller.chat("fixture-blank", null,
+                new AgentController.ChatIn(List.of(first), "fixture", "deepseek-flash", null, true));
+        check(recovered.get("reply").equals("回答blank"));
+        for (var test : List.of("stillblank", "markup")) {
+            var blank = new AgentController.Msg("user", mapper.valueToTree(test));
+            try {
+                controller.chat("fixture-" + test, null,
+                        new AgentController.ChatIn(List.of(blank), "fixture", "deepseek-flash", null, true));
+                throw new AssertionError("empty success");
+            } catch (ResponseStatusException e) {
+                check(e.getStatusCode().value() == 502 && e.getReason().contains("重新生成"));
+            }
+        }
     }
     public static void main(String[] args) throws Exception {
         int port = Integer.parseInt(args[0]);
@@ -104,10 +126,13 @@ public class GraphCheck {
             var b = pool.submit(() -> {run(graph, "tools-pro", false, 3); return null;});
             a.get(); b.get();
         }
-        run(graph, "limit", true, 6);
+        run(graph, "limit", true, 7);
+        run(graph, "limit", false, 7);
+        run(graph, "blank", true, 2);
+        run(graph, "blank", false, 2);
         run(graph, "invalid", true, -1);
         run(graph, "error", true, -1);
-        controller(graph);
+        controller(graph, port);
         System.out.println("PASS Graph bridge + ChatDeepSeek + LangGraph, isolated local fixture");
     }
 }

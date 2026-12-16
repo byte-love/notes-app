@@ -19,7 +19,17 @@ async def fixture(req: Request):
     prompt = messages[1]["content"].split("【本轮问题】")[-1].strip()
     assert req.headers["authorization"] == "Bearer fixture-" + prompt
     assert data["model"] == ("deepseek-v4-pro" if prompt.endswith("pro") else "deepseek-flash")
-    assert data["tool_choice"] == "auto" and data["tools"][0]["function"]["name"] == "search_notes"
+    final = not data.get("tools")
+    if final:
+        assert "tool_choice" not in data and "直接" in messages[0]["content"]
+        assert prompt in ("limit", "blank", "stillblank", "markup")
+        assert all(m["role"] != "tool" and "tool_calls" not in m for m in messages)
+        if prompt == "limit":
+            rows = json.loads(messages[-1]["content"].splitlines()[1])
+            assert len(rows) == 12 and rows[-1]["返回内容"] == "result-call11"
+            assert rows[-1]["查询词"] == "测试" and rows[-1]["序号"] == 12
+    else:
+        assert data["tool_choice"] == "auto" and data["tools"][0]["function"]["name"] == "search_notes"
     if prompt == "error":
         return Response(status_code=401, content='{"error":{"message":"test"}}')
     prev = [m for m in messages if m["role"] == "tool"]
@@ -37,7 +47,9 @@ async def fixture(req: Request):
         if len(prev) == 3:
             assert json.loads(prev[-1]["content"])["action"] == "update"
     tools = []
-    if prompt not in ("plain", "plain-pro") and (not prev or prompt == "limit"):
+    if final:
+        assert not prev
+    elif prompt not in ("plain", "plain-pro", "blank", "stillblank", "markup") and (not prev or prompt == "limit"):
         tools = ["search_notes", "read_note"]
     elif len(prev) == 2:
         tools = ["update_note" if prompt == "controller" else "create_note"]
@@ -50,9 +62,12 @@ async def fixture(req: Request):
     finish = "tool_calls" if calls else "stop"
     usage = dict(prompt_tokens=10, completion_tokens=5, total_tokens=15)
     common = dict(id="fixture", model=data["model"], created=1)
+    empty = prompt == "stillblank" or (prompt in ("blank", "markup") and not final)
     if not data.get("stream"):
-        msg = {"role": "assistant", "content": "" if calls else "回答" + prompt,
+        msg = {"role": "assistant", "content": "" if calls or empty else "回答" + prompt,
                "reasoning_content": "fixture-only", "tool_calls": calls}
+        if prompt == "markup" and final:
+            msg["content"] = "<｜｜DSML｜｜ calls>do not show"
         return dict(**common, object="chat.completion", usage=usage,
                     choices=[dict(index=0, message=msg, finish_reason=finish)])
 
@@ -71,7 +86,7 @@ async def fixture(req: Request):
                                              function=dict(name=fn["name"], arguments=args[:5]))]})
             if prompt != "invalid":
                 yield frame({"tool_calls": [dict(index=i, function=dict(arguments=args[5:]))]})
-        if not calls:
+        if not calls and not empty:
             yield frame({"content": "回答"})
             yield frame({"content": prompt})
         yield frame({}, finish)
