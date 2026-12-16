@@ -4,6 +4,7 @@ import json
 import unittest
 
 from chunks import markdown, passages
+from hybrid import HybridRetriever
 from indexer import Encoder, connect, run, search, snapshot
 
 
@@ -81,23 +82,42 @@ class Knowledge(unittest.TestCase):
                        "join job j using(owner_id,note_id,revision) where j.ready")
             self.assertEqual(3, run(db, original)["encoded"])
             self.assertEqual(0, run(db, original)["done"])
+            hybrid = HybridRetriever(self.encoder)
+
+            def lookup(uid, notes, q="缓存穿透"):
+                return hybrid.search(db, uid, notes, q)
+
+            for owner, expected in [(10, {33}), (20, {44}), (30, set()), (10, {33})]:
+                self.assertEqual(expected, {r[0] for r in lookup(owner, original)})
+            self.assertIn("缓存穿透", lookup(10, original)[0][3])
+            with self.assertRaises(ValueError):
+                lookup(0, original)
+            with self.assertRaises(ValueError):
+                lookup(10, original, " ")
             self.assertEqual({33}, {r[0] for r in search(db, 10, original, query)})
             self.assertEqual({44}, {r[0] for r in search(db, 20, original, query)})
             self.assertFalse(search(db, 30, original, query))
             changed = source(a | {"body": a["body"] + "方法"}, b)
+            self.assertFalse(lookup(10, changed))
             self.assertFalse(search(db, 10, changed, query))
             self.assertEqual(1, run(db, changed, factory=Broken)["errors"])
+            self.assertFalse(lookup(10, original))
             self.assertFalse(search(db, 10, original, query))
             self.assertEqual(0, run(db, changed)["done"])
             db.execute("update job set retry_at=now()")
             self.assertEqual(1, run(db, changed)["encoded"])
+            self.assertIn("方法", lookup(10, changed, "索引优化方法")[0][3])
             self.assertEqual(2, len(search(db, 10, changed, query)))
             labels = source(a | {"labels": ["新标签"]}, b)
+            self.assertFalse(lookup(10, labels, "新标签"))
+            self.assertFalse(lookup(10, source(b)))
             self.assertFalse(search(db, 10, labels, query))
             self.assertFalse(search(db, 10, source(b), query))
             self.assertEqual(1, run(db, source(b))["removed"])
+            self.assertFalse(lookup(10, changed))
             self.assertEqual(1, db.execute("select count(*) from passage").fetchone()[0])
             self.assertEqual(1, run(db, source(b | {"owner_id": 10}))["removed"])
+            self.assertFalse(lookup(20, source(b)))
 
 
 if __name__ == "__main__":

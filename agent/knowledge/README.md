@@ -1,6 +1,16 @@
-# RAG 2.1 测试站知识库
+# RAG 2.1–2.2 测试站知识库
 
-范围仅限独立索引和离线验证。测试站的 Java、对话服务、现有搜索配置、原有 note_search_chunk 表和页面均不依赖本服务。不要配置 NOTES_EMBEDDINGS_URL 来开启此索引。
+范围仅限独立索引、后台检索与离线验证。测试站的 Java、对话服务、现有搜索配置、原有 note_search_chunk 表和页面均不依赖本服务。不要配置 NOTES_EMBEDDINGS_URL 来开启此索引。
+
+## 2.2 混合检索
+
+在 2.1 测试目录安装 ranking.py、hybrid.py、evaluate.py、test_ranking.py、test_index.py 即可。无新依赖、端口或数据库迁移，不需重启。回退时恢复原评测及测试脚本，改用 indexer.search。独立索引的生成与更新方式不变。
+
+后台按需调用 HybridRetriever(encoder).search(db, owner, current, query, limit=15)。调用方负责从受信任的请求上下文确定账号，并提供最新的 snapshot 结果。返回笔记编号、段序号、元数据、原文、上下文和融合分。最终顺序包含同篇分散规则，不要按分数再次排序。
+
+- 向量取余弦距离最近的 20 段，正文 BM25 取 20 段，标题、节名、标签和个人标签匹配取 10 篇的代表段。中文按相邻双字切分，英文保留完整标识符并拆解复合名称。
+- RRF 对每路从 1 开始的名次累加权重除以 (5 + 名次)。语义和正文的权重为 1。完整查询匹配字段的权重为 1.5，长问句里包含某个完整字段的权重为 0.4。同篇前两段优先参与，更多段落用来补足剩余名额。
+- BM25 的词频和文档频率仅在当前账号的有效片段中计算。每个检索器仅在进程内缓存一份倒排索引。账号或可用版本集合变化后重建。初次查询包含构建时间，常规计时单独列出。取回原文时再次核对账号和版本。
 
 ## 数据流
 
@@ -45,10 +55,11 @@ rag_python() {
         PYTHONPATH="$PWD/usr/lib/python3/dist-packages:$PWD/lib" OPENBLAS_NUM_THREADS=1 \
         TOKENIZERS_PARALLELISM=false nice -n 15 /usr/bin/python3 -Bs "$@"
 }
+rag_python test_ranking.py -v
 rag_python test_index.py -v
 # 追加 --topics 可改用主题名做对照。
 docker exec -i notes-pg psql -XqAt -U notes -d notes_test -v ON_ERROR_STOP=1 <snapshot.sql |
-    rag_python evaluate.py "${TEST_OWNER_ID:?}"
+    rag_python evaluate.py "${TEST_OWNER_ID:?}" --compare
 ```
 
-baseline.tsv 固定 50 个技术问题和预期主题词。以标题、节名或片段命中对应词作为近似相关性标记，按片段排名计算前 5、前 10 命中数和前 10 平均倒数排名。预热后计时只包含问题向量化、权限范围构造和向量检索，排除快照读取、网络及回答生成。下一阶段需补人工相关性标注，尤其审查同义表达与只提到关键词的误判。
+baseline.tsv 固定 50 个技术问题和预期主题词。--compare 在同一快照上逐题交替执行先后顺序，输出主题词、纯向量排名和混合排名。去掉该参数可单跑原基线。以标题、节名或片段命中对应词作为近似相关性标记，按片段排名计算前 5、前 10 命中数和前 10 平均倒数排名。预热后计时包含问题向量化、权限范围构造和各自完整检索过程，排除快照读取、网络及回答生成。首个混合请求在模型预热后单独计时。测试题用于调试融合规则，后续需增加独立题集和人工相关性标注，尤其审查同义表达与只提到关键词的误判。
