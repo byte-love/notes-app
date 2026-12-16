@@ -27,6 +27,10 @@ class HybridRetriever:
 
     def search(self, db, owner, current, query, limit=15):
         """Return (note_id, position, metadata, excerpt, context, RRF score) in result order."""
+        return [row[:6] for row in self.candidates(db, owner, current, query, limit)]
+
+    def candidates(self, db, owner, current, query, limit=15):
+        """Return the same authorized rows with their original cosine similarity."""
         if owner <= 0 or not 1 <= limit <= 15 or not query.strip():
             raise ValueError("invalid scope or query")
         revisions = {str(nid): rev for (uid, nid), (rev, _) in current.items() if uid == owner}
@@ -50,8 +54,9 @@ class HybridRetriever:
             # Recheck scope and readiness even on a cache hit. Fetch only the winning passages.
             candidates = [{"nid": nid, "pos": pos, "score": score, "ord": i}
                           for i, ((nid, pos), score) in enumerate(ranked)]
-            return db.execute("""select p.note_id,p.position,p.metadata,p.excerpt,p.context,c.score
+            return db.execute("""select p.note_id,p.position,p.metadata,p.excerpt,p.context,c.score,
+                                        1 - (p.embedding <=> %s::vector)
                 from jsonb_to_recordset(%s::jsonb) as c(nid bigint,pos int,score float8,ord int)
                 join active_passage p on p.note_id=c.nid and p.position=c.pos
                 where p.owner_id=%s and p.revision=(%s::jsonb ->> p.note_id::text)
-                order by c.ord""", (Jsonb(candidates), owner, allowed)).fetchall()
+                order by c.ord""", (vector, Jsonb(candidates), owner, allowed)).fetchall()

@@ -17,7 +17,7 @@ def rank_of(topic, hits):
                                       "\n" + excerpt).lower()), None)
 
 
-def evaluate(db, notes, owner, topics_only=False, compare=False):
+def verify_snapshot(db, notes, owner):
     ready = {(uid, nid): r for uid, nid, r in db.execute(
         "select owner_id,note_id,revision from job where ready")}
     expected = {k: v[0] for k, v in notes.items()}
@@ -32,6 +32,10 @@ def evaluate(db, notes, owner, topics_only=False, compare=False):
     if ready:
         raise RuntimeError("incomplete passages")
     print(json.dumps(dict(users=len({k[0] for k in notes}), notes=len(notes), sources=counts)))
+
+
+def evaluate(db, notes, owner, topics_only=False, compare=False):
+    verify_snapshot(db, notes, owner)
     enc = Encoder()
     enc.query("预热")
     methods = {"vector": lambda q: search(db, owner, notes, enc.query(q), limit=10)}

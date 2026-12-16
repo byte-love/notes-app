@@ -1,6 +1,16 @@
-# RAG 2.1–2.2 测试站知识库
+# RAG 2.1–2.3 测试站知识库
 
 范围仅限独立索引、后台检索与离线验证。测试站的 Java、对话服务、现有搜索配置、原有 note_search_chunk 表和页面均不依赖本服务。不要配置 NOTES_EMBEDDINGS_URL 来开启此索引。
+
+## 2.3 片段重排
+
+在 2.2 目录部署 hybrid.py、rerank.py、evaluate.py、compare_rerank.py、test_index.py 和 test_rerank.py，无新增依赖、端口或表。回退时切回 HybridRetriever，按备份恢复 2.2 的同名模块。全文检索与对话服务均未切换。
+
+在受信任后台调用 RerankingRetriever(encoder).search(db, owner, current, query, limit=5)。从 2.2 按原规则取得至多 15 条授权片段，并在同一条查询中复用问题向量取余弦相似度。原 HybridRetriever.search 返回格式保持不变。
+
+- 按融合分、初排位置、余弦相似度、正文与单句关键词覆盖、标题和标签匹配、本次查询的完整字面匹配打分。短片段缺少匹配标题及完整查询时适当降权。每次选出一段后，根据正文词集的交并比降低同源和近似重复结果的优先级。分数用于当前问题内排序。
+- 默认选出五条，沿用原笔记编号、片段位置、节名、视频时间点等元数据和上下文。上层仍需核对实时权限。当前没有调用外部重排模型或生成答案。
+- 执行 compare_rerank.py 时固定同一份来源快照，在只读事务中对每题只召回一次。预期词只用于事后打分和独立的查词对照。逐题比对所有片段的原文、上下文和来源，确保重排只改变顺序。评测保留 15 条以便比较前十和候选覆盖率。
 
 ## 2.2 混合检索
 
@@ -55,8 +65,11 @@ rag_python() {
         PYTHONPATH="$PWD/usr/lib/python3/dist-packages:$PWD/lib" OPENBLAS_NUM_THREADS=1 \
         TOKENIZERS_PARALLELISM=false nice -n 15 /usr/bin/python3 -Bs "$@"
 }
-rag_python test_ranking.py -v
-rag_python test_index.py -v
+rag_python -m unittest -v test_ranking test_rerank test_index
+# 同时运行自然语言与主题词两组 2.2、2.3 对照。
+docker exec -i notes-pg psql -XqAt -U notes -d notes_test -v ON_ERROR_STOP=1 <snapshot.sql |
+    rag_python compare_rerank.py "${TEST_OWNER_ID:?}"
+# 旧版 2.1、2.2 对照。
 # 追加 --topics 可改用主题名做对照。
 docker exec -i notes-pg psql -XqAt -U notes -d notes_test -v ON_ERROR_STOP=1 <snapshot.sql |
     rag_python evaluate.py "${TEST_OWNER_ID:?}" --compare

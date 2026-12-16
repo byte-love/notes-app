@@ -32,4 +32,12 @@ where not exists (
     where released_on = date '2026-12-16' and version = '1.13.1' and sort_order = 3
 );
 
+insert into changelog_entry (released_on, version, title, section, content, sort_order)
+select date '2026-12-16', '1.13.1', '笔记助手模型选择', '修复与优化',
+       '笔记知识库支持对候选片段重新排序，减少重复内容，保留原文和来源。', 4
+where not exists (
+    select 1 from changelog_entry
+    where released_on = date '2026-12-16' and version = '1.13.1' and sort_order = 4
+);
+
 commit;
