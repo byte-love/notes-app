@@ -66,6 +66,13 @@ public class ReadingPositionService {
         return list.isEmpty() ? null : list.get(0);
     }
 
+    /** 每类最近一条，跨分类书架只展示当前结果里最近读过的笔记。 */
+    public Long latestIn(Long userId, java.util.Set<Long> candidates) {
+        if (userId == null || candidates.isEmpty()) return null;
+        return jdbc.queryForList("select item_id from reading_position where user_id = ? order by updated_at desc",
+                Long.class, userId).stream().filter(candidates::contains).findFirst().orElse(null);
+    }
+
     public Map<String, Long> all(Long userId) {
         Map<String, Long> out = new HashMap<>();
         if (userId == null) {

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{fragments/layout :: head(${pageTitle + ' · byte-love'})}"></head>
-<body class="notes-index">
+<body class="notes-index" th:classappend="${shelfScope != null} ? 'lib-collection'">
 <header th:replace="~{fragments/layout :: nav}"></header>
 
 <div class="with-tree" th:classappend="${!hasDirectory and categorySlug == null} ? 'no-tree' : ''"
@@ -23,17 +23,18 @@
         </div>
         <header class="desk-heading">
             <h1 class="section-title title-notes"><span class="title-emblem" aria-hidden="true"><svg th:replace="~{fragments/layout :: notesIcon}"></svg></span>我的笔记</h1>
-            <div class="note-search"><input type="search" id="note-query" placeholder="搜索本分类笔记" aria-label="搜索本分类笔记" aria-controls="note-results">
+            <div class="note-search"><input type="search" id="note-query" th:attr="data-lookup=${mineTabsOwned ? basePath : null}" placeholder="搜索本分类笔记" aria-label="搜索本分类笔记" aria-controls="note-results">
                 <div id="note-results" th:attr="data-total=${#lists.size(items)}" hidden>
                     <div class="note-matches"></div>
                     <span class="search-status" role="status"></span>
                 </div></div>
-            <a class="desk-create" th:if="${hasDirectory}" th:href="@{/write(kind=${kind.name()},category=${categorySlug})}" th:text="${writeCategoryName != null ? '在「' + writeCategoryName + '」写笔记' : '写笔记'}">写笔记</a>
+            <a class="desk-create" th:if="${hasDirectory or shelfScope != null}" th:href="@{/write(kind=${kind.name()},category=${categorySlug})}" th:title="${writeCategoryName != null ? '在「' + writeCategoryName + '」写笔记' : '写笔记'}"><span th:if="${writeCategoryName != null}" th:text="${'在「' + writeCategoryName + '」'}"></span>写笔记</a>
             <a class="btn-quiet note-semantic-entry" th:if="${navUser != null and @noteSemanticSearch.configured()}"
                th:href="@{/note-search}">语义搜索</a>
         </header>
         <div class="page-head">
-            <nav th:replace="~{fragments/layout :: mineTabs}"></nav>
+            <th:block th:if="${mineTabsOwned}"><div th:replace="~{fragments/library :: domains}"></div></th:block>
+            <th:block th:unless="${mineTabsOwned}"><nav th:replace="~{fragments/layout :: mineTabs}"></nav></th:block>
         </div>
 
         <section class="read-banner" th:if="${featured != null and rateFilter == null and tagFilter == null}">
@@ -43,10 +44,10 @@
                     <path d="M8 14q4-.5 7 1m-7 5q4-.5 7 1m10-6q3-1.5 7-1m-7 7q3-1.5 7-1"/>
                 </svg>
             </span>
-            <div><small th:text="${featured == lastRead ? '继续阅读' : '开始阅读'}"></small><h2><a th:href="${basePath + '/' + featured.slug}" th:text="${featured.title}"></a></h2><p th:if="${!#strings.isEmpty(featured.summary) and #strings.trim(featured.summary) != #strings.trim(featured.title)}" th:text="${featured.summary}"></p></div>
-            <a class="primary-action" th:href="${basePath + '/' + featured.slug}" th:text="${featured == lastRead ? '继续阅读 ›' : '阅读笔记 ›'}"></a>
+            <div><small th:text="${featured == lastRead ? '继续阅读' : '开始阅读'}"></small><h2><a th:href="${(featuredPath ?: basePath) + '/' + featured.slug}" th:text="${featured.title}"></a></h2><p th:if="${!#strings.isEmpty(featured.summary) and #strings.trim(featured.summary) != #strings.trim(featured.title)}" th:text="${featured.summary}"></p></div>
+            <a class="primary-action" th:href="${(featuredPath ?: basePath) + '/' + featured.slug}" th:text="${featured == lastRead ? '继续阅读 ›' : '阅读笔记 ›'}"></a>
         </section>
-        <section th:fragment="emptyShelf" class="empty-shelf" th:unless="${hasDirectory}" aria-labelledby="empty-shelf-title">
+        <section th:fragment="emptyShelf" class="empty-shelf" th:if="${!hasDirectory and shelfScope == null}" aria-labelledby="empty-shelf-title">
             <h2 id="empty-shelf-title" th:text="${mineTabsOwned and #lists.isEmpty(mineTabs) ? '从第一篇笔记开始' : '这个分类还没有笔记'}">从第一篇笔记开始</h2>
             <div class="practice-cards shelf-start">
                 <a class="practice-card practice-ai" th:href="@{/guide/practice/ai}">
@@ -59,7 +60,8 @@
                 </a>
             </div>
         </section>
-        <div class="library-tools" th:if="${hasDirectory or categorySlug != null}"><details><summary class="tool-toggle"><span class="study-icon icon-directory" aria-hidden="true"></span>目录</summary>    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(kind.name())},data-category=${categorySlug}"
+        <div class="library-tools" th:if="${hasDirectory or categorySlug != null or shelfScope != null}">
+            <details th:if="${shelfScope == null}"><summary class="tool-toggle"><span class="study-icon icon-directory" aria-hidden="true"></span>目录</summary>    <aside class="tree-pane" th:attr="data-kind=${#strings.toLowerCase(kind.name())},data-category=${categorySlug}"
            th:if="${hasDirectory or categorySlug != null}">
         <div class="tree-head">
             <span class="tree-head-text">我的目录</span>
@@ -67,9 +69,9 @@
                     data-parent="" aria-label="在最外层新建">+</button>
         </div>
         <ul class="tree" data-load-directory></ul>
-    </aside></details><button type="button" class="tool-toggle" id="shelf-filter-toggle" th:attr="aria-expanded=${rateFilter != null or tagFilter != null}" aria-controls="shelf-filters"><span class="study-icon icon-filter" aria-hidden="true"></span>筛选</button>
+    </aside></details><button type="button" class="tool-toggle" id="shelf-filter-toggle" th:attr="aria-expanded=${rateFilter != null or (!mineTabsOwned and tagFilter != null)}" aria-controls="shelf-filters"><span class="study-icon icon-filter" aria-hidden="true"></span>筛选</button>
             <span class="count" th:text="${#lists.size(items)} + ' 篇'">0 篇</span>
-            <section id="shelf-filters" aria-label="筛选条件" th:hidden="${rateFilter == null and tagFilter == null}">
+            <section id="shelf-filters" aria-label="筛选条件" th:hidden="${rateFilter == null and (mineTabsOwned or tagFilter == null)}">
 
         <p class="tree-hint" th:if="${lockedCount > 0}">
             登录后可查看其余 <span th:text="${lockedCount}">0</span> 篇
@@ -77,11 +79,11 @@
 
         <!-- 星级 / 收藏筛选：只换屏幕上的卡片，左边目录照旧整棵；条数为 0 的那档置灰点不动。
              带着标签筛的时候，切星级要保留标签，反过来也一样 -->
-        <th:block th:with="tq=${tagFilter != null ? '&tag=' + tagFilter : ''}">
+        <th:block th:with="tq=${tagFilter != null ? '&tag=' + #uris.escapeQueryParam(tagFilter) : ''}">
         <nav class="rate-filter" th:if="${rateCounts != null}">
             <a class="rate-chip"
                th:classappend="${rateFilter == null ? 'on' : (rateCounts['all'] == 0 ? 'off' : '')}"
-               th:href="${basePath + (tagFilter != null ? '?tag=' + tagFilter : '')}">全部<span
+               th:href="${basePath + (tagFilter != null ? '?tag=' + #uris.escapeQueryParam(tagFilter) : '')}">全部<span
                     class="rate-chip-count" th:text="${rateCounts['all']}">0</span></a>
             <a class="rate-chip"
                th:classappend="${rateFilter == 'star' ? 'on' : (rateCounts['star'] == 0 ? 'off' : '')}"
@@ -110,7 +112,7 @@
                th:href="${basePath + (rateFilter != null ? '?rate=' + rateFilter : '')}">全部标签</a>
             <a class="rate-chip" th:each="e : ${tagCounts}"
                th:classappend="${tagFilter == e.key} ? 'on'"
-               th:href="${basePath + '?tag=' + e.key + (rateFilter != null ? '&rate=' + rateFilter : '')}">
+               th:href="${basePath + '?tag=' + #uris.escapeQueryParam(e.key) + (rateFilter != null ? '&rate=' + rateFilter : '')}">
                 <span th:text="${e.key}">Redis</span><span class="rate-chip-count"
                     th:text="${e.value}">0</span>
             </a>
@@ -120,12 +122,32 @@
 
             </section>
         </div>
+        <p th:if="${mineTabsOwned and #lists.isEmpty(items) and (shelfScope != null or hasDirectory)}" class="lib-empty">
+            <span th:text="${shelfScope == 'stars' and rateFilter == null and tagFilter == null ? '还没有收藏。打开笔记，点「收藏」就会出现在这里。' : '当前范围没有匹配的笔记。'}"></span>
+            <a class="lib-btn" th:href="${rateFilter != null or tagFilter != null} ? ${basePath} : @{/library/all}">查看全部</a>
+        </p>
         <div class="group-grid">
             <th:block th:replace="~{fragments/list :: groupSections}"/>
         </div>
     </main>
 </div>
 
+<th:block th:if="${mineTabsOwned}">
+    <dialog class="lib-modal lib-confirm" id="lib-confirm" aria-labelledby="lib-confirm-title" aria-describedby="lib-confirm-text">
+        <header><h2 id="lib-confirm-title">一起移入回收站？</h2><button th:replace="~{fragments/library :: close}"></button></header>
+        <form method="dialog" class="lib-content">
+            <p id="lib-confirm-text"></p>
+            <div><button class="lib-btn" value="cancel" autofocus>取消</button>
+                <button class="lib-btn" value="delete">一起删除</button></div>
+        </form>
+    </dialog>
+    <div class="lib-feedback" role="status" aria-live="polite" hidden>
+        <span></span><button type="button" class="lib-btn" data-undo>撤销</button>
+        <a class="lib-btn" th:href="@{/trash}">回收站</a>
+        <button type="button" class="lib-btn" aria-label="关闭提示" data-dismiss>×</button>
+    </div>
+</th:block>
+<script th:if="${mineTabsOwned}" th:src="${@uiAssets.url('js/library.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/list.js')}" defer></script>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/rate.js')}" defer></script>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/tree-admin.js')}" defer></script>

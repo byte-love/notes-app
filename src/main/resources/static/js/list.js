@@ -74,7 +74,7 @@
     });
 
     // ---------- 分批加载 ----------
-    const load = async () => {
+    const load = async (restoring = false) => {
         const more = document.getElementById('list-more');
         if (!more || more.dataset.busy === '1') return;
         const base = more.dataset.base;
@@ -105,7 +105,8 @@
             }
             applyFolds(tpl.content);
             more.replaceWith(tpl.content);
-            watch();
+            if (restoring !== true) watch();
+            return true;
         } catch (e) {
             more.dataset.busy = '';
             manualLoad(more, '重新加载');
@@ -140,8 +141,25 @@
     // 等布局稳定再挂观察器，否则首屏就可能被判定成「到底了」
     const start = () => {
         applyFolds();
-        if (document.readyState === 'complete') watch();
-        else window.addEventListener('load', watch, { once: true });
+        const change = history.state?.shelfChange;
+        if (change) {
+            const state = {...history.state};
+            delete state.shelfChange;
+            history.replaceState(state, '');
+        }
+        const resume = async () => {
+            if (change && Date.now() - change.at < 60000) {
+                // 恢复到先前读到的批次后再滚动，避免长列表删除后跳回第一页。
+                while (document.getElementById('list-more') &&
+                        document.querySelectorAll('[data-trash-id]').length <= change.index) {
+                    if (!await load(true)) break;
+                }
+                window.scrollTo({top:change.y, behavior:'instant'});
+            }
+            watch();
+        };
+        if (document.readyState === 'complete') resume();
+        else window.addEventListener('load', resume, { once: true });
     };
     start();
 })();
@@ -156,7 +174,7 @@
     status.hidden = false;
     const index = anchors => Array.from(anchors, a => {
         const title = a.textContent.trim();
-        return { title, lower: title.toLocaleLowerCase(), href: a.getAttribute('href') };
+        return { title, lower: (title + ' ' + (a.dataset.tags || '')).toLocaleLowerCase(), href: a.getAttribute('href') };
     });
     let fullIndex;
     let pending;
@@ -171,10 +189,17 @@
             nodes.appendChild(link);
         }
         status.textContent = message || (nodes.childElementCount ? '' : '没有匹配的笔记');
+        if (input.dataset.lookup && !message && !input.dataset.lookup.endsWith('/library/all')) {
+            const more = document.createElement('a');
+            more.href = App.root + '/library/all?q=' + encodeURIComponent(input.value.trim());
+            more.textContent = '在全部笔记中搜索 ›';
+            more.className = 'lib-lookup';
+            nodes.append(more);
+        }
         matches.replaceChildren(nodes);
     }
     async function loadRemaining() {
-        const url = new URL(location.href);
+        const url = input.dataset.lookup ? new URL(input.dataset.lookup, location.origin) : new URL(location.href);
         url.searchParams.set('part', 'titles');
         const res = await fetch(url);
         if (!res.ok || res.redirected) throw new Error();
@@ -187,7 +212,7 @@
         let entries = fullIndex;
         if (!entries) {
             entries = index(document.querySelectorAll('.group-grid a.item-title'));
-            if (entries.length === Number(panel.dataset.total)) fullIndex = entries;
+            if (!input.dataset.lookup && entries.length === Number(panel.dataset.total)) fullIndex = entries;
         }
         panel.hidden = !input.value.trim();
         if (!panel.hidden) render(entries, fullIndex ? '' : '正在查找其余笔记…');
@@ -196,6 +221,13 @@
                 if (!panel.hidden) status.textContent = '其余笔记暂未载入，重新输入可重试';
             }).finally(() => { pending = null; });
         }
+    }
+    if (input.dataset.lookup) {
+        const all = input.dataset.lookup.endsWith('/library/all');
+        input.placeholder = all ? '搜全部笔记或标签' : '搜标题或标签';
+        input.setAttribute('aria-label', input.placeholder);
+        const q = new URL(location.href).searchParams.get('q');
+        if (all && q) { input.value = q; input.focus(); update(); }
     }
     input.addEventListener('input', update);
     input.addEventListener('focus', update);

@@ -52,6 +52,7 @@
     <meta name="robots" content="noindex, nofollow" th:if="${learningPreviewPage == true}">
     <link rel="stylesheet" th:if="${learningPreviewPage == true or plazaCatalogPage == true}" th:href="${@uiAssets.url('css/learning-preview.css')}">
     <link rel="stylesheet" th:if="${settingsPage == true}" th:href="${@uiAssets.url('css/settings.css')}">
+    <link rel="stylesheet" th:if="${mineTabsOwned == true}" th:href="${@uiAssets.url('css/library.css')}">
     <!-- 通用小工具（CSRF / POST / 转义）：页面自己的脚本都要用它，所以放 head 里先加载 -->
     <script th:src="${@uiAssets.url('js/base.js')}" defer></script>
 </head>
@@ -118,7 +119,7 @@
     <th:block th:if="${mineTabsOwned}">
         <a class="mine-tab" th:each="t : ${mineTabs}" th:href="@{${t.href()}}"
            th:attr="aria-current=${t.active() ? 'page' : null}" th:classappend="${t.active()} ? 'on'" th:text="${t.name()}">闪念</a>
-        <details class="category-creator">
+        <details th:fragment="createCategory" class="category-creator">
             <summary class="mine-tab-add"><span class="folder-mark" aria-hidden="true"></span>新建分类</summary>
             <form class="category-create-form" method="post" th:action="@{/settings/categories}">
                 <label for="new-category-name">分类名称</label>

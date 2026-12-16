@@ -31,7 +31,9 @@
             <tbody>
             <tr th:each="i : ${items}">
                 <td th:text="${i.kindLabel()}">笔记</td>
-                <td class="cell-title" th:text="${i.title()}">标题</td>
+                <td class="cell-title"><span th:text="${i.title()}">标题</span>
+                    <small th:if="${i.extras() > 0}" th:text="|（含 ${i.extras()} 篇补充笔记，一起恢复或删除）|"></small>
+                </td>
                 <td th:text="${#temporals.format(i.deletedAt(), 'yyyy-MM-dd HH:mm')}">2026-10-29 10:36</td>
                 <td th:text="${i.daysLeft()} + ' 天'">30 天</td>
                 <td class="actions">

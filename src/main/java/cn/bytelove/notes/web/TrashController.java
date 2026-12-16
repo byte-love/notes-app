@@ -6,6 +6,11 @@ import cn.bytelove.notes.service.VisibilityService.Viewer;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RequestParam;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,6 +35,23 @@ public class TrashController {
         model.addAttribute("keepDays", TrashService.KEEP_DAYS);
         model.addAttribute("tabActive", "me");
         return "trash";
+    }
+
+    @PostMapping("/library/trash/{id}")
+    public ResponseEntity<Map<String,String>> move(@PathVariable long id, Authentication auth,
+            @RequestParam Instant revision, @RequestParam(defaultValue="") List<Long> supplements) {
+        Long owner = viewers.current(auth).userId();
+        if (owner == null) return ResponseEntity.status(401).build();
+        Instant time = trash.moveFromList(id,owner,revision,supplements);
+        return ResponseEntity.ok(Map.of("deletedAt",time.toString()));
+    }
+
+    @PostMapping("/library/trash/{id}/undo")
+    public ResponseEntity<Void> undo(@PathVariable long id, Authentication auth, @RequestParam Instant deletedAt) {
+        Long owner = viewers.current(auth).userId();
+        if (owner == null) return ResponseEntity.status(401).build();
+        trash.undo(id,owner,deletedAt);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/trash/{id}/restore")

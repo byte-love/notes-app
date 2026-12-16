@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <body>
-<th:block th:fragment="titles"><a hidden th:each="i : ${items}" th:href="${lockedIds.contains(i.id)} ? @{/login} : ${basePath + '/' + i.slug}" th:text="${i.title}"></a></th:block>
+<th:block th:fragment="titles"><a hidden th:each="i : ${items}" th:attr="data-tags=${itemTags != null and itemTags.get(i.id) != null ? #strings.listJoin(itemTags.get(i.id), ' ') : ''}" th:href="${lockedIds.contains(i.id)} ? @{/login} : ${shelfScope == null ? basePath + '/' + i.slug : categoryRoot + shelfSources.get(i.id).slug + '/' + i.slug}" th:text="${i.title}"></a></th:block>
 
 <!-- 一张卡片；分类小节和二级小节共用 -->
 <th:block th:fragment="card(i, basePath)">
@@ -30,7 +30,7 @@
            th:text="${i.summary}">摘要</p>
         <!-- 补充笔记挂在卡片里，不单独占一张卡：这是它的附件行 -->
         <th:block th:with="atts=${cardAttachments == null ? null : cardAttachments.get(i.id)}">
-            <a class="card-attach" th:each="n : ${atts}" th:href="${basePath + '/' + n.slug()}">
+            <a class="card-attach" th:attr="data-extra-id=${n.id()}" th:each="n : ${atts}" th:href="${basePath + '/' + n.slug()}">
                 <span class="card-attach-icon" aria-hidden="true">&lt;/&gt;</span>
                 <span class="card-attach-main">
                     <span class="card-attach-title" th:text="${n.title()}">补充笔记</span>
@@ -45,14 +45,30 @@
                 </span>
             </a>
         </th:block>
-        <time class="item-date" th:unless="${lockedIds.contains(i.id)}"
+        <div class="lib-meta" th:if="${personalLabels != null}">
+            <time class="lib-date" th:text="${#temporals.format(i.updatedAt, 'yyyy-MM-dd')}"></time>
+            <button type="button" data-open="lib-edit"
+                    th:with="d=${shelfDomains == null ? null : shelfDomains.get(i.id)},
+                             editLabel=${d == null ? '编辑标签' : (d.pending ? '编辑领域与标签，待核对' : '编辑领域与标签')}"
+                    th:title="${editLabel}"
+                    th:attr="aria-label=${editLabel},
+                             data-id=${i.id},data-domain=${d?.manual},data-why=${d?.reason},data-pending=${d?.pending},data-labels=${personalLabels.get(i.id) == null ? '' : #strings.listJoin(personalLabels.get(i.id), '，')}">
+                <svg th:replace="~{fragments/library :: tagIcon}"></svg>
+            </button>
+            <button type="button" class="lib-delete" th:unless="${lockedIds.contains(i.id)}"
+                    th:attr="data-trash-id=${i.id},data-revision=${i.updatedAt},aria-label=|删除《${i.title}》|"
+                    title="移入回收站">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6"/></svg>
+            </button>
+        </div>
+        <time class="item-date" th:unless="${personalLabels != null or lockedIds.contains(i.id)}"
               th:text="${#temporals.format(i.updatedAt, 'yyyy-MM-dd')}">2026-01-01</time>
     </li>
 </th:block>
 
 <ul th:fragment="cards(cards)" class="item-list" th:if="${!#lists.isEmpty(cards)}">
         <th:block th:each="i : ${cards}">
-            <th:block th:replace="~{fragments/list :: card(${i}, ${basePath})}"/>
+            <th:block th:replace="~{fragments/list :: card(${i}, ${shelfScope == null ? basePath : categoryRoot + shelfSources.get(i.id).slug})}"/>
         </th:block>
 </ul>
 

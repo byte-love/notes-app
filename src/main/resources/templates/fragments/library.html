@@ -1,0 +1,76 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<body>
+<div th:fragment="quick" class="lib-quick" role="navigation" aria-label="快捷访问">
+    <small>快捷访问</small>
+    <a th:if="${quickNote != null}" th:href="@{${quickNote.href}}" th:attr="aria-current=${quickNote.active ? 'page' : null}">
+        <svg viewBox="0 0 24 24"><path d="M3 13l4-8h10l4 8v6H3zM3 13h5l2 3h4l2-3h5"/></svg><span th:text="${quickNote.name}">闪念</span></a>
+    <a th:href="@{/library/prep}" th:attr="aria-current=${shelfScope == 'prep' ? 'page' : null}">
+        <svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3M3 12q9 4 18 0M12 13v3"/></svg>面试准备</a>
+    <a th:href="@{/library/stars}" th:attr="aria-current=${shelfScope == 'stars' ? 'page' : null}">
+        <svg viewBox="0 0 24 24"><path d="M12 3l3 6 6 1-4.5 4.5 1 6-5.5-3-5.5 3 1-6L3 10l6-1z"/></svg>我的收藏</a>
+</div>
+<div th:fragment="domains" class="lib-nav">
+    <div th:replace="~{fragments/library :: quick}"></div>
+    <div class="lib-domains" role="navigation" aria-label="知识领域">
+        <button id="lib-switch" type="button" class="lib-btn lib-switch" data-open="lib-areas" aria-haspopup="dialog">
+            <span th:text="${pageTitle}">切换领域</span><i></i></button>
+        <div class="lib-strip" id="lib-strip">
+            <a th:href="@{/library/all}" th:attr="aria-current=${shelfScope == 'all' ? 'page' : null}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>全部笔记</a>
+            <a th:href="@{/library/ai}" th:attr="aria-current=${shelfScope == 'ai' ? 'page' : null}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4c1 6 2 7 8 9-6 1-7 2-8 8-2-6-3-7-8-8 5-2 6-3 8-9ZM19 2v6m-3-3h6"/></svg>人工智能</a>
+            <a th:href="@{/library/code}" th:attr="aria-current=${shelfScope == 'code' ? 'page' : null}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16"/></svg>编程技术</a>
+            <a th:if="${smartDomains}" th:href="@{/library/math}" th:attr="aria-current=${shelfScope == 'math' ? 'page' : null}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9q1-3 4-3h14M9 6q0 10-3 13M16 6v10q0 4 5 2"/></svg>数学</a>
+            <a th:if="${smartDomains}" th:href="@{/library/other}" th:attr="aria-current=${shelfScope == 'other' ? 'page' : null}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>综合</a>
+            <a th:each="t : ${domainTabs}" th:href="@{${t.href}}" th:attr="aria-current=${t.active ? 'page' : null}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm0 3h18"/></svg><span th:text="${t.name}"></span></a>
+        </div>
+        <span class="lib-current" th:text="${pageTitle}"></span>
+        <button th:replace="~{fragments/library :: fold('领域', 'lib-strip lib-switch')}"></button>
+    </div>
+    <div th:if="${smartDomains and !singleDomain}" class="domain-status">
+        <span th:if="${shelfScope != 'review'}">每篇保留一个主领域，原分类不变。</span>
+        <span th:if="${shelfScope == 'review'}">点笔记下方的领域可手动纠正，或请 DeepSeek 核对这一篇。</span>
+    </div>
+    <p class="lib-hint" th:if="${shelfScope == 'prep'}">汇集八股、面试记录、项目和标有「面试」的笔记，原分类不变。</p>
+    <p class="lib-hint" th:if="${!smartDomains and shelfScope == 'ai'}">按原分类、标题和 AI 标签汇集。给其他笔记添加「AI」标签也能加入。</p>
+    <p class="lib-hint" th:if="${!smartDomains and shelfScope == 'code'}">汇集八股、算法和标有「编程技术」的笔记。</p>
+
+    <dialog id="lib-areas" class="lib-modal" aria-labelledby="lib-area-title">
+        <header><h2 id="lib-area-title">切换领域</h2><button th:replace="~{fragments/library :: close}"></button></header>
+        <div class="lib-grid lib-content"></div>
+    </dialog>
+    <dialog id="lib-edit" class="lib-modal" aria-labelledby="lib-edit-title">
+        <header><h2 id="lib-edit-title">领域与标签</h2><button th:replace="~{fragments/library :: close}"></button></header>
+        <form class="lib-content">
+            <strong></strong>
+            <section th:if="${smartDomains}" class="domain-fields">
+                <p class="domain-why"></p>
+                <div class="domain-ai" hidden>
+                    <small>核对时，当前笔记的标题和少量摘录会发送给 DeepSeek，使用助手额度。结果只调整主领域。</small>
+                    <button class="lib-btn" type="button" data-review>用 DeepSeek 核对</button>
+                </div>
+                <label>主要领域<select name="domain">
+                    <option value="">跟随自动判断</option>
+                    <option th:each="topic : ${domainOptions}" th:value="${topic}" th:text="${topic}"></option>
+                </select></label>
+                <small>手动指定后，编辑笔记也会保留你的选择。选「跟随自动判断」可取消固定。</small>
+            </section>
+            <label>个人标签<input name="labels" maxlength="260" placeholder="例如，面试，AI，待复习"></label>
+            <small>用逗号分隔，最多 10 个，每个不超过 24 字。清空可移除个人标签。自动标签会保留。</small>
+            <p role="alert"></p><button class="lib-btn" type="submit">保存</button>
+        </form>
+    </dialog>
+</div>
+<button th:fragment="fold(label, controls)" class="lib-btn lib-fold" type="button" aria-expanded="true"
+        th:attr="aria-controls=${controls},aria-label=|收起${label}|,title=|收起${label}|,data-fold-label=${label}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+</button>
+<svg th:fragment="tagIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h9l9 9-9 9-9-9z"/><circle cx="8" cy="8" r="1.2"/></svg>
+<button th:fragment="close" type="button" class="lib-btn" data-dismiss="" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
+</body>
+</html>

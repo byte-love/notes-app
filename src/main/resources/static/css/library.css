@@ -1,0 +1,185 @@
+/* 共用原站导航和阅读宽度。只有空间充裕时才把快捷访问放入侧栏。 */
+.lib-quick,.lib-domains,.lib-strip,.lib-meta,.lib-modal header,.lib-empty {
+    display:flex; align-items:center; gap:.5rem; min-width:0;
+}
+.lib-nav svg,.lib-quick svg,.lib-meta svg,.lib-confirm svg {
+    width:1.1rem;height:1.1rem;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
+}
+.lib-nav a,.lib-quick a,.lib-btn,.lib-meta button {
+    display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-width:0;min-height:36px;
+    background:var(--bg-2);border:1px solid var(--line);border-radius:10px;box-sizing:border-box;
+    font:600 .87rem/1.4 system-ui,sans-serif;color:var(--fg-2);padding:.36rem .72rem;cursor:pointer;
+    overflow-wrap:anywhere;text-decoration:none;
+}
+:is(.lib-nav,.lib-quick,.lib-meta,.lib-empty) :is(a,button,summary):hover {background:var(--accent-soft);color:var(--fg)}
+:is(.lib-nav,.lib-quick,.lib-meta,.lib-empty) :is(a,button,summary):focus-visible {outline:2px solid var(--ui-accent);outline-offset:-2px}
+:is(.lib-nav,.lib-quick,.lib-meta,.lib-empty) :is(a,button,summary):active {transform:translateY(1px)}
+.lib-quick {margin:.6rem 0; flex-wrap:wrap}
+.lib-quick small {display:none}
+.lib-quick a {border-color:transparent}
+.lib-quick span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:9em}
+.lib-quick svg {color:var(--ui-accent)}
+.lib-quick a:first-of-type svg {color:#ce8220}
+.lib-quick a:last-of-type svg {color:#b97b20}
+.site-header .lib-quick {display:grid;margin-top:1.15rem;padding-top:.9rem;border-top:1px solid var(--line);gap:.25rem}
+.site-header .lib-quick small {display:block;font-size:.76rem;padding:0 .8rem;color:var(--fg-3)}
+.site-header .lib-quick a {min-height:40px;justify-content:flex-start;gap:.8rem;font-size:.92rem}
+.site-header:has(.lib-quick) .header-inner {overflow-y:auto}
+.notes-index .page-head:has(.lib-nav) {margin:.65rem 0 1rem;border-bottom:none;padding:0}
+.lib-nav {container-type:inline-size;position:relative}
+.lib-domains {justify-content:space-between;gap:.5rem;min-height:28px}
+.lib-strip {
+    gap:.15rem;padding:4px;overflow:hidden;border-radius:13px;
+    background:color-mix(in srgb,var(--bg-2) 80%,var(--bg));
+    box-shadow:inset 0 0 0 1px var(--line)
+}
+.lib-strip a {flex:none;gap:.35rem;font-size:.9rem;padding:.38rem .56rem;max-width:12rem;
+    background:transparent;border-color:transparent;white-space:nowrap;border-radius:9px}
+.lib-strip a span,.lib-current {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.lib-strip svg,#lib-areas svg {color:var(--fg-3);width:1rem;height:1rem}
+.lib-strip a[aria-current] svg,#lib-areas a[aria-current] svg,.lib-strip a:hover svg {color:var(--ui-accent)}
+.lib-strip a[aria-current] {box-shadow:0 1px 3px color-mix(in srgb,var(--ui-accent) 10%,transparent)}
+.lib-nav button.lib-fold {
+    flex:none;width:28px;height:28px;min-height:0;padding:0;border:0;border-radius:7px;
+    background:transparent;color:var(--fg-3)
+}
+.lib-nav button.lib-fold:is(:hover,:focus-visible) {background:var(--bg-2);color:var(--ui-accent)}
+.lib-fold svg {width:16px;height:16px;stroke-width:2}
+.lib-fold[aria-expanded="false"] svg {transform:rotate(180deg)}
+.lib-current,.lib-domains.is-folded .lib-switch {display:none}
+.lib-domains.is-folded .lib-current {display:block;min-width:0;color:var(--fg);font-size:.94rem;font-weight:650}
+.lib-domains .lib-switch {display:none}
+.use-menu .lib-switch {display:inline-flex;flex:0 1 auto;background:var(--accent-soft);color:var(--fg)}
+.lib-switch span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.lib-domains:is(.use-menu,.is-folded) .lib-strip {visibility:hidden;position:absolute;max-width:100%;box-sizing:border-box}
+.lib-nav dialog[open] {position:fixed;inset:0;margin:auto}
+.notes-index .desk-create span {display:inline-block;max-width:9rem;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+.notes-index .desk-heading:has(.desk-create) .note-search {flex:1 1 9rem;max-width:19rem}
+.notes-index .desk-heading .note-search input {width:100%}
+.notes-index #note-results {width:min(330px,74vw);box-sizing:border-box}
+@media(max-width:560px) {
+    .notes-index .desk-heading:has(.desk-create) {grid-template-columns:minmax(0,1fr) auto}
+    .notes-index .desk-heading .desk-create span {display:none}
+    .notes-index .desk-heading .desk-create {grid-column:2;grid-row:1}
+    .notes-index .desk-heading:has(.desk-create) h1 {grid-column:1}
+    .notes-index .desk-heading:has(.desk-create) .note-search {grid-column:1/-1;grid-row:2;max-width:none}
+    .notes-index #note-results {width:100%;left:0;right:auto}
+    .lib-domains.use-menu .lib-switch {padding:.3rem .45rem}
+    .lib-nav .use-menu .lib-switch {font-weight:700}
+    .lib-quick {margin-top:0}
+    .lib-collection .lib-date {display:none}
+}
+.lib-domains button {flex:none}
+.lib-nav [aria-current],.lib-quick a[aria-current] {background:var(--accent-soft);border-color:color-mix(in srgb,var(--ui-accent) 26%,var(--line));color:var(--fg)}
+.lib-modal h2 {margin:0;font:700 1.24rem/1.4 system-ui,sans-serif;overflow-wrap:anywhere;color:var(--fg)}
+.lib-switch i {width:.44rem;height:.44rem;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin:-.2rem .1rem 0 .2rem}
+.lib-hint,.lib-empty {font-size:.86rem;color:var(--fg-2);margin:.45rem 0;line-height:1.65}
+.lib-empty {flex-wrap:wrap}
+.lib-modal {color:var(--fg);background:var(--bg);padding:0;border:1px solid var(--line);border-radius:19px;width:min(500px,92vw);max-height:80dvh;box-shadow:0 18px 80px #14275433}
+.lib-modal::backdrop {background:#16253850;backdrop-filter:blur(3px)}
+.lib-modal header {position:sticky;top:0;background:var(--bg);padding:.95rem 1.2rem;border-bottom:1px solid var(--line);justify-content:space-between;z-index:2}
+.lib-modal [data-dismiss] {width:38px;height:38px;flex:none}
+.lib-modal [data-dismiss] svg {width:21px;height:21px}
+.lib-content {margin:0;padding:1.2rem;overflow-wrap:anywhere}
+.lib-content input {display:block;box-sizing:border-box;width:100%;min-height:43px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;padding:.55rem .75rem;font:inherit}
+.lib-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.lib-grid a {justify-content:flex-start;min-height:46px;gap:.6rem}
+.lib-content small {color:var(--fg-3)}
+.lib-content label {display:grid;gap:.4rem;margin:1rem 0 .4rem}
+.lib-content [type=submit] {background:var(--action-fill);color:white}
+.lib-content [role=alert] {color:var(--fg)}
+/* 复用正文标签的八种色相，随书架主题调节明暗。 */
+.notes-index .item-tag[data-tone] {
+    --tag-tint:hsl(var(--tc) 72% 50%);
+    background:color-mix(in srgb,var(--tag-tint) 14%,var(--bg));
+    color:color-mix(in srgb,var(--tag-tint) 34%,var(--fg));
+}
+.lib-collection .library-tools > .count {grid-column:-2}
+.lib-meta {margin-top:auto;padding-top:.65rem;flex-wrap:nowrap;position:relative;container-type:inline-size;align-self:stretch}
+.lib-meta button {min-height:30px;font-size:.76rem;padding:.22rem .5rem;border-radius:8px}
+.lib-meta svg {width:.95rem;height:.95rem}
+.lib-meta [data-open="lib-edit"] {
+    border-color:transparent;background:transparent;min-width:30px;padding:0;
+}
+.lib-meta time {flex:none}
+.lib-date {color:var(--fg-3);font: .75rem/1.45 ui-monospace, monospace}
+#note-results .lib-lookup {background:var(--accent-soft);color:var(--fg);border-radius:9px;padding:.5rem .7rem;margin-top:.5rem}
+@media(max-width:560px) {
+    .lib-quick {gap:.3rem;flex-wrap:nowrap}
+    .lib-quick a {flex:1 1 auto;padding:.3rem .35rem;font-size:.8rem;gap:.24rem;white-space:nowrap}
+    .lib-quick a span {max-width:4em}
+    .lib-quick svg {width:1rem}
+    .lib-strip a,.lib-domains button {font-size:.82rem;padding:.4rem .54rem}
+    .lib-modal .lib-content {padding:.9rem}
+    .lib-meta button {min-height:34px}
+    .lib-collection .library-tools .tool-toggle {padding:.35rem .52rem;font-size:.82rem}
+    .lib-collection .library-tools {gap:.45rem}
+}
+/* 只调整助手的默认停靠位置。用户拖放过的位置仍由浮窗组件控制。 */
+@media(min-width:821px) and (min-height:800px) {
+    .notes-index .ai-fab:not([style*="left:"]) {left:52px;right:auto;bottom:145px}
+}
+@media(max-width:820px),(max-height:799px) {
+    .notes-index .group-grid {padding-bottom:88px}
+}
+.domain-status {display:flex;align-items:center;justify-content:space-between;gap:.45rem;font-size:.82rem;line-height:1.5;color:var(--fg-2);margin-top:.6rem;grid-column:1/-1}
+.domain-fields {margin:.8rem 0;padding-bottom:1rem;border-bottom:1px solid var(--line)}
+.domain-why,.domain-ai {font-size:.88rem;line-height:1.7;color:var(--fg-2)}
+.domain-fields select {width:100%;background:var(--bg-2);color:var(--fg);padding:.6rem;border:1px solid var(--line);border-radius:10px;font:inherit}
+.domain-ai:not([hidden]) {display:grid;gap:.6rem;padding:.85rem;border-radius:12px;background:var(--accent-soft)}
+.domain-ai button {justify-self:start;background:var(--bg)}
+.domain-ai button:disabled {opacity:.65;cursor:wait}
+.lib-content :is(select,input):focus-visible {outline:2px solid var(--ui-accent);outline-offset:2px}
+@media(max-width:420px){.domain-status {font-size:.78rem}.domain-status span {max-width:17em}}
+
+@container (max-width:620px) {
+    .lib-strip a {padding-inline:.36rem;gap:.25rem;font-size:.87rem}
+    .lib-strip {gap:.08rem}
+}
+
+/* 删除按钮固定在卡片右下角。 */
+.lib-meta button.lib-delete {
+    flex:none;margin-inline-start:auto;width:28px;height:28px;min-height:0;padding:0;
+    border-color:transparent;border-radius:50%;color:var(--fg-3);
+    background:color-mix(in srgb,var(--fg-3) 7%,transparent)
+}
+.lib-meta .lib-delete svg {width:15px;height:15px}
+@media(pointer:coarse) {
+    .lib-meta button.lib-delete {width:40px;height:40px}
+}
+@container (max-width:270px) {
+    .lib-meta .lib-date {font-size:.69rem}
+}
+.lib-confirm [value=delete] {
+    color:var(--danger); border-color:color-mix(in srgb,var(--danger) 24%,var(--line));
+    background:color-mix(in srgb,var(--danger) 5%,var(--bg));
+}
+.lib-meta button.lib-delete:is(:hover,:focus-visible,:active),.lib-confirm [value=delete]:hover {
+    color:var(--danger); background:color-mix(in srgb,var(--danger) 11%,var(--bg));border-color:var(--danger)
+}
+.lib-meta .lib-delete:disabled {opacity:.55;cursor:wait}
+.lib-confirm .lib-content p {line-height:1.7;margin:0 0 1rem;overflow-wrap:anywhere}
+.lib-confirm form div,.lib-feedback:not([hidden]) {display:flex;align-items:center;gap:.5rem}
+.lib-confirm form div {justify-content:flex-end}
+.lib-feedback {position:fixed;bottom:calc(1.25rem + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+    z-index:3000;box-sizing:border-box;width:max-content;max-width:calc(100% - 1.5rem);
+    background:var(--bg);border:1px solid var(--line);border-radius:16px;color:var(--fg);
+    box-shadow:0 6px 30px #14203c25;padding:.65rem .8rem;font-size:.9rem}
+.lib-feedback span {max-width:26rem;overflow-wrap:anywhere;line-height:1.5}
+.lib-feedback .lib-btn {flex:none}
+.lib-feedback [hidden] {display:none}
+.lib-feedback [data-undo] {color:var(--fg);background:var(--accent-soft);font-weight:700}
+.lib-feedback [data-dismiss] {width:32px;padding:0;font-size:1.2rem}
+.lib-feedback .lib-btn:hover,.lib-confirm .lib-btn:hover {border-color:currentColor}
+.lib-feedback .lib-btn:active,.lib-confirm .lib-btn:active {transform:translateY(1px)}
+.lib-feedback .lib-btn:focus-visible,.lib-confirm .lib-btn:focus-visible {outline:2px solid var(--ui-accent)}
+@media(max-width:520px){
+    .lib-feedback:not([hidden]) {flex-wrap:wrap;justify-content:flex-end;gap:.4rem}
+    .lib-feedback span {flex:1 0 100%;font-size:.84rem}
+    .lib-meta {gap:.38rem}
+}
+@media(max-width:360px) {
+    .notes-index .library-tools {column-gap:.35rem}
+    .notes-index .library-tools .tool-toggle {padding-inline:.42rem;gap:.28rem}
+    .notes-index .library-tools>.count {padding-inline:.38rem}
+}
