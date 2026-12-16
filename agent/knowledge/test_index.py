@@ -2,11 +2,13 @@
 import io
 import json
 import unittest
+from unittest.mock import Mock
 
 from chunks import markdown, passages
 from hybrid import HybridRetriever
 from indexer import Encoder, connect, run, search, snapshot
 from rerank import RerankingRetriever
+from multi_query import MultiQueryRetriever
 
 
 def note(owner, nid, body, **kw):
@@ -85,6 +87,13 @@ class Knowledge(unittest.TestCase):
             self.assertEqual(0, run(db, original)["done"])
             hybrid = HybridRetriever(self.encoder)
             reranked = RerankingRetriever(self.encoder)
+            expanded = MultiQueryRetriever(self.encoder)
+            model = Mock()
+            model.invoke.return_value.tool_calls = []
+            model.invoke.return_value.content = '[[1,"进程调度","索引优化"]]'
+
+            def multi(uid, notes):
+                return expanded.search(db, uid, notes, "怎样选择算法？", model=model)
 
             def lookup(uid, notes, q="缓存穿透"):
                 return hybrid.search(db, uid, notes, q)
@@ -93,8 +102,12 @@ class Knowledge(unittest.TestCase):
                 self.assertEqual(expected, {r[0] for r in lookup(owner, original)})
                 results = reranked.search(db, owner, original, "缓存穿透")
                 self.assertEqual(expected, {r[0] for r in results})
+                self.assertEqual(expected, {r[0] for r in multi(owner, original)})
                 self.assertTrue(all(len(r) == 6 for r in results))
             self.assertIn("缓存穿透", lookup(10, original)[0][3])
+            model.invoke.side_effect = TimeoutError()
+            self.assertEqual(reranked.search(db, 10, original, "怎样选择算法？"), multi(10, original))
+            model.invoke.side_effect = None
             with self.assertRaises(ValueError):
                 lookup(0, original)
             with self.assertRaises(ValueError):
@@ -104,10 +117,12 @@ class Knowledge(unittest.TestCase):
             self.assertFalse(search(db, 30, original, query))
             changed = source(a | {"body": a["body"] + "方法"}, b)
             self.assertFalse(lookup(10, changed))
+            self.assertFalse(multi(10, changed))
             self.assertFalse(reranked.search(db, 10, changed, "缓存穿透"))
             self.assertFalse(search(db, 10, changed, query))
             self.assertEqual(1, run(db, changed, factory=Broken)["errors"])
             self.assertFalse(lookup(10, original))
+            self.assertFalse(multi(10, original))
             self.assertFalse(reranked.search(db, 10, original, "缓存穿透"))
             self.assertFalse(search(db, 10, original, query))
             self.assertEqual(0, run(db, changed)["done"])
@@ -122,6 +137,7 @@ class Knowledge(unittest.TestCase):
             self.assertFalse(search(db, 10, labels, query))
             self.assertFalse(search(db, 10, source(b), query))
             self.assertEqual(1, run(db, source(b))["removed"])
+            self.assertFalse(multi(10, changed))
             self.assertFalse(lookup(10, changed))
             self.assertFalse(reranked.search(db, 10, changed, "索引优化方法"))
             self.assertEqual(1, db.execute("select count(*) from passage").fetchone()[0])

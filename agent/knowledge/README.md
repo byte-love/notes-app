@@ -1,6 +1,18 @@
-# RAG 2.1–2.3 测试站知识库
+# RAG 2.1–2.4 测试站知识库
 
 范围仅限独立索引、后台检索与离线验证。测试站的 Java、对话服务、现有搜索配置、原有 note_search_chunk 表和页面均不依赖本服务。不要配置 NOTES_EMBEDDINGS_URL 来开启此索引。
+
+## 2.4 查询改写和多路召回
+
+在 2.3 独立目录部署 multi_query.py、compare_queries.py、test_multi_query.py 和 test_index.py。graph-lib 是测试站 Python 3.12 对话服务已安装依赖的独立副本，版本见上级 requirements.txt。仅按需执行的检索进程使用这个目录。未修改定时索引服务、网站、数据库结构或原对话服务。回退时使用 2.3 的 RerankingRetriever 并恢复测试脚本，无需重建向量。
+
+在受信任的后台调用 MultiQueryRetriever(encoder).search(db, owner, current, query, limit=5, model=model)。调用方按请求提供未绑定工具的 LangChain 对话模型，例如 ChatDeepSeek 的 deepseek-flash，设置调用超时和零重试，请求结束关闭客户端。账号和最新范围必须来自可信应用端。浏览器密钥不落盘，不在知识库服务配置公共密钥。尚未把本站对话请求切换到此流程。
+
+1. LangGraph 的 rewrite_query 节点只把问句发给模型，接收最多两个检索短语，逐项限制长度、去重并检查 JSON 结构。简短的直接查词跳过模型。缺少模型、调用失败或结果无效时沿用原问句。查询改写不读取笔记或历史对话。
+2. retrieve 节点依次对原问题和每条有效改写执行原有混合检索和重排，每路至多 15 个授权片段。最多三路串行，避免增加同机并发负载。
+3. merge 节点按笔记编号和片段位置去重，累加带权倒数排名和完整短语匹配分，优先保留各路首条证据。合并后至多 15 条，按调用方范围和索引就绪版本复核，保留原文、上下文及定位元数据。对外使用还需在应用端复核最新权限。
+
+评测用的 [Flash 输出](../../docs/evaluation/flash24.json) 放在测试目录 evaluation 下，只有 compare_queries.py 显式传入 --replay 才会读取。使用同一批 Flash 改写比较检索，避免每次重新生成造成波动。生成时只提供原始问题和序号，改写指令见 rewrite_prompt。题库预期词用于事后评分和单独的直接查词组。线上逐题调用模型时，延迟和改写内容可能不同。
 
 ## 2.3 片段重排
 
@@ -62,10 +74,16 @@ ALTER ROLE "notes-rag-dev" IN DATABASE notes_rag_dev SET search_path=rag,public;
 cd /opt/apps/notes-rag-dev
 rag_python() {
     runuser -u notes-rag-dev -- env LD_LIBRARY_PATH="$PWD/usr/lib/x86_64-linux-gnu" \
-        PYTHONPATH="$PWD/usr/lib/python3/dist-packages:$PWD/lib" OPENBLAS_NUM_THREADS=1 \
+        PYTHONPATH="$PWD/graph-lib:$PWD/usr/lib/python3/dist-packages:$PWD/lib" OPENBLAS_NUM_THREADS=1 \
+        LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false \
         TOKENIZERS_PARALLELISM=false nice -n 15 /usr/bin/python3 -Bs "$@"
 }
-rag_python -m unittest -v test_ranking test_rerank test_index
+rag_python -m unittest -v test_ranking test_rerank test_multi_query test_index
+# 原问题和查词的 2.3、2.4 对照。先在内存中验证快照完整，避免将截断的输入用于评测。
+set -o pipefail
+docker exec -i notes-pg psql -XqAt -U notes -d notes_test -v ON_ERROR_STOP=1 <snapshot.sql |
+    python3 -c 'import json,sys; raw=sys.stdin.buffer.read(); json.loads(raw); sys.stdout.buffer.write(raw)' |
+    rag_python compare_queries.py "${TEST_OWNER_ID:?}" --replay evaluation/flash24.json
 # 同时运行自然语言与主题词两组 2.2、2.3 对照。
 docker exec -i notes-pg psql -XqAt -U notes -d notes_test -v ON_ERROR_STOP=1 <snapshot.sql |
     rag_python compare_rerank.py "${TEST_OWNER_ID:?}"
