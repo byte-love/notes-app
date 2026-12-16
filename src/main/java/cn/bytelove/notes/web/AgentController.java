@@ -121,6 +121,9 @@ public class AgentController {
     @Value("${notes.agent.model:deepseek-flash}")
     private String model;
 
+    @Value("${notes.graph.database:notes_test}")
+    private String graphDatabase;
+
     private final ContentItemRepository items;
     private final JdbcTemplate jdbc;
     private final NoteSemanticSearch semanticSearch;
@@ -429,7 +432,7 @@ public class AgentController {
             }
 
             @Override public List<String> verifyNotes(JsonNode ids) {
-                return evidence.verify(jdbc, knowledgeOwner(), ids);
+                return evidence.verify(jdbc, graphDatabase, knowledgeOwner(), ids);
             }
 
             @Override public Map<Long,String> registerNotes(JsonNode ids) {
