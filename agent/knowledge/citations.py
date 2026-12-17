@@ -11,6 +11,10 @@ def compact(text):
 class Citations:
     def __init__(self, evidence):
         self.texts = {}
+        # Literal matching can ignore punctuation. Factual review must retain
+        # operators and scope, and see the actual passage the citation matched.
+        self.originals = {}
+        self.matched = {}
         self.web = set()
         self.images = set()
         self.image_cited = False
@@ -27,7 +31,9 @@ class Citations:
 
     def add(self, ref, text):
         if text:
-            self.texts.setdefault(str(ref), []).append(compact(text))
+            key = compact(text)
+            self.texts.setdefault(str(ref), []).append(key)
+            self.originals.setdefault((str(ref), key), []).append(text)
 
     def include_tools(self, results):
         for result in results:
@@ -59,7 +65,27 @@ class Citations:
             clause = re.split(r"[。！？\n]", self.previous.rstrip(" 。！？\n"))[-1]
             words = compact(clause[-128:])
             matches = [text for text in texts if any(words[i:i+5] in text for i in range(len(words)-4))]
+            key = next((words[i:i+5] for i in range(len(words)-5, -1, -1)
+                        if any(words[i:i+5] in text for text in matches)), "")
         if matches:
+            selected = self.matched.setdefault(ref, [])
+            for match in matches:
+                if len(selected) >= 2:
+                    break
+                for raw in self.originals[(ref, match)]:
+                    # A compact match may come late in a long paragraph. Map it
+                    # back to the original character offsets without stripping signs.
+                    start = 0
+                    if len(raw) > 500:
+                        target = max(0, match.find(key))
+                        offsets = [pos for pos, char in enumerate(raw) for _ in compact(char)]
+                        if offsets:
+                            start = min(len(raw)-500, max(0, offsets[min(target,len(offsets)-1)]-220))
+                    snippet = raw[start:start+500]
+                    if snippet not in selected:
+                        selected.append(snippet)
+                    if len(selected) >= 2:
+                        break
             self.image_cited |= all((ref, text) in self.images for text in matches)
             return "[" + ref + "]"
         self.rejected += 1

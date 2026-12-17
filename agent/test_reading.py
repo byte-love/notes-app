@@ -9,12 +9,27 @@ from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "knowledge"))
 import image_text
+from citations import Citations
+from fact_check import evidence_for
 from authority import references, SOURCES
 from directory_text import batches, enrich
 from fact_check import needs_review, verify
 
 
 class ReadingTest(unittest.IsolatedAsyncioTestCase):
+    def test_matched_excerpt_preserves_conditions(self):
+        passage = "仅当长度 >= 8 且 x != 0 时触发。"
+        citations = Citations([{"source":"1","text":"同篇无关的段落"},
+                               {"source":"1","text":"前文"*600 + passage},
+                               {"source":"2","text":"未引用的另一篇"}])
+        draft = citations.feed("按条件触发〔1|仅当长度〕。",final=True)
+        fragments = evidence_for(draft, citations)
+        self.assertEqual(list(fragments), ["1"])
+        self.assertIn(passage, fragments["1"][0])
+        self.assertLessEqual(len(fragments["1"][0]),500)
+        self.assertNotIn("无关", str(fragments))
+        self.assertFalse(evidence_for(draft, Citations([])))
+
     def test_isolated_ocr(self):
         with TemporaryDirectory() as d:
             root = Path(d).resolve()

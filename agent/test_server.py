@@ -25,9 +25,9 @@ async def fixture(req: Request):
                     usage=dict(prompt_tokens=10, completion_tokens=1, total_tokens=11))
     if req.headers["authorization"] == "Bearer fixture-review":
         if not data.get("tools"):
-            assert json.loads(messages[1]["content"])["draft"] == "所有情况都一定成立。"
+            assert json.loads(messages[1]["content"])["draft"] == {"1":"所有情况都一定成立。"}
             assert data["response_format"] == {"type": "json_object"}
-            correction = json.dumps({"issue":"scope","answer":"仅在相应条件成立时适用，不能作普遍推论。"})
+            correction = json.dumps({"issue":"scope","edits":{"1":"仅在相应条件成立时适用，不能作普遍推论。"}})
             return dict(id="review", object="chat.completion", model=data["model"], created=1,
                         choices=[dict(index=0, message={"role":"assistant","content":correction}, finish_reason="stop")],
                         usage=dict(prompt_tokens=25, completion_tokens=10, total_tokens=35))
