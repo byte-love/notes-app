@@ -16,6 +16,7 @@ def check(page, mobile):
         window.AgentKey = {state:{bound:true, enabled:true}, available:()=>true,
             refresh:async()=>{}, headers:async()=>({})};
         window.fetch = async (url, init) => {
+            if (url.endsWith('/voice')) return Response.json({configured:true,used:0,limit:300,max:60});
             if (!url.endsWith('/chat/stream')) throw Error('Unexpected request');
             return new Response(new ReadableStream({start(stream) {
                 const emit = (type,value) => stream.enqueue(new TextEncoder().encode(
@@ -33,6 +34,9 @@ def check(page, mobile):
         </script></body>"""))
     page.goto('https://assistant.invalid/')
     page.add_style_tag(path=assets / 'css/app.css')
+    page.add_style_tag(path=assets / 'css/voice.css')
+    page.add_script_tag(content="document.currentScript.dataset.speechLimit='10000';" +
+                        (assets / 'js/voice.js').read_text())
     page.add_script_tag(path=assets / 'js/assistant.js')
 
     def ui(name):
@@ -47,6 +51,20 @@ def check(page, mobile):
         page.mouse.up()
 
     ui('fab').click()
+    strip = page.locator('.voice-strip')
+    expect(strip).to_be_hidden()
+    expect(page.locator('.voice-mic')).to_be_visible()
+    text_box = ui('compose textarea').bounding_box()
+    page.get_by_role('button', name='语音设置', exact=True).click()
+    expect(strip).to_contain_text('今日')
+    expect(strip.locator('input')).not_to_be_checked()
+    assert strip.evaluate('e => e.scrollWidth <= e.clientWidth + 1')
+    assert ui('compose textarea').bounding_box() == text_box
+    page.locator('.voice-trigger').click()
+    expect(page.locator('.voice-menu')).to_be_visible()
+    page.keyboard.press('Escape')
+    page.keyboard.press('Escape')
+    expect(strip).to_be_hidden()
     expect(ui('usage-label')).to_have_text('上下文 0 / 1M · 0%')
     if mobile:
         ui('side-toggle').click()
