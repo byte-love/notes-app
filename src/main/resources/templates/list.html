@@ -5,7 +5,9 @@
 <header th:replace="~{fragments/layout :: nav}"></header>
 
 <div class="with-tree" th:classappend="${!hasDirectory and categorySlug == null} ? 'no-tree' : ''"
-     th:attr="data-area=${#strings.toLowerCase(kind.name())}">
+     th:attr="data-area=${#strings.toLowerCase(kind.name())},
+              data-chat-view=${shelfScope},data-chat-category=${categorySlug},
+              data-chat-tag=${tagFilter},data-chat-rate=${rateFilter}">
 
 
     <main class="tree-main">

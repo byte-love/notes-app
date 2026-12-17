@@ -86,7 +86,7 @@ public class GraphCheck {
                         check(owner == 7L);
                         return local;
                     }
-                });
+                }, null);
         var upstream = AgentController.class.getDeclaredField("upstream");
         upstream.setAccessible(true);
         upstream.set(controller, "https://api.deepseek.com/chat/completions");

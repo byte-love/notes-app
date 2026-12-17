@@ -7,9 +7,10 @@ assets = Path(__file__).resolve().parents[1] / 'src/main/resources/static'
 
 def check(page, mobile):
     page.route('**/*', lambda r: r.fulfill(content_type='text/html', body="""
-        <meta name="user-name" content="test">
+        <meta charset="UTF-8"><meta name="user-name" content="test">
         <meta name="viewport" content="width=device-width,initial-scale=1">
-        <body><script>
+        <body class="notes-index"><div class="with-tree" data-area="note" data-chat-view="ai"
+            data-chat-tag="推理" data-chat-rate="2"></div><script>
         window.setAssistantImage = (img, src) => { if (src) img.src = src; };
         window.App = {root:'/app', csrf:() => ''};
         window.AssistantName = {open:async () => true, get:() => '助手'};
@@ -18,6 +19,7 @@ def check(page, mobile):
         window.fetch = async (url, init) => {
             if (url.endsWith('/voice')) return Response.json({configured:true,used:0,limit:300,max:60});
             if (!url.endsWith('/chat/stream')) throw Error('Unexpected request');
+            window.lastPayload = JSON.parse(init.body);
             return new Response(new ReadableStream({start(stream) {
                 const emit = (type,value) => stream.enqueue(new TextEncoder().encode(
                     JSON.stringify({type,value})+'\\n'));
@@ -88,6 +90,8 @@ def check(page, mobile):
     expect(text).to_have_value('请回答')
     ui('send').click()
     expect(ui('thinking')).to_contain_text('1 秒')
+    assert page.evaluate('window.lastPayload.directory') == {'scope':'view:ai','rate':'2','tag':'推理'}
+    assert page.evaluate('window.lastPayload.contextSlug') is None
     page.evaluate('window.reply()')
     expect(ui('thinking')).to_have_count(0)
     expect(ui('usage-label')).to_have_text('上下文 8.5k / 1M · 0.85%')

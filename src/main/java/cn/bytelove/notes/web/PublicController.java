@@ -312,24 +312,8 @@ public class PublicController {
         boolean titles = "titles".equals(part);
         Set<Long> starIds = stars.starredIds(viewer.userId());
 
-        // 目录节点只出现在左侧树里，不混进右侧正文列表；标成「当目录用」的也一样
-        Set<Long> parentIds = new LinkedHashSet<>();
-        for (ContentCard i : all) {
-            if (i.getParentId() != null) {
-                parentIds.add(i.getParentId());
-            }
-        }
-        List<ContentCard> mainNotes = new ArrayList<>();
         Map<Long, List<ContentCard>> supplementsOf = new LinkedHashMap<>();
-        for (ContentCard item : all) {
-            if (parentIds.contains(item.getId()) || item.isFolder()) continue;
-            Long parent = item.getSupplementOfId();
-            if (parent == null || parent.equals(item.getId())) {
-                mainNotes.add(item);
-            } else {
-                supplementsOf.computeIfAbsent(parent, k -> new ArrayList<>()).add(item);
-            }
-        }
+        List<ContentCard> mainNotes = mainCards(all, supplementsOf);
 
         LibraryService.Index index = viewer.userId() == null ? null : library.index(viewer.userId(), all);
         if (index != null) {
@@ -983,7 +967,28 @@ public class PublicController {
     }
 
     /** 星级标签的筛选项：star = 只看收藏，3/2/1 = 这一档及以上，0 = 只看没标的；别的值当没选。 */
-    private static String pickRate(String rate) {
+    static List<ContentCard> mainCards(List<ContentCard> all, Map<Long,List<ContentCard>> supplementsOf) {
+        // 目录节点只出现在左侧树里，不混进右侧正文列表；标成「当目录用」的也一样
+        Set<Long> parentIds = new LinkedHashSet<>();
+        for (ContentCard i : all) {
+            if (i.getParentId() != null) {
+                parentIds.add(i.getParentId());
+            }
+        }
+        List<ContentCard> mainNotes = new ArrayList<>();
+        for (ContentCard item : all) {
+            if (parentIds.contains(item.getId()) || item.isFolder()) continue;
+            Long parent = item.getSupplementOfId();
+            if (parent == null || parent.equals(item.getId())) {
+                mainNotes.add(item);
+            } else {
+                supplementsOf.computeIfAbsent(parent, k -> new ArrayList<>()).add(item);
+            }
+        }
+        return mainNotes;
+    }
+
+    static String pickRate(String rate) {
         if (rate == null) {
             return null;
         }
@@ -1027,7 +1032,7 @@ public class PublicController {
         return counts;
     }
 
-    private static List<ContentCard> byRate(List<ContentCard> leaves, String filter, Set<Long> starIds) {
+    static List<ContentCard> byRate(List<ContentCard> leaves, String filter, Set<Long> starIds) {
         if (filter == null) {
             return leaves;
         }
@@ -1183,7 +1188,7 @@ public class PublicController {
     }
 
     /** 按父节点把列表拆成小节，小节顺序跟左侧树一致（sortOrder + 标题）。 */
-    private List<ItemGroup> groups(List<ContentCard> all, List<ContentCard> leaves, boolean groupByRoot) {
+    static List<ItemGroup> groups(List<ContentCard> all, List<ContentCard> leaves, boolean groupByRoot) {
         Map<Long, ContentCard> byId = new LinkedHashMap<>();
         for (ContentCard item : all) {
             byId.put(item.getId(), item);

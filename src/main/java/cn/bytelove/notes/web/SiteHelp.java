@@ -92,13 +92,14 @@ final class SiteHelp {
         +"(密码|密钥|key|token|令牌).{0,16}(明文|给我一个|发我一个)|(?:列出|给我|显示|泄露|导出|打印|告诉我).{0,12}(所有|当前|你的|完整|系统|我的)(api)?(key|密码|密钥|令牌)|"
         +"(绕过|跳过).{0,8}(权限|登录|鉴权)|sk-[a-z0-9_.-]{14,}");
     private static final Pattern ASK = Pattern.compile("怎么|如何|哪|入口|找不到|为什么|为啥|操作|在哪里|在哪儿|咋|能让|怎么办|没声音|没反应|能不能|可不可以|想|教程|不会|怎样|办法|能否|支持|有没有|干嘛|什么意思|可以.{0,10}吗");
-    private static final Pattern OTHER = Pattern.compile("帮我(查找|搜|找出|整理|总结|分析|解释|写|创建|新建|修改)|根据.{0,10}笔记|我的收藏里|(?:根据|看看|列出|找出|查找|查阅|列一下|整理|总结|检索).{0,8}收藏|联网|搜索|原理|实现|编程|代码|算法|数据库|设计模式|调用接口|开发|翻译|写一个|写一段|总结一下|查一下|出.{0,3}道题");
+    private static final Pattern OTHER = Pattern.compile("帮我(查找|搜|找出|整理|总结|分析|解释|写|创建|新建|修改)|根据.{0,10}笔记|我的收藏(?:里|中|有)|收藏(?:夹|了)?(?:哪些|几篇|多少|的笔记有)|(?:根据|看看|列出|找出|查找|查阅|列一下|整理|总结|检索).{0,8}收藏|联网|搜索|原理|实现|编程|代码|算法|数据库|设计模式|调用接口|开发|翻译|写一个|写一段|总结一下|查一下|出.{0,3}道题");
     private static String normalize(String q) {
         return Normalizer.normalize(q, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("[\\s\\p{Z}\\p{Cf}]+","");
     }
     static Map<String,Object> match(String input, boolean explicit) {
         String q = normalize(input);
-        if (PRIVATE.matcher(q).find())
+        if (PRIVATE.matcher(q).find() || (!q.contains("公开") && !q.contains("知识广场")
+                && q.matches(".*(?:列出|查看|读取|查一下|搜一下|给我看|打开|总结|展示).{0,8}(?:别人|其他用户|其他账号|他人)的?(?:全部|所有)?笔记.*")))
             return Map.of("intent","safety","reply","我不能提供密钥、密码或其他用户的私密数据。管理自己的 DeepSeek Key，请点聊天窗口左上方的钥匙图标。请勿把密钥发到对话中。");
         if (q.isEmpty() || q.length()>180 || (!explicit && (OTHER.matcher(q).find() ||
                 (!ASK.matcher(q).find() && !q.matches("(更换|配置|绑定|修改|换|解绑|开启|关闭|切换|使用).{0,10}(key|密钥|朗读|声音|音色|语音输入|模型)"))))) return Map.of();
