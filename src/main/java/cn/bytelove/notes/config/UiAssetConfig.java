@@ -29,7 +29,8 @@ public class UiAssetConfig implements WebMvcConfigurer {
 
     // 原始文件名只用于生成链接。只给通过内容校验的文件发长期缓存头，错误也可以立即重试。
     private static class FingerprintedAssets extends VersionResourceResolver {
-        private static final Pattern FILE = Pattern.compile("[\\w.-]+-[a-f0-9]{32}\\.(?:css|js)");
+        // Spring 传入的是相对于静态资源根目录的路径，也包含助手排版库的子目录。
+        private static final Pattern FILE = Pattern.compile("(?:[\\w.-]+|vendor/chat/syntax)-[a-f0-9]{32}\\.(?:css|js)");
 
         @Override
         protected Resource resolveResourceInternal(HttpServletRequest request, String path,
