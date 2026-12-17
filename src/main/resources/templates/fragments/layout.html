@@ -183,7 +183,7 @@
 <th:block th:replace="~{fragments/layout :: assistantLauncher}"></th:block>
 <div sec:authorize="!isAuthenticated()" class="guest-assistant">
     <button type="button" class="ai-fab" aria-label="AI 助手" aria-haspopup="dialog">
-        <img th:src="@{/img/assistant-looks/A-still.webp(v=1)}" alt="" draggable="false">
+        <img data-assistant-image th:src="@{/img/assistant-looks/A-still.webp(v=2)}" alt="" draggable="false">
     </button>
     <dialog id="guest-assistant-login" aria-labelledby="guest-assistant-title">
         <div class="assistant-name-header">

@@ -195,7 +195,7 @@
     /* ---------- 笔记助手入口 ---------- */
     const whaleArt = App.root + '/img/assistant-looks/';
     // /img 使用长期缓存，更新导出的素材时一起递增版本。
-    const artVersion = '?v=1';
+    const artVersion = '?v=2';
     const lookImage = (look, suffix = '') => whaleArt + look.id + suffix + '.webp' + artVersion;
     const looks = [
         {id: 'A', name: '圆脸围裙', author: 'YunYueSama'},
@@ -210,7 +210,6 @@
     portrait.alt = '';
     portrait.draggable = false;
     portrait.decoding = 'async';
-    portrait.fetchPriority = 'low';
     const fab = document.createElement('button');
     fab.type = 'button';
     fab.className = 'ai-fab';
@@ -575,7 +574,7 @@
     }
 
     if (document.body.dataset.practice === 'ai') {
-        portrait.src = lookImage(currentLook, '-still');
+        setAssistantImage(portrait, lookImage(currentLook, '-still'));
         panel.querySelector('.ai-title').textContent = '笔记助手 · 演示模式';
         document.addEventListener('guide-proposal', event => {
             const {card, write, ignore} = proposalControls(event.detail);
@@ -626,7 +625,7 @@
             thumb.alt = '';
             thumb.width = thumb.height = 80;
             thumb.loading = 'lazy';
-            thumb.src = lookImage(look);
+            setAssistantImage(thumb, lookImage(look));
             tile.append(thumb, look.id + ' ' + look.name);
             label.append(radio, tile);
             options.append(label);
@@ -655,16 +654,9 @@
     };
 
     function renderLook() {
-        if (fab.hidden) {
-            portrait.removeAttribute('src');
-        } else {
-            const still = reducedMotion.matches || navigator.connection?.saveData;
-            const src = lookImage(currentLook, still ? '-still' : '-idle');
-            if (portrait.getAttribute('src') !== src) portrait.src = src;
-        }
-        if (!panel.hidden && panelPortrait.getAttribute('src') !== lookImage(currentLook)) {
-            panelPortrait.src = lookImage(currentLook);
-        }
+        const still = reducedMotion.matches || navigator.connection?.saveData;
+        setAssistantImage(portrait, fab.hidden ? null : lookImage(currentLook, still ? '-still' : '-idle'));
+        if (!panel.hidden) setAssistantImage(panelPortrait, lookImage(currentLook));
         credit.href = whaleArt + 'credits.html' + artVersion + '#' + currentLook.id;
         credit.title = currentLook.name + ' · ' + currentLook.author + ' · 素材署名';
         credit.setAttribute('aria-label', credit.title);

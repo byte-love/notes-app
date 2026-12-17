@@ -2,7 +2,7 @@
     <link rel="stylesheet" th:href="${@uiAssets.url('css/drill.css')}">
     <dialog id="drill" aria-labelledby="drill-heading" th:attr="data-slug=${item.slug}">
         <div class="drill-top">
-            <img alt="" width="44" height="44" th:src="@{/img/assistant-looks/A-still.webp}">
+            <img data-assistant-image alt="" width="44" height="44" th:src="@{/img/assistant-looks/A-still.webp(v=2)}">
             <div>
                 <strong id="drill-heading">考考我</strong>
                 <div class="drill-source" th:text="${item.title}" th:title="${item.title}"></div>
