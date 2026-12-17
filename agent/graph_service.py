@@ -60,6 +60,9 @@ class Session:
 async def supervise(state: State, runtime: Runtime[Session]):
     ctx = runtime.context
     expert, usage = await choose(ctx.request["messages"], ctx.plain_model)
+    # During a rolling update old Java clients have no directory tools.
+    if expert == "directory" and not any(t["function"]["name"] == "list_notes" for t in ctx.request["tools"]):
+        expert = "knowledge"
     await ctx.socket.send_json({"type": "route", "value": expert, "usage": usage})
     return {"expert": expert}
 
@@ -72,7 +75,7 @@ async def specialize(state: State, runtime: Runtime[Session]):
     if expert in {"notes", "mixed"}:
         question = str(request["messages"][-1]["content"]).rsplit("【本轮问题】", 1)[-1]
         ctx.needs_draft_check = bool(re.search(r"草稿|笔记|记下来|收录", question))
-    names = TOOLS[expert] | {"search_site_help"}
+    names = TOOLS[expert] if expert == "directory" else TOOLS[expert] | {"search_site_help"}
     definitions = [d for d in request["tools"] if d["function"]["name"] in names]
     ctx.allowed = frozenset(d["function"]["name"] for d in definitions)
     ctx.model = ctx.plain_model.bind_tools(definitions, tool_choice="auto") if definitions else ctx.plain_model

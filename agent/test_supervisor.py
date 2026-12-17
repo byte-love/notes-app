@@ -22,6 +22,19 @@ class SupervisorTest(unittest.IsolatedAsyncioTestCase):
             with self.subTest(question=question):
                 self.assertEqual(classify(question), expected)
 
+    async def test_directory_scope_and_followup(self):
+        for question in ("这里有哪些笔记？", "个人笔记有哪几篇？", "优先讲讲个人笔记的6条，你知道每条大概都讲了什么吗？",
+                         "当前分类下的内容", "总结一下我所有的笔记", "人工智能领域里找缓存", "我的收藏有哪些笔记？",
+                         "人工智能有多少篇笔记？","这里都写了啥","我有什么笔记","这里有和智能体有关的吗？"):
+            self.assertEqual(classify(question), "directory", question)
+        self.assertEqual(classify("你找找哪些笔记跟智能体相关"), "knowledge")
+        self.assertEqual(classify("我的笔记是如何介绍缓存穿透的？"), "knowledge")
+        self.assertEqual(classify("把这篇笔记移动到学习分类"), "notes")
+        self.assertEqual(TOOLS["directory"], {"list_categories", "list_notes", "get_note_summaries", "read_notes"})
+        history = [{"role":"system","content":"系统"},{"role":"user","content":"这里有哪些笔记？"},
+                   {"role":"assistant","content":"这里有多篇笔记"},{"role":"user","content":"继续"}]
+        self.assertEqual(await choose(history, AsyncMock()), ("directory",None))
+
     def test_draft_claim(self):
         msg = "已经生成一份待确认的笔记草稿"
         self.assertIn("没有生成", check_draft_claim(msg, False))

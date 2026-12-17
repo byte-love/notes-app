@@ -12,13 +12,21 @@
 
 登录后，Java 的 SiteHelp 先匹配常用操作和敏感请求。命中时在本地直接返回，不调用模型，不查询笔记。未绑定 Key 的用户也可在密钥面板展开「查询站内用法」。每次改变功能入口时，核对 SiteHelp 中的步骤和测试题。
 
-文字对话服务必须一同安装 graph_service.py 和 supervisor.py。LangGraph 的 supervisor 节点先应用规则，遇到模糊问题再用当前模型分类，计入本轮用量。分类失败默认走只读知识问答。站内指导、日常交流、知识问答、笔记整理、学习练习、联网和组合任务共用生成与工具循环。每个分支设置自己的提示词和工具范围，Python 和 Java 分别检查工具权限。所有分支可查询只读操作指南，只有笔记分支可直接管理分类。知识、学习和组合分支按原条件启用笔记检索。图片、定制上游和原有 Java 备用路径保留。
+文字对话服务必须一同安装 graph_service.py 和 supervisor.py。LangGraph 的 supervisor 节点先应用规则，遇到模糊问题再用当前模型分类，计入本轮用量。分类失败默认走只读知识问答。站内指导、日常交流、知识问答、笔记整理、学习练习、联网和组合任务共用生成与工具循环。每个分支设置自己的提示词和工具范围，Python 和 Java 分别检查工具权限。除目录分支外，其他分支可查询只读操作指南，只有笔记分支可直接管理分类。知识、学习和组合分支按原条件启用笔记检索。图片、定制上游和原有 Java 备用路径保留。
 
 知识问答分支先根据原问题区分资料问答与一般讲解。指定笔记、项目或当前页时，要求说明原文支持范围。通用问题先判断机制与条件，避免将检索片段里的项目约定当作通用规则。简单问句命中资料后，在资料与原问题之间加入简洁作答要求。它不参与查询改写、向量化或重排，也没有新增一次模型调用。明确要求详解、多问和指定资料的请求不套用该段要求。模型仍可能忽略字数建议。仅形如“〔编号：短语〕”的引文按现有短语核验处理，普通方括号中的切片保留。
 
 本轮发布需一起更新对话目录中的 graph_service.py、supervisor.py 和知识库目录中的 grounding.py、citations.py。旧版 grounding.py 不支持 brief 参数。无需重建索引。
 
 在 agent 目录运行 `python -B -m unittest test_supervisor`。意图验收题见 [40 道问题](../docs/evaluation/intent-3.tsv)，三列依次为预期类别、可选的操作主题和用户问题。仅发送最后一列。前端使用本地 Marked 18.0.0 和 highlight.js 11.11.1，许可证与 syntax.js 一同分发。回答通过白名单构造 DOM，不能将模型原文直接当 HTML 插入。
+
+## 目录问答与隔离
+
+列表页文字问答的 directory 字段携带当前视图、分类或类型以及星级和标签。Java 按登录账号解析目录，复用列表的主卡片、领域、筛选和排序逻辑。浏览器和模型传来的账号信息不能决定数据归属。明确引用单篇时，沿用单篇逻辑。主题搜索沿用知识检索。
+
+LangGraph 的 directory 分支限用 list_categories、list_notes、get_note_summaries、read_notes。标题每页 40 篇，概括每页 12 篇并提供最多 480 字正文摘录。按 nextOffset 翻页。批量精读每次最多 8 篇，每篇最多 3200 字，整批校验目录归属。后面三种工具一轮合计最多调用 12 次。只有本轮用到的标题或引用编号会保留对应链接。
+
+测试库可在解压的应用包目录使用 `javac -proc:none -encoding UTF-8 -cp 'BOOT-INF/classes:BOOT-INF/lib/*' -d . /path/to/deploy/DirectoryCheck.java`，加载测试站环境并运行 `java -cp '.:BOOT-INF/classes:BOOT-INF/lib/*' DirectoryChecksMain`。仅允许本机 notes_test 和测试对话端口 17994。样本在事务末尾回滚，不调用模型。另见[实测记录](../docs/assistant-directory-results.md)。
 
 ## 一次请求
 

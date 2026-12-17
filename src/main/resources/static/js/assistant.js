@@ -809,6 +809,14 @@
     } : null;
     let selectedReference = currentPage;
 
+    function directoryContext() {
+        const shelf = document.querySelector('body.notes-index .with-tree[data-area]');
+        if (!shelf) return null;
+        const {chatView, chatCategory, chatRate, chatTag, area} = shelf.dataset;
+        const scope = chatView ? 'view:' + chatView : chatCategory ? 'category:' + chatCategory : 'kind:' + area;
+        return {scope, rate:chatRate || null, tag:chatTag || null};
+    }
+
     /* ---------- 窗口拖动 / 缩放 ---------- */
     const narrow = window.matchMedia('(max-width: 560px)');
 
@@ -1708,6 +1716,8 @@
             const payload = {messages, assistantName:AssistantName.get(),
                 contextSlug:(lastMessage.reference === undefined ? selectedReference : lastMessage.reference)?.slug ?? null,
                 model:modelSel.value};
+            // Regeneration uses the shelf at send time. An explicit note takes priority.
+            if (!photo && !payload.contextSlug && lastMessage.directory) payload.directory = lastMessage.directory;
             if (spoken) payload.voice = true;
             let data;
             if (photo) {
@@ -1835,7 +1845,7 @@
         if (greet) greet.remove();
         msgs.querySelectorAll('.ai-regen').forEach((el) => el.remove());
         const reference = selectedReference;
-        chat.messages.push({ role: 'user', content, reference });
+        chat.messages.push({ role: 'user', content, reference, directory:reference ? null : directoryContext() });
         if (!chat.title) {
             chat.title = text ? text.slice(0, 24) : (blocks.find((b) => b.type === 'file') || {}).name || '图片';
         }
