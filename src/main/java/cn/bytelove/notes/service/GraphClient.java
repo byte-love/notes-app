@@ -53,6 +53,7 @@ public final class GraphClient {
         List<Map<String, Object>> execute(JsonNode calls) throws Exception;
         default void routed(String expert) {}
         default Map<String,Object> selection() { return Map.of(); }
+        default Map<String,Object> currentImages() { return Map.of(); }
         default long knowledgeOwner() { return 0; }
         default List<String> verifyNotes(JsonNode ids) { return List.of(); }
         default Map<Long,String> registerNotes(JsonNode ids) { return Map.of(); }
@@ -115,6 +116,9 @@ public final class GraphClient {
 
     private static void recordRound(JsonNode event, Consumer<JsonNode> usage) {
         // Bill the separate check first so the main turn remains the conversation's context reading.
+        for (JsonNode batch : event.path("previousBatches")) {
+            if (batch.path("usage").isObject()) usage.accept(batch);
+        }
         JsonNode check = event.path("verification");
         if (check.path("usage").isObject()) usage.accept(check);
         usage.accept(event);
@@ -136,7 +140,7 @@ public final class GraphClient {
         try {
             long owner = tools.knowledgeOwner();
             ws.sendText(mapper.writeValueAsString(Map.of("key", key, "model", model, "messages", messages, "owner", owner,
-                    "tools", definitions, "selection", tools.selection(), "stream", progress != null, "limit", limit)), true).get(10, TimeUnit.SECONDS);
+                    "tools", definitions, "selection", tools.selection(), "currentImages", tools.currentImages(), "stream", progress != null, "limit", limit)), true).get(10, TimeUnit.SECONDS);
             StringBuilder visible = new StringBuilder();
             String last = "";
             int rounds = 0;

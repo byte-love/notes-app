@@ -20,7 +20,7 @@ public class AgentDirectory {
     public record Page(String scope, String rate, String tag, List<Long> ids) {
         public Page(String scope, String rate, String tag) { this(scope, rate, tag, null); }
         boolean selection() {
-            return "selection:ordinal".equals(scope) || "selection:previous".equals(scope) || "selection:search".equals(scope);
+            return "selection:batch".equals(scope) || "selection:ordinal".equals(scope) || "selection:previous".equals(scope) || "selection:search".equals(scope);
         }
     }
 
@@ -116,6 +116,13 @@ public class AgentDirectory {
     @Transactional(readOnly = true)
     public Map<String,Object> lookup(long owner, Page page, String tool, JsonNode args,
                                     Map<String,Map<String,String>> sources) {
+        return lookup(owner,page,tool,args,sources,null);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String,Object> lookup(long owner, Page page, String tool, JsonNode args,
+                                    Map<String,Map<String,String>> sources, Batch batch) {
+        if (batch != null && batch.started()) return Map.of("error","本轮已取得分批资料。");
         boolean selected = page != null && page.selection();
         String key = selected ? "current" : args.path("scope").asText("current").strip();
         boolean current = "current".equals(key);
@@ -173,6 +180,13 @@ public class AgentDirectory {
         int offset = args.path("offset").asInt(0);
         int limit = titles ? 40 : 12;
         int total = cards.size();
+        boolean summarize = batch != null && batch.requested && !read && !titles && offset == 0
+                && (total > 12 || selected && "selection:batch".equals(key));
+        if (summarize) {
+            if (total > 500) return Map.of("error","逐篇概括最多选择 500 篇，请缩小范围。");
+            limit = 24;
+            batch.remaining = cards.stream().skip(limit).map(c -> c.getId().toString()).toList();
+        }
         if (read) {
             JsonNode slugs = args.path("slugs");
             if (!slugs.isArray() || slugs.isEmpty() || slugs.size()>8)
@@ -185,14 +199,17 @@ public class AgentDirectory {
             if (offset < 0 || offset > total) return Map.of("error","分页位置无效");
             cards = cards.subList(offset,Math.min(offset+limit,total));
         }
-        Map<Long,String> excerpts = new HashMap<>();
+        Map<Long,String> excerpts = new HashMap<>(), images = new HashMap<>();
         if (!titles && !cards.isEmpty()) {
             int size = read ? 3200 : 480;
             jdbc.query("""
-                    select i.id,left(concat_ws(E'\\n',nullif(note_body_text(i.body,i.study_sheet),''),p.doc::text),?)
+                    select i.id,left(concat_ws(E'\\n',nullif(note_body_text(i.body,i.study_sheet),''),p.doc::text),?),i.body
                     from content_item i left join project_meta p on p.item_id=i.id
                     where i.owner_id=? and i.id=any(?) and i.deleted_at is null and not i.is_folder
-                    """, rs -> { excerpts.put(rs.getLong(1),rs.getString(2)); },size+1,owner,ids(cards));
+                    """, rs -> {
+                        excerpts.put(rs.getLong(1),rs.getString(2));
+                        if (batch != null) images.put(rs.getLong(1),imageRefs(rs.getString(3)));
+                    },size+1,owner,ids(cards));
             if (excerpts.size()!=cards.size()) return Map.of("error","列表已变动，请重新获取。");
         }
         List<Map<String,Object>> rows = new ArrayList<>();
@@ -201,6 +218,8 @@ public class AgentDirectory {
             row.put("title",c.getTitle());
             row.put("slug",c.getSlug());
             if (!titles) {
+                String refs = images.getOrDefault(c.getId(),"");
+                if (!refs.isEmpty()) row.put("_ocr",Map.of("owner_id",owner,"id",c.getId(),"body",refs));
                 row.put("summary",Objects.toString(c.getSummary(),""));
                 row.put("excerpt",AgentNoteContext.clip(excerpts.get(c.getId()),read ? 3200 : 480));
             }
@@ -216,9 +235,35 @@ public class AgentDirectory {
         if (tag!=null) result.put("tag",tag);
         if (rate!=null) result.put("rate",rate);
         result.put("total",total);
-        if (!read && offset+rows.size()<total) result.put("nextOffset",offset+rows.size());
+        if (summarize) result.put("batch",true);
+        else if (!read && offset+rows.size()<total) result.put("nextOffset",offset+rows.size());
         result.put("results",rows);
         return result;
+    }
+
+    // A snapshot lives in one chat only. A continuation is an untrusted selection,
+    // checked again by findOwnedSelection including deletions, even for the last page.
+    static final class Batch {
+        private final boolean requested;
+        private List<String> remaining;
+        Batch(Page page, String question) {
+            requested = page != null && "selection:batch".equals(page.scope())
+                    || question.matches("(?s).*(?:逐篇|分批|每[条篇]|各自|分别|全部概括|都讲了什么|总结.{0,10}(?:整个|所有|全部|目录|分类|搜索结果)).*")
+                    && !question.matches("(?s).*(?:第|前|后|只看|只要|只读)\\s*[0-9一二三四五六七八九十]+.*");
+        }
+        boolean started() { return remaining != null; }
+        void finish(Map<String,Object> out) {
+            if (started() && !remaining.isEmpty()) out.put("directoryNext",remaining);
+        }
+    }
+
+    private static final java.util.regex.Pattern IMAGE = java.util.regex.Pattern.compile(
+            "!\\[[^\\]\\n]*\\]\\(/app/media/((?:redis|mysql|java-ch7)/[0-9]{2}(?:-clean)?\\.(?:png|gif|webp))\\)");
+
+    static String imageRefs(String body) {
+        if (body == null || !body.contains("/app/media/")) return "";
+        return IMAGE.matcher(body).results().map(m -> m.group(1)).distinct().limit(150)
+                .map(path -> "![](/app/media/" + path + ")").collect(java.util.stream.Collectors.joining("\n"));
     }
 
     private static Long[] ids(List<ContentCard> cards) {

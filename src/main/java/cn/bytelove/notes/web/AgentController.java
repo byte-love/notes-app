@@ -504,6 +504,7 @@ public class AgentController {
         List<String> toolsUsed = new ArrayList<>();
         boolean selected = in.directory() != null && in.directory().selection()
                 && (in.contextSlug() == null || in.contextSlug().isBlank()) && lastContent.isTextual();
+        var batch = new AgentDirectory.Batch(in.directory(),lastContent.asText(""));
         Map<String,Object> selection = new LinkedHashMap<>();
         if (selected) {
             var ids = in.directory().ids();
@@ -512,7 +513,7 @@ public class AgentController {
             if (ids.isEmpty()) return selectionNotice("selection:search".equals(in.directory().scope())
                     ? "这次搜索没有匹配的笔记。想在全部笔记里再找找的话，请告诉我关键词。"
                     : "这份列表里没有这个序号，请核对后再试。",progress);
-            var found = directory.lookup(userId,in.directory(),"get_note_summaries",mapper.createObjectNode(),sources);
+            var found = directory.lookup(userId,in.directory(),"get_note_summaries",mapper.createObjectNode(),sources,batch);
             if (found.containsKey("error")) return selectionNotice(found.get("error").toString(),progress);
             selection.putAll(found);
             toolsUsed.add("get_note_summaries");
@@ -546,6 +547,13 @@ public class AgentController {
             private int searches;
             private final RagEvidence evidence = new RagEvidence();
             private final Map<Long,String> retrieved = new LinkedHashMap<>();
+
+            @Override public Map<String,Object> currentImages() {
+                if (current == null || !java.util.Objects.equals(current.getOwnerId(),userId)) return Map.of();
+                String refs = AgentDirectory.imageRefs(current.getBody());
+                return refs.isEmpty() ? Map.of() : Map.of("slug",current.getSlug(),
+                        "_ocr",Map.of("owner_id",userId,"id",current.getId(),"body",refs));
+            }
 
             @Override public long knowledgeOwner() {
                 return !selected && current == null && (in.contextSlug() == null || in.contextSlug().isBlank())
@@ -598,7 +606,7 @@ public class AgentController {
                     } else if (DIRECTORY_TOOLS.contains(name)) {
                         if (directoryCalls == 0) targetPage = directory.target(userId,in.directory(),lastContent.asText());
                         result = ++directoryCalls <= 12
-                                ? directory.lookup(userId, targetPage, name, args, sources)
+                                ? directory.lookup(userId, targetPage, name, args, sources, batch)
                                 : Map.of("error","本轮已达读取上限，请说明已读取的范围。");
                     } else if (searchWeb) {
                         result = ++searches <= 3 ? webSearch(key, args.path("query").asText(""), sources)
@@ -642,6 +650,7 @@ public class AgentController {
         out.put("proposals", made);
         out.put("tools", toolsUsed);
         out.put("sources", sources.values());
+        batch.finish(out);
         if (tools.directoryCalls > 0) out.put("directoryIds", AgentDirectory.displayedIds(reply,sources.values()));
         out.put("contextLimit", CONTEXT_LIMIT);
         out.put("model", modelName);

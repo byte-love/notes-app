@@ -826,6 +826,11 @@
 
     function directoryContext(text) {
         const q = text.replace(/\s/g, '');
+        const last = chat.messages.at(-1);
+        if (last?.role === 'assistant' && last.directoryNext?.length &&
+            /^(?:请)?(?:继续(?:总结|概括|读|下一批)?|下一批|接着讲)[吧。！!？?]*$/.test(q)) {
+            return {scope:'selection:batch', ids:last.directoryNext};
+        }
         const position = ordinal(q);
         const wantsResults = /(?:搜索|检索|查询)(?:的)?结果|(?:搜索?|查|检索)(?:出来|到)的|刚才搜的/.test(q)
             && !/联网|网上|网页|搜索引擎|如何搜索|怎么搜索|知识广场|算法|数据库查询|搜索结果页/.test(q);
@@ -1791,6 +1796,7 @@
                 throw new Error('本次没有收到回答，请点「重新生成」或换个说法。');
             }
             target.messages.push({ role: 'assistant', content: reply, sources: data.sources,
+                directoryNext:data.directoryNext,
                 directoryIds:lastMessage.directory?.scope === 'selection:ordinal' ? null : data.directoryIds });
             const follow = msgs.scrollHeight - msgs.clientHeight - msgs.scrollTop < 64;
             if (bubble) renderReply(bubble, reply);

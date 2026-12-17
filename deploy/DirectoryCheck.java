@@ -103,6 +103,8 @@ public class DirectoryCheck {
         for(long rejected:List.of(deletedId,foreignId,ids.get(0))) {
             var forged=new Page("selection:previous",null,null,List.of(ids.get(0),rejected));
             check(call(a,forged,"get_note_summaries",Map.of()).containsKey("error"),"mixed, duplicate or stale ids");
+            var batch = new Page("selection:batch",null,null,forged.ids());
+            check(call(a,batch,"get_note_summaries",Map.of()).containsKey("error"),"invalid continuation");
         }
         System.out.println("PASS selected list isolation, mixed IDs, order, stale selection");
         System.out.println("PASS directory isolation, scope, filters, paging and stale account");

@@ -32,7 +32,7 @@ def check(page, mobile):
                 emit('status','正在思考…');
                 window.reply = () => {
                     emit('delta','答案');
-                    emit('done',{reply:'答案',directoryIds:['55','83','91'], usage:{prompt_tokens:8100,completion_tokens:400},
+                    emit('done',{reply:'答案',directoryIds:['55','83','91'], directoryNext:['35','16'], usage:{prompt_tokens:8100,completion_tokens:400},
                         billedPrompt:20000,billedCompletion:500,contextLimit:1000000});
                     stream.close();
                 };
@@ -115,6 +115,7 @@ def check(page, mobile):
         page.evaluate('window.reply()')
         expect(ui('thinking')).to_have_count(0)
     page.evaluate("document.querySelector('.with-tree').dataset.chatView='stars'")
+    ask('继续','selection:batch',['35','16'])
     ask('刚才第三篇讲了什么？','selection:ordinal',['91'])
     ask('那第二篇呢？','selection:ordinal',['83'])
     ask('总结刚才搜索出来的这几篇','selection:search',['42','87'])
