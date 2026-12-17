@@ -69,10 +69,7 @@
     }
     async function request(path, body, needsKey = false) {
         const headers = {'Content-Type': 'application/json', 'X-CSRF-TOKEN': App.csrf()};
-        let key;
-        try { key = localStorage.getItem('agent-key:' + account); } catch (e) {}
-        if (!key && needsKey) throw new Error('请先在笔记助手中保存 DeepSeek API Key。');
-        if (key) headers['X-Agent-Key'] = key;
+        if (needsKey || body?.ai) Object.assign(headers, await AgentKey.headers());
         const response = await fetch(root.dataset.base + path, {method: 'POST', headers, body: JSON.stringify(body)});
         const result = await response.json().catch(() => ({}));
         if (!response.ok || response.redirected) throw new Error(result.errorMessage || result.message || result.error || '请求未成功，请重试。');

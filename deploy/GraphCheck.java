@@ -81,7 +81,12 @@ public class GraphCheck {
             @Override public String prompt(long id) { return "fixture"; }
         };
         var controller = new AgentController(items, null, mapper, viewers, null, null, null, null, null, null,
-                placement, null, null, new AgentNoteContext(items, null), null, null, null, graph);
+                placement, null, null, new AgentNoteContext(items, null), null, null, null, graph, new cn.bytelove.notes.service.AgentKeys(null, "") {
+                    @Override public String resolve(long owner, String local) {
+                        check(owner == 7L);
+                        return local;
+                    }
+                });
         var upstream = AgentController.class.getDeclaredField("upstream");
         upstream.setAccessible(true);
         upstream.set(controller, "https://api.deepseek.com/chat/completions");

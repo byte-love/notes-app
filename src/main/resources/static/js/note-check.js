@@ -143,9 +143,7 @@
             const headers = {'Content-Type':'application/json','X-CSRF-TOKEN':App.csrf()};
             const body = active ? {savedOffset:active.offset} : {focus:focus.value.trim(), releases:log.checked};
             if (check) {
-                const key = localStorage.getItem('agent-key:' + account);
-                if (!key) throw new Error('请先在右下角笔记助手的钥匙图标里设置 DeepSeek 密钥。');
-                headers['X-Agent-Key'] = key;
+                Object.assign(headers, await AgentKey.headers());
                 body.selected = selected();
                 body.revision = preview.target.key;
             }

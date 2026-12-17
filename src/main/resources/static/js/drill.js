@@ -8,7 +8,6 @@
     const content = get('content'), form = get('controls'), answer = get('answer'), focus = get('focus');
     const submit = get('submit'), finish = get('finish'), reset = get('reset'), error = get('error');
     const labels = {correct:'讲清楚了', partial:'还可补充', mistake:'认知误区', unknown:'待核实'};
-    const account = document.querySelector('meta[name="user-name"]').content;
     let view = null, recap = false, busy = false, expired = false;
     function node(tag, text, cls) {
         const el = document.createElement(tag);
@@ -115,12 +114,10 @@
         controls();
         error.hidden = true;
         try {
-            const key = localStorage.getItem('agent-key:' + account);
-            if (!key) throw new Error('请先在右下角笔记助手的钥匙图标里设置 DeepSeek 密钥，再回来出题。');
             const body = view ? {id:view.id, round:view.turns.length + 1, answer:answer.value.trim()} : {focus:focus.value.trim()};
             const endpoint = dialog.dataset.scope ? 'drill-scope/' : 'drill/';
             const res = await fetch(App.root + '/api/agent/' + endpoint + encodeURIComponent(dialog.dataset.scope || dialog.dataset.slug), {
-                method:'POST', headers:{'Content-Type':'application/json', 'X-CSRF-TOKEN':App.csrf(), 'X-Agent-Key':key},
+                method:'POST', headers:{'Content-Type':'application/json', 'X-CSRF-TOKEN':App.csrf(), ...await AgentKey.headers()},
                 body:JSON.stringify(body), redirect:'error'
             });
             const data = await res.json().catch(() => null);

@@ -1,10 +1,9 @@
-// 站内助手：笔记助手入口与可拖动、缩放的对话窗。会话、key、模型选择按账号保存在本机。
+// 站内助手：笔记助手入口与可拖动、缩放的对话窗。会话和模型选择按账号保存在本机。
 (() => {
     const meta = (name) => (document.querySelector('meta[name="' + name + '"]') || {}).content || '';
     const user = document.body.dataset.practice === 'ai' ? 'guide-demo' : meta('user-name');
     if (!user) return;
 
-    const KEY = 'agent-key:' + user;
     const CHATS = 'agent-chats:' + user;
     const ACTIVE = 'agent-active:' + user;
     const GEO = 'agent-geo:' + user;
@@ -291,7 +290,7 @@
                     <p id="ai-key-tip" class="ai-keytip"></p>
                     <input id="ai-deepseek-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="ai-key-tip">
                     <div class="ai-key-actions">
-                        <button type="button" class="btn-quiet ai-keysave">保存</button>
+                        <button type="button" class="btn-quiet ai-keysave">绑定到账号</button>
                         <button type="button" class="btn-quiet ai-keyclear" hidden>清除本机 Key</button>
                     </div>
                     <p class="ai-key-status" role="status" hidden></p>
@@ -1582,7 +1581,7 @@
             const latest = messages.at(-1).content;
             const photo = !!target.photoTask || Array.isArray(latest) && latest.some(part => part.type === 'image_url');
             const headers = {
-                'content-type':'application/json', 'X-CSRF-TOKEN':App.csrf(), 'X-Agent-Key':readRaw(KEY) || ''
+                'content-type':'application/json', 'X-CSRF-TOKEN':App.csrf(), ...await AgentKey.headers()
             };
             const payload = {messages, assistantName:AssistantName.get(),
                 contextSlug:(lastMessage.reference === undefined ? selectedReference : lastMessage.reference)?.slug ?? null,
@@ -1756,7 +1755,14 @@
     modelSel.addEventListener('change', () => applyModel(modelSel.value));
 
     /* ---------- key / 上下文 / 开关 ---------- */
-    const hasKey = () => !!readRaw(KEY);
+    const hasKey = () => AgentKey.available();
+    const keySave = keyBox.querySelector('.ai-keysave');
+    let keyBusy = false;
+    const keyControls = () => {
+        keySave.disabled = keyBusy || !AgentKey.state?.enabled;
+        keyInput.disabled = keySave.disabled;
+        keyClear.disabled = keyBusy;
+    };
 
     const showKeyStatus = (message = '') => {
         keyStatus.hidden = !message;
@@ -1765,13 +1771,19 @@
 
     const renderKey = () => {
         const ok = hasKey();
-        if (!ok) keyOpen = true;
+        const bound = AgentKey.state?.bound;
         keyBox.hidden = ok && !keyOpen;
-        keyTip.textContent = ok
-            ? '当前网站已在此浏览器保存此账号的 Key。粘贴新 Key 可替换。'
-            : '此浏览器还没有为当前网站和账号保存 Key。更换设备、浏览器或站点时需要单独保存。还没有 Key 可以点「获取」。';
-        keyInput.placeholder = ok ? '输入新 Key 以替换' : '粘贴 DeepSeek API Key';
+        keyTip.textContent = bound
+            ? '已绑定当前账号。更换或解绑会对本站所有登录该账号的设备生效。'
+            : AgentKey.legacy()
+                ? '当前 Key 仅保存在本机。留空点击「绑定到账号」即可加密保存，其他设备登录后也能使用。'
+                : 'Key 将加密保存在本站。同一账号在电脑和手机上都能使用。';
+        if (!AgentKey.state?.enabled) keyTip.textContent = '账号绑定暂不可用，请稍后重试。';
+        keySave.textContent = bound ? '更换 Key' : '绑定到账号';
+        keyInput.placeholder = bound ? '输入新 Key 以替换' : AgentKey.legacy() ? '留空使用本机 Key' : '粘贴 DeepSeek API Key';
+        keyClear.textContent = bound ? '解绑账号 Key' : '清除本机 Key';
         keyClear.hidden = !ok;
+        keyControls();
         panel.classList.toggle('need-key', !ok);
         if (!ok) {
             panel.style.height = 'auto';
@@ -1898,6 +1910,7 @@
     const open = async () => {
         if (!await AssistantName.open()) return;
         renderName();
+        await refreshKey();
         panel.hidden = false;
         fab.setAttribute('aria-expanded', 'true');
         renderLook();
@@ -1921,51 +1934,71 @@
 
     const close = () => {
         voice?.reset();
+        keyInput.value = '';
+        keyOpen = false;
         showBubbles(false);
         if (referencePicker.open) referencePicker.close();
         panel.hidden = true;
         fab.setAttribute('aria-expanded', 'false');
     };
 
-    keyBox.querySelector('.ai-keysave').addEventListener('click', () => {
+    async function refreshKey() {
+        if (keyBusy) return;
+        try {
+            await AgentKey.refresh();
+            showKeyStatus();
+        } catch (e) {
+            showKeyStatus(e.message);
+        }
+        renderKey();
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !panel.hidden && !keyInput.value && !keyOpen) refreshKey();
+    });
+
+    async function changeKey(clear) {
+        if (keyBusy || !AgentKey.state) return;
         const value = keyInput.value.trim();
-        if (!value) {
+        if (!clear && !value && !AgentKey.legacy()) {
             showKeyStatus('请先输入 Key。');
             keyInput.focus();
             return;
         }
-        if (!writeRaw(KEY, value)) {
-            showKeyStatus('浏览器无法保存 Key。请检查当前网站是否允许保存站点数据。');
-            return;
-        }
-        keyInput.value = '';
-        keyOpen = false;
-        showKeyStatus();
-        renderKey();
-        resumePhoto();
-        input.focus();
-    });
-
-    keyClear.addEventListener('click', () => {
+        keyBusy = true;
+        keyControls();
         try {
-            localStorage.removeItem(KEY);
+            if (AgentKey.state.bound) {
+                const action = clear ? '解绑' : '更换';
+                if (!await window.uiConfirm(action + '后，所有设备都将停止使用原 Key。确认' + action + '？', {ok:action})) return;
+            }
+            if (clear) await AgentKey.clear();
+            else await AgentKey.bind(value);
+            keyInput.value = '';
+            keyOpen = false;
+            showKeyStatus();
+            if (hasKey()) {
+                resumePhoto();
+                input.focus();
+            }
         } catch (e) {
-            showKeyStatus('浏览器无法清除 Key。');
-            return;
+            try { await AgentKey.refresh(); } catch { /* 保留原始错误提示 */ }
+            keyOpen = true;
+            showKeyStatus(e.message);
+        } finally {
+            keyBusy = false;
+            renderKey();
+            if (!hasKey()) keyInput.focus();
         }
-        keyInput.value = '';
-        showKeyStatus();
-        renderKey();
-        keyInput.focus();
-    });
-
-    panel.querySelector('.ai-key').addEventListener('click', (e) => {
+    }
+    keySave.addEventListener('click', () => changeKey(false));
+    keyClear.addEventListener('click', () => changeKey(true));
+    panel.querySelector('.ai-key').addEventListener('click', async (e) => {
         e.stopPropagation();
-        keyOpen = !keyOpen;
+        if (keyBusy) return;
+        keyOpen = keyBox.hidden;
         keyInput.value = '';
-        showKeyStatus();
-        renderKey();
-        if (keyOpen) keyInput.focus();
+        await refreshKey();
+        if (!keyBox.hidden) keyInput.focus();
     });
 
     panel.querySelector('.ai-side-toggle').addEventListener('click', (e) => {

@@ -233,17 +233,14 @@ window.QuestionFields = (() => {
             fields.dataset.optionBusy = 'true';
             hint.textContent = '正在识别补拍的选项…';
             try {
-                const account = document.querySelector('meta[name="user-name"]')?.content;
-                const key = localStorage.getItem('agent-key:' + account);
-                if (!key) throw new Error('请先在笔记助手中保存 DeepSeek API Key。');
                 const photo = await optionImage(image);
                 const response = await fetch(assets.optionUrl, {
-                    method:'POST', headers:{'Content-Type':'application/json','X-Agent-Key':key,
+                    method:'POST', headers:{'Content-Type':'application/json',...await AgentKey.headers(),
                         'X-CSRF-TOKEN':document.querySelector('meta[name="_csrf"]')?.content || ''},
                     body:JSON.stringify({photo})
                 });
                 const result = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(result.errorMessage || result.message || '没有读到完整选项，请重拍这道题的选项。');
+                if (!response.ok) throw new Error(result.errorMessage || result.message || result.error || '没有读到完整选项，请重拍这道题的选项。');
                 if (!box.isConnected) return;
                 const draft = read(fields);
                 delete draft.optionReading;
