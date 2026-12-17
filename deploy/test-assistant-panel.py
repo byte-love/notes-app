@@ -37,6 +37,8 @@ def check(page, mobile):
     page.add_style_tag(path=assets / 'css/voice.css')
     page.add_script_tag(content="document.currentScript.dataset.speechLimit='10000';" +
                         (assets / 'js/voice.js').read_text())
+    page.add_script_tag(path=assets / 'js/vendor/chat/syntax.js')
+    page.add_script_tag(path=assets / 'js/chat-markdown.js')
     page.add_script_tag(path=assets / 'js/assistant.js')
 
     def ui(name):
@@ -89,6 +91,30 @@ def check(page, mobile):
     page.evaluate('window.reply()')
     expect(ui('thinking')).to_have_count(0)
     expect(ui('usage-label')).to_have_text('上下文 8.5k / 1M · 0.85%')
+    assert ui('main').evaluate('e => e.scrollWidth <= e.clientWidth + 1')
+    # Real message element. Never let raw model HTML or remote images become DOM.
+    bubble = ui('msg.assistant').last
+    source = """## 操作指南
+
+1. **打开设置**
+2. 切换音色
+
+> **注意** $x_1 + x_2$
+
+| 类型 | 说明 |
+| --- | --- |
+| 示例 | 手机横向查看 |
+
+~~~python
+print("你好")
+~~~
+
+<img src="bad"> [无效](javascript:noop) ![图片](https://example.invalid/i)
+"""
+    bubble.evaluate('(el,text)=>ChatMarkdown.render(el,text)', source)
+    for sel in ['h4','ol li strong','blockquote .exam-text','table thead','pre code span','button']:
+        expect(bubble.locator(sel).first).to_be_visible()
+    expect(bubble.locator('img,a,script')).to_have_count(0)
     assert ui('main').evaluate('e => e.scrollWidth <= e.clientWidth + 1')
     if mobile:
         ui('side-toggle').click()

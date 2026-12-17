@@ -17,6 +17,7 @@ async def fixture(req: Request):
     data = await req.json()
     messages = data["messages"]
     prompt = messages[1]["content"].split("【本轮问题】")[-1].strip()
+    prompt = prompt.removeprefix("创建笔记 ").removeprefix("修改笔记 ")
     assert req.headers["authorization"] == "Bearer fixture-" + prompt
     assert data["model"] == ("deepseek-v4-pro" if prompt.endswith("pro") else "deepseek-flash")
     final = not data.get("tools")

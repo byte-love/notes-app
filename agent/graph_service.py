@@ -15,6 +15,7 @@ from langchain_deepseek import ChatDeepSeek
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from openai import APIStatusError
+from supervisor import PROMPTS, TOOLS, choose
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 BASE = "https://api.deepseek.com"
@@ -35,6 +36,7 @@ class DeepSeekChat(ChatDeepSeek):
 
 
 class State(TypedDict):
+    expert: str
     messages: list
     rounds: int
     limit: int
@@ -48,7 +50,33 @@ class Session:
     model: object
     streaming: bool
     plain_model: object
+    request: dict
     citations: object = None
+    allowed: frozenset = frozenset()
+
+
+async def supervise(state: State, runtime: Runtime[Session]):
+    ctx = runtime.context
+    expert, usage = await choose(ctx.request["messages"], ctx.plain_model)
+    await ctx.socket.send_json({"type": "route", "value": expert, "usage": usage})
+    return {"expert": expert}
+
+
+async def specialize(state: State, runtime: Runtime[Session]):
+    ctx = runtime.context
+    request = ctx.request
+    expert = state["expert"]
+    names = TOOLS[expert] | {"search_site_help"}
+    definitions = [d for d in request["tools"] if d["function"]["name"] in names]
+    ctx.allowed = frozenset(d["function"]["name"] for d in definitions)
+    ctx.model = ctx.plain_model.bind_tools(definitions, tool_choice="auto") if definitions else ctx.plain_model
+    if (expert in {"knowledge", "study", "mixed"} and request.get("owner", 0) > 0
+            and os.environ.get("NOTES_RAG_DEV") == "1"):
+        from grounding import ground
+        ctx.citations = await ground(ctx.socket, ctx.incoming, request, ctx.plain_model)
+    messages = request["messages"]
+    messages[0]["content"] += "\n" + PROMPTS[expert]
+    return {"messages": convert_to_messages(messages)}
 
 
 async def completion(state: State, runtime: Runtime[Session]):
@@ -160,6 +188,8 @@ async def tools(state: State, runtime: Runtime[Session]):
     ctx = runtime.context
     calls = [{"id": c["id"], "function": {"name": c["name"], "arguments": json.dumps(c["args"], ensure_ascii=False)}}
              for c in state["messages"][-1].tool_calls]
+    if any(c["function"]["name"] not in ctx.allowed for c in calls):
+        raise ValueError("Tool outside specialist scope")
     # Keep parallel calls in one batch. Java owns the search scope and all mutations.
     await ctx.socket.send_json({"type": "tools", "calls": calls})
     results = await asyncio.wait_for(ctx.incoming.get(), timeout=120)
@@ -185,7 +215,12 @@ builder = StateGraph(State, context_schema=Session)
 builder.add_node("model", completion)
 builder.add_node("tools", tools)
 builder.add_node("summary", summarize)
-builder.add_edge(START, "model")
+builder.add_node("supervisor", supervise)
+builder.add_edge(START, "supervisor")
+for name in PROMPTS:
+    builder.add_node(name, specialize)
+    builder.add_edge(name, "model")
+builder.add_conditional_edges("supervisor", lambda state: state["expert"], list(PROMPTS))
 builder.add_conditional_edges("model", route, ["tools", "summary", END])
 builder.add_conditional_edges("tools", after_tools, ["model", "summary"])
 builder.add_edge("summary", END)
@@ -198,13 +233,10 @@ async def run_turn(ws: WebSocket, request: dict, incoming: asyncio.Queue):
     model = DeepSeekChat(model=request["model"], api_key=request.pop("key"), base_url=BASE,
                          max_retries=0, timeout=60, stream_usage=True)
     try:
-        citations = None
-        if request.get("owner", 0) > 0 and os.environ.get("NOTES_RAG_DEV") == "1":
-            from grounding import ground
-            citations = await ground(ws, incoming, request, model)
-        ctx = Session(ws, incoming, model.bind_tools(request["tools"], tool_choice="auto"), request["stream"], model, citations)
-        state = {"messages": convert_to_messages(request["messages"]), "rounds": 0, "limit": request["limit"]}
+        ctx = Session(ws, incoming, None, request["stream"], model, request)
+        state = {"messages": [], "rounds": 0, "limit": request["limit"]}
         await graph.ainvoke(state, context=ctx)
+        citations = ctx.citations
         if citations:
             logging.getLogger("uvicorn.error").info("Evidence ocr=%d cited=%d rejected=%d",
                                                     len(citations.images), citations.image_cited, citations.rejected)

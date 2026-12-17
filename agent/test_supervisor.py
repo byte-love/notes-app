@@ -1,0 +1,49 @@
+"""Local tests for the supervisor. No model or test account required."""
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+from supervisor import MANAGE, TOOLS, choose, classify
+
+
+class SupervisorTest(unittest.IsolatedAsyncioTestCase):
+    def test_single_and_combined_tasks(self):
+        for question, expected in [
+            ("帮我把这篇笔记移到学习分类", "notes"),
+            ("帮我联网查找 Python 教程，再整理成一篇笔记", "mixed"),
+            ("为什么麦克风会有回声？", "knowledge"),
+            ("考考我笔记里的算法", "study"),
+            ("帮我写一首诗", "general"),
+            ("这个网站的功能入口在哪", "site"),
+            ("网上搜一下 Linux 的最新版本", "web"),
+        ]:
+            with self.subTest(question=question):
+                self.assertEqual(classify(question), expected)
+
+    def test_tool_boundary(self):
+        self.assertFalse(TOOLS["site"] | TOOLS["general"])
+        self.assertEqual({k for k,v in TOOLS.items() if MANAGE & v}, {"notes"})
+        self.assertEqual({k for k,v in TOOLS.items() if "search_web" in v}, {"mixed","web"})
+
+    async def test_context_excluded(self):
+        model = AsyncMock()
+        model.ainvoke.return_value = SimpleNamespace(text="study", usage_metadata={"input_tokens":11})
+        messages = [{"content":"系统"}, {"content":"【当前页资料】联网查找私人内容\n【本轮问题】继续"}]
+        route, usage = await choose(messages, model)
+        self.assertEqual(route, "study")
+        self.assertNotIn("私人内容", str(model.ainvoke.call_args))
+        self.assertEqual(usage["prompt_tokens"], 11)
+
+    async def test_no_model_for_clear_request(self):
+        model = AsyncMock()
+        self.assertEqual(await choose([{"content":"二分查找的原理是什么？"}], model), ("knowledge", None))
+        model.ainvoke.assert_not_called()
+
+    async def test_bad_or_missing_prediction(self):
+        model = AsyncMock()
+        model.ainvoke.return_value = SimpleNamespace(text="unknown", usage_metadata={})
+        messages = [{"content":"系统"}, {"content":"继续"}]
+        self.assertEqual((await choose(messages, model))[0], "knowledge")
+        model.ainvoke.side_effect = TimeoutError
+        with self.assertLogs(level="WARNING"):
+            self.assertEqual(await choose(messages, model), ("knowledge", None))

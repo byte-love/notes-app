@@ -9974,3 +9974,42 @@ html:is([data-theme="ink"],[data-theme="apricot"],[data-theme="iris"]) .read-ban
 }
 
 .cl-points li:target { background:var(--accent-soft); border-radius:6px; outline:4px solid var(--accent-soft); }
+
+/* 仅作用于助手的回答；用户输入、引用、草稿与阅读页面沿用原样。 */
+.ai-panel .ai-markdown {white-space:normal; min-width:0; max-width:100%; overflow-wrap:anywhere; line-height:1.72}
+.ai-markdown :is(h3,h4,h5,h6,p,ol,ul,blockquote,pre,hr,.md-table,.md-code) {margin:.65em 0}
+.ai-markdown :is(h3,h4,h5,h6) {line-height:1.45; font-size:1.04em; margin-top:1em; font-weight:700; color:var(--fg)}
+.ai-markdown h3 {font-size:1.17em}
+.ai-markdown h4 {font-size:1.1em}
+.ai-markdown > :first-child, .ai-markdown :is(li,blockquote)>:first-child {margin-top:0}
+.ai-markdown > :last-child, .ai-markdown :is(li,blockquote)>:last-child {margin-bottom:0}
+.ai-markdown :is(ul,ol) {padding-inline-start:1.55em}
+.ai-markdown li + li {margin-top:.25em}
+.ai-markdown li::marker {color:var(--ui-accent); font-weight:600}
+.ai-markdown blockquote {padding:.48em .8em; border-inline-start:3px solid var(--ui-accent); border-radius:0 8px 8px 0; background:var(--accent-soft)}
+.ai-markdown hr {border:0; border-top:1px solid var(--line)}
+.ai-markdown a {text-decoration:underline; text-underline-offset:.18em; color:var(--fg)}
+.ai-markdown a:hover {background:var(--accent-soft)}
+.ai-markdown code {font-size:.93em; font-family:var(--mono, monospace)}
+.ai-markdown :not(pre)>code {background:var(--bg-2); border:1px solid var(--line); border-radius:5px; padding:.04em .27em}
+.ai-markdown .md-table, .ai-markdown .md-code {overflow:auto; max-width:100%; border:1px solid var(--line); border-radius:10px}
+.ai-markdown table {width:100%; border-spacing:0; font:inherit; font-size:.96em}
+.ai-markdown :is(th,td) {min-width:5.5em; padding:.44em .65em; text-align:left; vertical-align:top}
+.ai-markdown th {background:var(--accent-soft)}
+.ai-markdown td {border-top:1px solid var(--line)}
+.ai-markdown .md-code-head {display:flex; align-items:center; justify-content:space-between; padding:.38em .8em; background:var(--bg-2); color:var(--fg-2); font-size:.91em}
+.ai-markdown .md-code-head button {font:inherit; padding:.25em .65em; cursor:pointer; color:var(--fg); border-radius:6px; background:var(--bg); border:1px solid var(--line)}
+.ai-markdown .md-code-head button:hover {border-color:var(--ui-accent)}
+.ai-markdown .md-code-head button:active {background:var(--accent-soft)}
+.ai-markdown .md-code pre {margin:0; background:#162136; color:#eef3fe; overflow:auto; padding:.8em; white-space:pre; word-break:normal; line-height:1.6}
+.ai-markdown pre code {color:inherit; background:transparent; padding:0; white-space:inherit}
+.ai-markdown :is(.hljs-keyword,.hljs-built_in,.hljs-literal,.hljs-tag) {color:#a6caff}
+.ai-markdown :is(.hljs-string,.hljs-attr) {color:#91e8ce}
+.ai-markdown :is(.hljs-title,.hljs-number,.hljs-type) {color:#ffd49e}
+.ai-markdown .hljs-comment {color:#b2bfd6}
+.ai-keybox .ai-free-help {margin-top:8px; font-size:.85rem; min-width:0}
+.ai-free-help summary {cursor:pointer; color:var(--fg-2); width:fit-content; text-decoration:underline; text-underline-offset:3px}
+.ai-free-help form {display:flex; gap:6px; margin:.5em 0}
+.ai-free-help button {flex:none}
+.ai-free-help .ai-markdown {max-height:29vh; overflow:auto}
+.ai-free-help textarea {flex:1; min-width:0; padding:.5em; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); resize:vertical; font:inherit}

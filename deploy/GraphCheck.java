@@ -35,7 +35,7 @@ public class GraphCheck {
         String model = prompt.endsWith("pro") ? "deepseek-v4-pro" : "deepseek-flash";
         try {
             var reply = graph.answer("fixture-" + prompt, model,
-                    List.of(Map.of("role","system","content","system"),Map.of("role","user","content",prompt)),
+                    List.of(Map.of("role","system","content","system"),Map.of("role","user","content","创建笔记 "+prompt)),
                     defs, 6, calls -> {
                         List<Map<String,Object>> results = new ArrayList<>();
                         for (var c : calls) {
@@ -90,7 +90,7 @@ public class GraphCheck {
         var upstream = AgentController.class.getDeclaredField("upstream");
         upstream.setAccessible(true);
         upstream.set(controller, "https://api.deepseek.com/chat/completions");
-        var msg = new AgentController.Msg("user", mapper.valueToTree("controller"));
+        var msg = new AgentController.Msg("user", mapper.valueToTree("修改笔记 controller"));
         var result = mapper.valueToTree(controller.chat("fixture-controller", null,
                 new AgentController.ChatIn(List.of(msg), "fixture", "deepseek-flash", null)));
         check(result.path("reply").asText().equals("回答controller"));
