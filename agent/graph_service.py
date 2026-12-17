@@ -230,6 +230,9 @@ async def tools(state: State, runtime: Runtime[Session]):
                 continue
             if isinstance(value, dict) and value.get("ok") and value.get("proposal_id"):
                 ctx.draft_confirmed = True
+                # The browser receives the proposal via Java. Its private handle is not prompt material.
+                value.pop("proposal_id")
+                result["content"] = json.dumps(value, ensure_ascii=False)
     if ctx.citations:
         ctx.citations.include_tools(results)
     added = [ToolMessage(content=m["content"], tool_call_id=m["tool_call_id"]) for m in results]

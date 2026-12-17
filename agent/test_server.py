@@ -47,6 +47,7 @@ async def fixture(req: Request):
             assert "测试资料" in json.loads(prev[1]["content"])["body"]
         if len(prev) == 3:
             assert json.loads(prev[-1]["content"])["action"] == "update"
+            assert "proposal_id" not in json.loads(prev[-1]["content"])
     tools = []
     if final:
         assert not prev
