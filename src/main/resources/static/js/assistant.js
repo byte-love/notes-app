@@ -809,7 +809,43 @@
     } : null;
     let selectedReference = currentPage;
 
-    function directoryContext() {
+    function ordinal(question) {
+        const parts = [...question.matchAll(/第([一二两三四五六七八九十百零〇\d]+)(?:篇|条|个笔记|个结果)/g)];
+        if (parts.length !== 1 || /第.+[和与、到至].{0,4}[篇条]/.test(question)) return null;
+        const digits = parts[0][1].replace(/两/g,'二').replace(/〇/g,'零');
+        if (/^\d+$/.test(digits)) return Number(digits);
+        let value = 0, unit = 0;
+        for (const ch of digits) {
+            if (ch === '十' || ch === '百') {
+                value += (unit || 1) * (ch === '百' ? 100 : 10);
+                unit = 0;
+            } else unit = '零一二三四五六七八九'.indexOf(ch);
+        }
+        return value + unit;
+    }
+
+    function directoryContext(text) {
+        const q = text.replace(/\s/g, '');
+        const position = ordinal(q);
+        const wantsResults = /(?:搜索|检索|查询)(?:的)?结果|(?:搜索?|查|检索)(?:出来|到)的|刚才搜的/.test(q)
+            && !/联网|网上|网页|搜索引擎|如何搜索|怎么搜索|知识广场|算法|数据库查询|搜索结果页/.test(q);
+        const panel = document.querySelector('.note-semantic-results');
+        const search = wantsResults && (panel || document.querySelector('#note-query'))
+            && /刚才|刚刚|当前|这[些次几]|帮我|总结|概括|笔记|第|讲|列出|有哪些|多少篇|几篇/.test(q);
+        const prior = chat.messages.findLast(m => m.role === 'assistant' && Array.isArray(m.directoryIds));
+        const previous = !/当前页|当前目录|这个目录|这个分类|这里的|重新搜|全部笔记/.test(q)
+            && (position !== null || /(?:刚才|上一轮|上次|上面|之前|你列出|你列的).{0,10}(?:篇|条|笔记|清单|列表)|^(?:这些笔记|这几篇|那几篇|它们分别|每篇分别)/.test(q));
+        if ((search || (previous && prior?.directoryIds.length)) &&
+            !/创建|新建|删除|重命名|移到|移动到|写入|保存为|做成笔记|出题|考考我|联网查/.test(q)) {
+            const ids = search ? (panel ? Array.from(panel.querySelectorAll('.note-semantic-hit'), el => el.dataset.noteId)
+                    : App.noteSearchIds?.() ?? null) : prior.directoryIds;
+            // Select before any filtering. A missing item must never shift the next result into its place.
+            if (ids && position !== null && ids.length) {
+                return {scope:'selection:ordinal', ids:position > 0 && position <= ids.length ? [ids[position - 1]] : []};
+            }
+            return {scope:search ? 'selection:search' : 'selection:previous',
+                ids:ids && ids.length > 500 ? ids.slice(0, 501) : ids};
+        }
         const shelf = document.querySelector('body.notes-index .with-tree[data-area]');
         if (!shelf) return null;
         const {chatView, chatCategory, chatRate, chatTag, area} = shelf.dataset;
@@ -1754,7 +1790,8 @@
             if (!reply.trim() && !data.proposals?.length) {
                 throw new Error('本次没有收到回答，请点「重新生成」或换个说法。');
             }
-            target.messages.push({ role: 'assistant', content: reply, sources: data.sources });
+            target.messages.push({ role: 'assistant', content: reply, sources: data.sources,
+                directoryIds:lastMessage.directory?.scope === 'selection:ordinal' ? null : data.directoryIds });
             const follow = msgs.scrollHeight - msgs.clientHeight - msgs.scrollTop < 64;
             if (bubble) renderReply(bubble, reply);
             else if (reply) bubble = append('assistant', reply);
@@ -1845,7 +1882,7 @@
         if (greet) greet.remove();
         msgs.querySelectorAll('.ai-regen').forEach((el) => el.remove());
         const reference = selectedReference;
-        chat.messages.push({ role: 'user', content, reference, directory:reference ? null : directoryContext() });
+        chat.messages.push({ role: 'user', content, reference, directory:reference ? null : directoryContext(typeof content === 'string' ? content : '') });
         if (!chat.title) {
             chat.title = text ? text.slice(0, 24) : (blocks.find((b) => b.type === 'file') || {}).name || '图片';
         }

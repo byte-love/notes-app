@@ -1,5 +1,11 @@
 # 开发版交接
 
+## 2026-12-17 · 清单追问、引用搜索结果和无匹配提示，仅测试站
+
+本轮按回答顺序保存本机当前会话的笔记编号，明确询问搜索结果时按结果顺序读取。不发送搜索框原词。服务端按登录账号复核整批编号，空结果简短提示，明确同意后才扩大搜索。无布局或入口调整。同步测试站 Java、graph_service.py、supervisor.py 和 deploy/releases/2026-12-17-directory-followup.sql，1.13.2 现有 9 条。正式站未部署，应用包、核对过的服务文件、进程和启动时间一致。
+
+[实测记录](assistant-directory-followup.md)含修订前后两轮验证。最终 19 次问答中 15 次调用真实模型，4 次在本地拦截。浏览器登录测试与两账号模拟数据均清理。备份 /srv/backup/releases/directory-follow-dev.zGEwfMNe 保存原应用包、原 Python 文件和测试库备份。测试包 SHA-256 为 d68cbc56a313be4887bdb4a5024b5ad2e31731e5b409933aeab0c34b05a9d109。正式发布仍待明确指令，发布时留意 dev 还包含暂缓的事实核验。
+
 ## 2026-12-17 · 目录问答与分类查询已发布正式站
 
 仅提取开发版 3c2ebc6 的目录问答变更，正式合并 76b5ac8。知识问答的额外事实核验留在测试站。正式站更新 Java、graph_service.py、supervisor.py，1.13.2 追加目录说明一条。备份 /srv/backup/releases/directory-prod.PlIX9vl8 保留 before.jar、原有两个 Python 文件和已验证的 notes.dump。应用包 SHA-256 为 280027e345442379a5ad91eb17a9c09918c66d9f951c868b561776941bc449e0。发布前后 821 条内容记录的标识、归属、地址、标题、正文及删除状态摘要一致。

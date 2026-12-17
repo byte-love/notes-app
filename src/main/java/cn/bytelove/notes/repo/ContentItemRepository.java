@@ -35,6 +35,9 @@ public interface ContentItemRepository
     @Query(CARD_COLUMNS + "where i.ownerId = :ownerId order by i.updatedAt desc, i.id")
     List<ContentCard> findLibraryCards(@Param("ownerId") Long ownerId);
 
+    @Query(CARD_COLUMNS + "where i.ownerId = :ownerId and i.id in :ids and i.folder = false")
+    List<ContentCard> findOwnedSelection(@Param("ownerId") Long ownerId, @Param("ids") Collection<Long> ids);
+
     /** 自己某个分区的全部条目（列表页的内容池）。 */
     @Query(CARD_COLUMNS + "where i.ownerId = :ownerId and i.kind = :kind order by i.updatedAt desc, i.id")
     List<ContentCard> findCardsByOwnerAndKind(@Param("ownerId") Long ownerId, @Param("kind") ContentKind kind);

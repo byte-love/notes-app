@@ -437,6 +437,12 @@ public class AgentController {
         return Map.of("ok", true);
     }
 
+    private Map<String,Object> selectionNotice(String reply, ChatStream.Progress progress) throws IOException {
+        if (progress != null) progress.emit("delta",reply);
+        return Map.of("engine","local","intent","directory","tools",List.of(),
+                "reply",reply,"sources",List.of(),"proposals",List.of());
+    }
+
     private Map<String, Object> answer(String key, long userId, ChatIn in, ChatStream.Progress progress) throws Exception {
         if (key == null || key.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "未填写 API Key");
@@ -496,6 +502,21 @@ public class AgentController {
 
         List<Map<String, Object>> made = new ArrayList<>();
         List<String> toolsUsed = new ArrayList<>();
+        boolean selected = in.directory() != null && in.directory().selection()
+                && (in.contextSlug() == null || in.contextSlug().isBlank()) && lastContent.isTextual();
+        Map<String,Object> selection = new LinkedHashMap<>();
+        if (selected) {
+            var ids = in.directory().ids();
+            if (ids == null) return selectionNotice("没有可用的搜索结果。请先搜索，等结果加载完再问我。",progress);
+            if (ids.size() > 500) return selectionNotice("搜索结果超过 500 篇，请缩小范围后再试。",progress);
+            if (ids.isEmpty()) return selectionNotice("selection:search".equals(in.directory().scope())
+                    ? "这次搜索没有匹配的笔记。想在全部笔记里再找找的话，请告诉我关键词。"
+                    : "这份列表里没有这个序号，请核对后再试。",progress);
+            var found = directory.lookup(userId,in.directory(),"get_note_summaries",mapper.createObjectNode(),sources);
+            if (found.containsKey("error")) return selectionNotice(found.get("error").toString(),progress);
+            selection.putAll(found);
+            toolsUsed.add("get_note_summaries");
+        }
         class TurnTools implements GraphClient.Tools {
             private String expert;
             @Override public void routed(String name) {
@@ -505,7 +526,7 @@ public class AgentController {
             }
             private boolean allowed(String name) {
                 if (DIRECTORY_TOOLS.contains(name)) return "directory".equals(expert) && current == null;
-                if ("directory".equals(expert)) return "list_categories".equals(name);
+                if ("directory".equals(expert)) return !selected && "list_categories".equals(name);
                 if (expert == null) return true; // Existing Java and photo paths
                 if ("search_site_help".equals(name)) return true;
                 if ("site".equals(expert) || "general".equals(expert)) return false;
@@ -518,15 +539,16 @@ public class AgentController {
                     default -> false;
                 };
             }
-            private AgentDirectory.Page targetPage;
-            private int directoryCalls;
+            private AgentDirectory.Page targetPage = selected ? in.directory() : null;
+            private int directoryCalls = selected ? 1 : 0;
+            @Override public Map<String,Object> selection() { return selection; }
             private boolean checkedRelated;
             private int searches;
             private final RagEvidence evidence = new RagEvidence();
             private final Map<Long,String> retrieved = new LinkedHashMap<>();
 
             @Override public long knowledgeOwner() {
-                return current == null && (in.contextSlug() == null || in.contextSlug().isBlank())
+                return !selected && current == null && (in.contextSlug() == null || in.contextSlug().isBlank())
                         && lastContent.isTextual() ? userId : 0;
             }
 
@@ -605,6 +627,8 @@ public class AgentController {
                 && Set.of("deepseek-flash", "deepseek-v4-pro").contains(modelName)) {
             reply = graph.answer(key, modelName, apiMessages, toolDefs(current == null && (in.contextSlug() == null || in.contextSlug().isBlank())), MAX_ROUNDS, tools, progress, usage::record);
         }
+        if (reply == null && selected)
+            return selectionNotice("暂时无法读取指定的笔记，请稍后在纯文字对话中重试。",progress);
         if (reply == null) reply = javaAnswer(key, modelName, apiMessages, tools, progress, usage);
         if (reply.isBlank() && made.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "本次没有收到回答，请点「重新生成」或换个说法。");
@@ -618,6 +642,7 @@ public class AgentController {
         out.put("proposals", made);
         out.put("tools", toolsUsed);
         out.put("sources", sources.values());
+        if (tools.directoryCalls > 0) out.put("directoryIds", AgentDirectory.displayedIds(reply,sources.values()));
         out.put("contextLimit", CONTEXT_LIMIT);
         out.put("model", modelName);
         usage.includeIn(out);

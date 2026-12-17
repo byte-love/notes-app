@@ -78,6 +78,9 @@ public class DirectoryCheck {
         check(call(a,HERE,"list_notes",Map.of("scope","category:private-b")).containsKey("error"),"foreign category");
         check(call(a,HERE,"list_notes",Map.of("query","线程池")).get("total").equals(0),"scope search");
         check(call(a,HERE,"list_notes",Map.of("query","蓝莓")).get("total").equals(1),"body search");
+        var stars=new Page("view:all","star",null);
+        check(call(a,stars,"list_notes",Map.of("query","蓝莓蛋糕")).get("total").equals(0),"no expansion by default");
+        check(call(a,stars,"list_notes",Map.of("scope","view:all","expanded",true,"query","蓝莓蛋糕")).get("total").equals(1),"consented expansion");
         check(call(a,new Page("view:stars",null,null),"list_notes",Map.of()).get("total").equals(1),"stars");
         check(call(a,new Page("view:ai","3","归档"),"list_notes",Map.of()).get("total").equals(1),"area rate tag");
         check(call(a,new Page("view:all",null,null),"list_notes",Map.of("offset",40)).get("results") instanceof List<?> l && l.size()==6,"paging");
@@ -88,6 +91,20 @@ public class DirectoryCheck {
         } catch(org.springframework.web.server.ResponseStatusException e) {
             check(e.getStatusCode().value()==409,"stale tab");
         }
+        var ids = db.queryForList("select id from content_item where owner_id=? and slug in ('shared-1','shared-2','shared-3') order by slug",Long.class,a.id());
+        Long foreignId = db.queryForObject("select id from content_item where owner_id=? and slug='shared-1'",Long.class,b.id());
+        Long deletedId = db.queryForObject("select id from content_item where owner_id=? and slug='deleted'",Long.class,a.id());
+        var selected=new Page("selection:search",null,null,List.of(ids.get(2),ids.get(0)));
+        var refs=new LinkedHashMap<String,Map<String,String>>();
+        var scoped=service.lookup(a.id(),selected,"get_note_summaries",mapper.valueToTree(Map.of("scope","view:all")),refs);
+        check(scoped.get("total").equals(2) && refs.size()==2 && scoped.toString().indexOf("智能体分工")<scoped.toString().indexOf("春游路线"),"search order");
+        check(call(a,selected,"read_notes",Map.of("slugs",List.of("shared-2"))).containsKey("error"),"outside search");
+        check(call(b,selected,"list_notes",Map.of()).containsKey("error"),"same slug other owner");
+        for(long rejected:List.of(deletedId,foreignId,ids.get(0))) {
+            var forged=new Page("selection:previous",null,null,List.of(ids.get(0),rejected));
+            check(call(a,forged,"get_note_summaries",Map.of()).containsKey("error"),"mixed, duplicate or stale ids");
+        }
+        System.out.println("PASS selected list isolation, mixed IDs, order, stale selection");
         System.out.println("PASS directory isolation, scope, filters, paging and stale account");
     }
 }

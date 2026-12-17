@@ -83,7 +83,7 @@ public class NoteSemanticSearch {
                 jdbc.queryForObject("select to_regtype('vector') is not null", Boolean.class));
     }
 
-    public record Hit(String slug, String title, String kind, String heading, String excerpt) {
+    public record Hit(long noteId, String slug, String title, String kind, String heading, String excerpt) {
         public String path() {
             return notePath(slug, kind);
         }
@@ -153,7 +153,7 @@ public class NoteSemanticSearch {
 
     private static Ranked ranked(ResultSet rs, int row) throws SQLException {
         return new Ranked(rs.getLong(1),
-                new Hit(rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7)));
+                new Hit(rs.getLong(1), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7)));
     }
 
     private static List<Hit> fuse(List<Ranked> semantic, List<Ranked> lexical) {

@@ -35,6 +35,17 @@ class SupervisorTest(unittest.IsolatedAsyncioTestCase):
                    {"role":"assistant","content":"这里有多篇笔记"},{"role":"user","content":"继续"}]
         self.assertEqual(await choose(history, AsyncMock()), ("directory",None))
 
+    async def test_expand_only_after_offer(self):
+        from supervisor import DIRECTORY_MISS, expand_directory
+        msgs = [{"role":"system","content":""},{"role":"user","content":"这个目录里有线程池吗？"},
+                {"role":"assistant","content":DIRECTORY_MISS},{"role":"user","content":"好的"}]
+        self.assertEqual(await choose(msgs,AsyncMock()), ("directory",None))
+        msgs[-1]["content"] = "不用了"
+        self.assertFalse(expand_directory(msgs))
+        msgs[-2]["content"] = "需要更多解释吗？"
+        msgs[-1]["content"] = "可以"
+        self.assertFalse(expand_directory(msgs))
+
     def test_draft_claim(self):
         msg = "已经生成一份待确认的笔记草稿"
         self.assertIn("没有生成", check_draft_claim(msg, False))

@@ -28,6 +28,14 @@ LangGraph 的 directory 分支限用 list_categories、list_notes、get_note_sum
 
 测试库可在解压的应用包目录使用 `javac -proc:none -encoding UTF-8 -cp 'BOOT-INF/classes:BOOT-INF/lib/*' -d . /path/to/deploy/DirectoryCheck.java`，加载测试站环境并运行 `java -cp '.:BOOT-INF/classes:BOOT-INF/lib/*' DirectoryChecksMain`。仅允许本机 notes_test 和测试对话端口 17994。样本在事务末尾回滚，不调用模型。另见[实测记录](../docs/assistant-directory-results.md)。
 
+### 列表追问与搜索范围
+
+目录回答的 directoryIds 随本机当前账号的会话保存，按回答中标题的先后排序。指明「刚才第三篇」时，浏览器先按旧列表定位，再提交笔记编号。用户明确提到页面搜索结果时，列表页按已加载的标题及标签索引取匹配编号，语义搜索页按结果顺序取编号。不发送输入框原文。单篇引用优先。搜索尚未完成、结果为空或超过 500 篇时提示用户。
+
+Java 把所有编号当作不可信输入，以登录账号重新查库，排除已删除笔记与文件夹。无效、重复或混入其他账号的编号会使整批失效。结果按请求的顺序还原。指定范围的对话不运行全库检索，不提供目录管理工具，模型尝试更改范围时仍限定在原清单。额外资料只在本轮模型请求中提供。
+
+目录工具成功返回零条记录时可直接回复。查询失败不能当作没有结果。仅在用户紧跟扩搜提示同意后，才解除该次查询的筛选，在本人全部笔记中再搜。扩搜时若原词没有命中，可在 4 到 12 个汉字的词中允许一处短间隔。验证排序可在应用类路径下编译 deploy/DirectoryOrderCheck.java，运行 cn.bytelove.notes.web.DirectoryOrderCheck。另见[追问和搜索实测](../docs/assistant-directory-followup.md)。
+
 ## 知识短答的事实核验
 
 主管将通用简短问题交给知识专家时，先保存原问题，再照旧检索和生成。复用 concise_knowledge 的范围判断。当前页、指定笔记、明确要求详解或特定格式等不进入这一步，其他专家和 Java 备用流程保持原样。候选含围栏代码、网址、Markdown 链接或超过 1200 个字符时跳过复核。

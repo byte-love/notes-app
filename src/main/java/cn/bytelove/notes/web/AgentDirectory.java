@@ -17,7 +17,51 @@ import org.springframework.transaction.annotation.Transactional;
 /** Only the authenticated account supplies an owner. The browser and the model supply filters. */
 @Service
 public class AgentDirectory {
-    public record Page(String scope, String rate, String tag) {}
+    public record Page(String scope, String rate, String tag, List<Long> ids) {
+        public Page(String scope, String rate, String tag) { this(scope, rate, tag, null); }
+        boolean selection() {
+            return "selection:ordinal".equals(scope) || "selection:previous".equals(scope) || "selection:search".equals(scope);
+        }
+    }
+
+    // Order follows the response the reader saw, even if tools fetched the cards in a different order.
+    static List<String> displayedIds(String answer, Collection<Map<String,String>> sources) {
+        var positions = new LinkedHashMap<String,Integer>();
+        for (var source : sources) {
+            String id = source.get("noteId");
+            if (id == null) continue;
+            // A preamble such as [1]–[6] must not move the sixth result into second place.
+            String marker = "[" + source.get("id") + "]";
+            String title = source.get("title");
+            int pos = title.isBlank() ? -1 : answer.indexOf(title);
+            int citation = answer.indexOf(marker);
+            if (pos < 0) pos = citation;
+            else if (citation >= 0) {
+                int paired = answer.indexOf(marker, pos + title.length());
+                if (paired >= 0) {
+                    int nearby = answer.lastIndexOf(title, paired);
+                    if (paired - nearby - title.length() <= 18) pos = nearby;
+                }
+            }
+            if (pos >= 0) positions.put(id,pos);
+        }
+        return positions.keySet().stream().sorted(Comparator.comparingInt(positions::get)).toList();
+    }
+
+    private Shelf selection(long owner, Page page) {
+        var ids = page.ids();
+        if (ids == null || ids.isEmpty() || ids.size() > 500 || ids.stream().anyMatch(Objects::isNull)
+                || new HashSet<>(ids).size() != ids.size()) return null;
+        var owned = new HashMap<Long,ContentCard>();
+        for (var c : items.findOwnedSelection(owner, ids)) owned.put(c.getId(), c);
+        if (ids.size() != owned.size()) return null;
+        String name = switch (page.scope()) {
+            case "selection:search" -> "本次搜索结果";
+            case "selection:ordinal" -> "指定的笔记";
+            default -> "之前列出的笔记";
+        };
+        return new Shelf(name,null,false,ids.stream().map(owned::get).toList());
+    }
     private final ContentItemRepository items;
     private final LibraryService library;
     private final CategoryService categories;
@@ -72,14 +116,17 @@ public class AgentDirectory {
     @Transactional(readOnly = true)
     public Map<String,Object> lookup(long owner, Page page, String tool, JsonNode args,
                                     Map<String,Map<String,String>> sources) {
-        String key = args.path("scope").asText("current").strip();
+        boolean selected = page != null && page.selection();
+        String key = selected ? "current" : args.path("scope").asText("current").strip();
         boolean current = "current".equals(key);
         if (current && page == null) return Map.of("error","未提供当前目录。请确认分类或领域，不能默认扩大范围。");
         if (current) key = page.scope();
-        var shelf = resolve(owner, key);
+        var shelf = selected ? selection(owner,page) : resolve(owner, key);
+        if (selected && shelf == null) return Map.of("error","这组笔记已不可用，请刷新列表后再试。");
         if (shelf == null) return Map.of("error","目录不可用，请用 list_categories 确认自己的分类。");
 
-        boolean filtered = current || page != null && key.equals(page.scope());
+        boolean expanded = !selected && "view:all".equals(key) && args.path("expanded").asBoolean(false);
+        boolean filtered = !selected && !expanded && (current || page != null && key.equals(page.scope()));
         String rate = filtered ? page.rate() : null;
         String tag = filtered ? page.tag() : null;
         if (rate != null && PublicController.pickRate(rate) == null || tag != null && tag.length() > 128)
@@ -88,14 +135,17 @@ public class AgentDirectory {
         if (query.length() > 100) return Map.of("error","搜索词过长");
         var all = shelf.cards();
         var index = library.index(owner, all);
-        var marked = stars.starredIds(owner);
-        var main = PublicController.mainCards(all,new LinkedHashMap<>());
-        main.removeIf(c -> !Objects.equals(owner,c.getOwnerId()) || !index.sources().containsKey(c.getId())
-                || !index.matches(shelf.view(),c,marked)
-                || tag != null && !index.labels().getOrDefault(c.getId(),List.of()).contains(tag));
-        var leaves = PublicController.byRate(main,rate,marked);
-        var cards = PublicController.groups(all,leaves,shelf.projects()).stream()
-                .flatMap(g -> g.items().stream()).toList();
+        List<ContentCard> cards = all;
+        if (!selected) {
+            var marked = stars.starredIds(owner);
+            var main = PublicController.mainCards(all,new LinkedHashMap<>());
+            main.removeIf(c -> !Objects.equals(owner,c.getOwnerId()) || !index.sources().containsKey(c.getId())
+                    || !index.matches(shelf.view(),c,marked)
+                    || tag != null && !index.labels().getOrDefault(c.getId(),List.of()).contains(tag));
+            var leaves = PublicController.byRate(main,rate,marked);
+            cards = PublicController.groups(all,leaves,shelf.projects()).stream()
+                    .flatMap(g -> g.items().stream()).toList();
+        }
 
         if (!query.isEmpty() && !cards.isEmpty()) {
             var hits = new HashSet<>(jdbc.queryForList("""
@@ -103,6 +153,18 @@ public class AgentDirectory {
                     where i.owner_id=? and i.deleted_at is null and not i.is_folder and i.id=any(?)
                     and strpos(lower(concat_ws(' ',i.title,i.summary,note_body_text(i.body,i.study_sheet),p.doc::text)),lower(?))>0
                     """, Long.class,owner,ids(cards),query));
+            // Only after the user agrees to broaden a failed search. Keep both parts, in order,
+            // allow a short gap, and never interpret user-provided punctuation as a regex.
+            if (expanded && hits.isEmpty() && query.matches("[一-鿿]{4,12}")) {
+                StringJoiner pattern = new StringJoiner("|");
+                for (int i=2; i<=query.length()-2; i++)
+                    pattern.add(query.substring(0,i) + ".{1,8}" + query.substring(i));
+                hits.addAll(jdbc.queryForList("""
+                        select i.id from content_item i left join project_meta p on p.item_id=i.id
+                        where i.owner_id=? and i.deleted_at is null and not i.is_folder and i.id=any(?)
+                        and concat_ws(' ',i.title,i.summary,note_body_text(i.body,i.study_sheet),p.doc::text) ~ ?
+                        """, Long.class,owner,ids(cards),pattern.toString()));
+            }
             cards = cards.stream().filter(c -> hits.contains(c.getId()) || index.labels().getOrDefault(c.getId(), List.of())
                     .stream().anyMatch(l -> l.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))).toList();
         }
@@ -144,7 +206,7 @@ public class AgentDirectory {
             }
             var path = NoteSemanticSearch.notePath(c.getSlug(), c.getKind().name());
             var source = sources.computeIfAbsent(path, k -> Map.of("id",String.valueOf(sources.size()+1),
-                    "title",c.getTitle(),"path",k));
+                    "title",c.getTitle(),"path",k,"noteId",c.getId().toString()));
             row.put("source", Map.of("id",source.get("id")));
             rows.add(row);
         }

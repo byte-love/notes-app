@@ -10,13 +10,19 @@ def check(page, mobile):
         <meta charset="UTF-8"><meta name="user-name" content="test">
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <body class="notes-index"><div class="with-tree" data-area="note" data-chat-view="ai"
-            data-chat-tag="推理" data-chat-rate="2"></div><script>
+            data-chat-tag="推理" data-chat-rate="2"></div>
+        <div><input id="note-query" data-lookup="/app/library/ai">
+          <div id="note-results" hidden><div class="note-matches"></div><span></span></div>
+        </div><script>
         window.setAssistantImage = (img, src) => { if (src) img.src = src; };
         window.App = {root:'/app', csrf:() => ''};
         window.AssistantName = {open:async () => true, get:() => '助手'};
         window.AgentKey = {state:{bound:true, enabled:true}, available:()=>true,
             refresh:async()=>{}, headers:async()=>({})};
         window.fetch = async (url, init) => {
+            if (url instanceof URL && url.searchParams.get('part') === 'titles') return new Response(
+                '<a data-note-id="42" data-tags="只在搜索框出现">甲</a><a data-note-id="14">乙</a>' +
+                '<a data-note-id="87" data-tags="只在搜索框出现">丙</a>');
             if (url.endsWith('/voice')) return Response.json({configured:true,used:0,limit:300,max:60});
             if (!url.endsWith('/chat/stream')) throw Error('Unexpected request');
             window.lastPayload = JSON.parse(init.body);
@@ -26,7 +32,7 @@ def check(page, mobile):
                 emit('status','正在思考…');
                 window.reply = () => {
                     emit('delta','答案');
-                    emit('done',{reply:'答案', usage:{prompt_tokens:8100,completion_tokens:400},
+                    emit('done',{reply:'答案',directoryIds:['55','83','91'], usage:{prompt_tokens:8100,completion_tokens:400},
                         billedPrompt:20000,billedCompletion:500,contextLimit:1000000});
                     stream.close();
                 };
@@ -41,7 +47,10 @@ def check(page, mobile):
                         (assets / 'js/voice.js').read_text())
     page.add_script_tag(path=assets / 'js/vendor/chat/syntax.js')
     page.add_script_tag(path=assets / 'js/chat-markdown.js')
+    page.add_script_tag(path=assets / 'js/list.js')
     page.add_script_tag(path=assets / 'js/assistant.js')
+    page.locator('#note-query').fill('只在搜索框出现')
+    expect(page.locator('.note-matches a:not(.lib-lookup)')).to_have_count(2)
 
     def ui(name):
         return page.locator('.ai-' + name)
@@ -96,6 +105,26 @@ def check(page, mobile):
     expect(ui('thinking')).to_have_count(0)
     expect(ui('usage-label')).to_have_text('上下文 8.5k / 1M · 0.85%')
     assert ui('main').evaluate('e => e.scrollWidth <= e.clientWidth + 1')
+    def ask(q,scope,ids):
+        text.fill(q)
+        ui('send').click()
+        page.wait_for_function("q=>window.lastPayload.messages.at(-1).content === q",arg=q)
+        payload = page.evaluate('window.lastPayload')
+        assert '只在搜索框出现' not in str(payload)
+        assert payload['directory'] == {'scope':scope, 'ids':ids}, payload['directory']
+        page.evaluate('window.reply()')
+        expect(ui('thinking')).to_have_count(0)
+    page.evaluate("document.querySelector('.with-tree').dataset.chatView='stars'")
+    ask('刚才第三篇讲了什么？','selection:ordinal',['91'])
+    ask('那第二篇呢？','selection:ordinal',['83'])
+    ask('总结刚才搜索出来的这几篇','selection:search',['42','87'])
+    ask('搜索结果第2篇','selection:ordinal',['87'])
+    ask('搜索结果第八篇','selection:ordinal',[])
+    page.locator('#note-query').fill('绝无匹配')
+    ask('搜索结果都讲了什么？','selection:search',[])
+    page.evaluate("""document.body.insertAdjacentHTML('beforeend',
+        '<section class="note-semantic-results"><article class="note-semantic-hit" data-note-id="9"></article></section>')""")
+    ask('逐篇概括语义搜索结果','selection:search',['9'])
     # Real message element. Never let raw model HTML or remote images become DOM.
     bubble = ui('msg.assistant').last
     source = """## 操作指南
