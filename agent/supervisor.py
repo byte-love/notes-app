@@ -10,7 +10,7 @@ PROMPTS = {
     "notes": "你负责整理笔记和管理分类。写入正文只生成待确认草稿。分类有即时操作，只有用户明确要求才可执行。",
     "web": "你负责查找公开资料。联网时不得外发笔记或会话隐私。用真实来源，不编造检索结果。",
     "general": "直接回应日常交流或独立创作请求，不访问私人笔记。",
-    "mixed": "按请求依次完成多项任务，标明来源与待确认草稿。不擅自更改分类。",
+    "mixed": "按请求依次完成多项任务。用户明确要求联网后生成笔记时，先 search_web 再调用 create_note（仅生成待确认草稿），标题或分类可合理推断。主题较宽可先整理成入门概览。没有实际返回 proposal_id 就不能说草稿已生成。标明来源。不擅自更改分类。",
 }
 READ = {"search_notes", "read_note", "list_categories", "search_explore"}
 DRAFT = {"create_note", "update_note", "create_solved_note", "create_exam_note"}
@@ -71,3 +71,10 @@ async def choose(messages, model):
     except Exception as error:
         logging.warning("Intent classifier unavailable (%s)", type(error).__name__)
         return "knowledge", None
+
+
+def check_draft_claim(text, confirmed):
+    """Never advertise a pending draft that was not returned by the application."""
+    if not confirmed and re.search(r"已(?:经)?.{0,8}(?:生成|创建|新建|整理|准备|保存|写好).{0,15}(?:草稿|笔记)|(?:草稿|笔记).{0,6}已(?:经)?.{0,4}(?:生成|创建|备好|准备|完成|写好|保存)", text):
+        return "本轮没有生成可确认的笔记草稿，也没有写入笔记。请补充想整理的具体主题后再试。"
+    return text

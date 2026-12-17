@@ -15,7 +15,7 @@ from langchain_deepseek import ChatDeepSeek
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from openai import APIStatusError
-from supervisor import PROMPTS, TOOLS, choose
+from supervisor import PROMPTS, TOOLS, DRAFT, choose, check_draft_claim
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 BASE = "https://api.deepseek.com"
@@ -53,6 +53,8 @@ class Session:
     request: dict
     citations: object = None
     allowed: frozenset = frozenset()
+    needs_draft_check: bool = False
+    draft_confirmed: bool = False
 
 
 async def supervise(state: State, runtime: Runtime[Session]):
@@ -66,6 +68,9 @@ async def specialize(state: State, runtime: Runtime[Session]):
     ctx = runtime.context
     request = ctx.request
     expert = state["expert"]
+    if expert in {"notes", "mixed"}:
+        question = str(request["messages"][-1]["content"]).rsplit("【本轮问题】", 1)[-1]
+        ctx.needs_draft_check = bool(re.search(r"草稿|笔记|记下来|收录", question))
     names = TOOLS[expert] | {"search_site_help"}
     definitions = [d for d in request["tools"] if d["function"]["name"] in names]
     ctx.allowed = frozenset(d["function"]["name"] for d in definitions)
@@ -124,8 +129,11 @@ async def generate(state, ctx, *, final):
     messages = summary_messages(state["messages"]) if final else state["messages"]
     model = ctx.plain_model if final else ctx.model
     visible = False
+    # Hold unverified draft announcements until the tool result is known.
+    hold = ctx.needs_draft_check and not ctx.draft_confirmed
     async with asyncio.timeout(120):
         if ctx.streaming and not final:
+            held = []
             chunks = []
             thinking = False
             async for chunk in model.astream(messages):
@@ -135,7 +143,10 @@ async def generate(state, ctx, *, final):
                 text = ctx.citations.feed(chunk.text) if ctx.citations and chunk.text else chunk.text
                 if text:
                     visible |= bool(text.strip())
-                    await ctx.socket.send_json({"type": "delta", "value": text})
+                    if hold:
+                        held.append(text)
+                    else:
+                        await ctx.socket.send_json({"type": "delta", "value": text})
                 chunks.append(chunk)
                 if len(chunks) == 128:
                     chunks = [chunks[0] + chunks[1:]]
@@ -147,11 +158,21 @@ async def generate(state, ctx, *, final):
                 tail = ctx.citations.feed("", final=True)
                 if tail:
                     visible |= bool(tail.strip())
-                    await ctx.socket.send_json({"type": "delta", "value": tail})
+                    if hold:
+                        held.append(tail)
+                    else:
+                        await ctx.socket.send_json({"type": "delta", "value": tail})
+            if hold:
+                content = "" if answer.tool_calls else check_draft_claim("".join(held), False)
+                visible = bool(content.strip())
+                answer = answer.model_copy(update={"content": content})
         else:
             answer = await model.ainvoke(messages)
             if final and re.search(r"<\s*/?\s*[|｜]+\s*DSML", answer.text, re.I):
                 answer = answer.model_copy(update={"content": ""})
+            if hold and answer.text:
+                content = "" if answer.tool_calls else check_draft_claim(answer.text, ctx.draft_confirmed)
+                answer = answer.model_copy(update={"content": content})
             if ctx.citations and answer.text:
                 answer = answer.model_copy(update={"content": ctx.citations.feed(answer.text, final=True)})
             visible = bool(answer.text.strip())
@@ -170,7 +191,7 @@ async def generate(state, ctx, *, final):
             for item, call in zip(total.tool_call_chunks, calls, strict=True):
                 if json.loads(item["args"] or "{}") != call["args"]:
                     raise ValueError("incomplete tool")
-    if final and ctx.streaming and visible:
+    if (final or hold) and ctx.streaming and visible:
         await ctx.socket.send_json({"type": "delta", "value": answer.text})
     usage = answer.usage_metadata
     await ctx.socket.send_json({
@@ -195,6 +216,14 @@ async def tools(state: State, runtime: Runtime[Session]):
     results = await asyncio.wait_for(ctx.incoming.get(), timeout=120)
     if [c["id"] for c in calls] != [m["tool_call_id"] for m in results]:
         raise ValueError("mismatched tool results")
+    for call, result in zip(calls, results, strict=True):
+        if call["function"]["name"] in DRAFT:
+            try:
+                value = json.loads(result["content"])
+            except (ValueError, TypeError):
+                continue
+            if isinstance(value, dict) and value.get("ok") and value.get("proposal_id"):
+                ctx.draft_confirmed = True
     if ctx.citations:
         ctx.citations.include_tools(results)
     added = [ToolMessage(content=m["content"], tool_call_id=m["tool_call_id"]) for m in results]

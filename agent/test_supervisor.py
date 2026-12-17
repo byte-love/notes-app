@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from supervisor import MANAGE, TOOLS, choose, classify
+from supervisor import check_draft_claim, MANAGE, TOOLS, choose, classify
 
 
 class SupervisorTest(unittest.IsolatedAsyncioTestCase):
@@ -21,6 +21,12 @@ class SupervisorTest(unittest.IsolatedAsyncioTestCase):
         ]:
             with self.subTest(question=question):
                 self.assertEqual(classify(question), expected)
+
+    def test_draft_claim(self):
+        msg = "已经生成一份待确认的笔记草稿"
+        self.assertIn("没有生成", check_draft_claim(msg, False))
+        self.assertEqual(check_draft_claim(msg, True), msg)
+        self.assertEqual(check_draft_claim("需要哪一章？", False), "需要哪一章？")
 
     def test_tool_boundary(self):
         self.assertFalse(TOOLS["site"] | TOOLS["general"])
