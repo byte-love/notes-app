@@ -46,7 +46,7 @@ function load() {
         addEventListener(type, cb) { if (type === 'note-saved') onSave = cb; },
     };
     vm.runInNewContext(source, {
-        document, Date:{now:() => now}, App:{root:'/app', csrf:() => ''}, localStorage:{getItem:() => 'test-only'},
+        document, Date:{now:() => now}, App:{root:'/app', csrf:() => ''}, AgentKey:{headers:async () => ({'X-Agent-Account':'test'})},
         sessionStorage:{setItem:(k,v) => storage.set(k,v), getItem:k => storage.get(k), removeItem:k => storage.delete(k)},
         setTimeout(fn) { jobs.set(++seq, fn); return seq; },
         clearTimeout:id => jobs.delete(id),
@@ -128,7 +128,10 @@ test('连续保存只查最后一次，不带密钥，确认后只发一次', as
     assert.equal(c.calls.length, 1);
     c.get('.nc-go').onclick();
     c.get('.nc-go').onclick();
+    await flush();
     assert.equal(c.calls.length, 2);
+    assert.equal(c.calls[1].headers['X-Agent-Account'], 'test');
+    assert.ok(!('X-Agent-Key' in c.calls[1].headers));
     assert.deepEqual(c.calls[1].body, {savedOffset:16, selected:['n2-3'], revision:'n1-2'});
     c.calls[1].resolve(response({compared:1, findings:[]}));
     await flush();
@@ -194,6 +197,7 @@ test('服务端返回版本变化时保留提醒，重新查找不自动调用�
     c.calls[0].resolve(response(sample()));
     await first;
     c.click('用 AI 核对');
+    await flush();
     c.calls[1].resolve({ok:false, status:409, json:async () => ({message:'资料已变化'})});
     await flush();
     assert.equal(c.get('[role=alert]').hidden, false);
@@ -213,6 +217,7 @@ test('按来源归组并保留同名笔记的独立链接，首条展开，重�
     c.calls[0].resolve(response(data));
     await pending;
     c.click('用 AI 核对');
+    await flush();
     const findings = [0,1,0].map((id,i) => ({
         status:'outdated', topic:'差异'+i, reason:'要核对', suggestion:'改写',
         original:{...data.target,quote:'当前原文'}, other:{...data.choices[id],quote:'对照'+i},date:'2026-12-11'

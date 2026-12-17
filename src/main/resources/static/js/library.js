@@ -58,16 +58,13 @@
     domain?.addEventListener('change', refreshOptions);
     review?.addEventListener('click', async () => {
         if (checking || domain.value) return;
-        const user = document.querySelector('meta[name="user-name"]').content;
-        const key = localStorage.getItem('agent-key:' + user);
-        if (!key) { alert.textContent = '请先在笔记助手的钥匙图标里设置 DeepSeek 密钥。'; return; }
         checking = true;
         refreshOptions();
         const id = form.dataset.id;
         alert.textContent = '正在核对主题…';
         try {
             const res = await fetch(App.root + '/api/agent/domain/' + id, {
-                method:'POST', redirect:'error', headers:{'X-Agent-Key':key,'X-CSRF-TOKEN':App.csrf()}
+                method:'POST', redirect:'error', headers:{...await AgentKey.headers(),'X-CSRF-TOKEN':App.csrf()}
             });
             const data = await res.json();
             if (id !== form.dataset.id) return;

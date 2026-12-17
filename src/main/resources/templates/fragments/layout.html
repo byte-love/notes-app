@@ -165,6 +165,7 @@
 </th:block>
 
 <th:block th:fragment="assistantLauncher">
+<script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/agent-key.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/float.js')}" defer></script>
 <th:block th:replace="~{fragments/layout :: assistantName}"></th:block>
 </th:block>

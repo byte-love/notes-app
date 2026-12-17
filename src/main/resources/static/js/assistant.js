@@ -1,10 +1,9 @@
-// 站内助手：笔记助手入口与可拖动、缩放的对话窗。会话、key、模型选择按账号保存在本机。
+// 站内助手：笔记助手入口与可拖动、缩放的对话窗。会话和模型选择按账号保存在本机。
 (() => {
     const meta = (name) => (document.querySelector('meta[name="' + name + '"]') || {}).content || '';
     const user = document.body.dataset.practice === 'ai' ? 'guide-demo' : meta('user-name');
     if (!user) return;
 
-    const KEY = 'agent-key:' + user;
     const CHATS = 'agent-chats:' + user;
     const ACTIVE = 'agent-active:' + user;
     const GEO = 'agent-geo:' + user;
@@ -277,21 +276,26 @@
                 <button type="button" class="ai-new">${iconPlus}<span>新对话</span></button>
                 <input class="ai-search" type="search" placeholder="搜索会话">
                 <div class="ai-chatlist"></div>
+                <div class="ai-grip ai-side-grip" role="separator" tabindex="0" aria-label="调整会话栏宽度"
+                     aria-orientation="vertical" title="左右拖动调整会话栏，双击恢复默认"></div>
             </aside>
             <div class="ai-main">
                 <div class="ai-transcript">
                     <div class="ai-msgs"></div>
+                    <div class="ai-grip ai-input-grip" role="separator" tabindex="0" aria-label="调整输入区高度"
+                         aria-orientation="horizontal" title="上下拖动调整输入区，双击恢复自动高度"></div>
                     <button type="button" class="ai-down" aria-label="回到底部" hidden>↓</button>
                 </div>
                 <div class="ai-keybox">
                     <div class="ai-keyrow">
                         <label for="ai-deepseek-key">DeepSeek API Key</label>
                         <a class="action-link" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">获取</a>
+                        <button type="button" class="ai-key-dismiss" aria-label="关闭密钥设置" title="关闭密钥设置">×</button>
                     </div>
                     <p id="ai-key-tip" class="ai-keytip"></p>
                     <input id="ai-deepseek-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="ai-key-tip">
                     <div class="ai-key-actions">
-                        <button type="button" class="btn-quiet ai-keysave">保存</button>
+                        <button type="button" class="btn-quiet ai-keysave">绑定到账号</button>
                         <button type="button" class="btn-quiet ai-keyclear" hidden>清除本机 Key</button>
                     </div>
                     <p class="ai-key-status" role="status" hidden></p>
@@ -300,9 +304,9 @@
                 <div class="ai-foot">
                     <div class="ai-foot-row">
                         <select class="ai-model" aria-label="对话模型"></select>
-                        <span class="ai-usage"></span>
+                        <span class="ai-usage"><span class="ai-usage-label"></span><span class="ai-price"></span></span>
                     </div>
-                    <details class="ai-model-info"><summary>模型与计费说明</summary><span class="ai-hint"></span></details>
+                    <details class="ai-model-info"><summary>模型与计费说明</summary><span class="ai-hint"></span><span class="ai-hint ai-usage-info"></span></details>
                 </div>
                 <div class="ai-ctx" hidden>
                     <span class="ai-ctx-label">当前引用</span>
@@ -908,6 +912,80 @@
         h.addEventListener('pointerdown', (e) => startResize(e, h.dataset.dir));
     });
 
+    // 两个内部隔板各自调整一边，外框与移动端抽屉保持原样。
+    const main = panel.querySelector('.ai-main');
+    const transcript = panel.querySelector('.ai-transcript');
+    const splitKey = () => 'agent-splits:' + user + (narrow.matches ? ':mobile' : ':desktop');
+    let sizes = loadJson(splitKey()) || {};
+    let naturalHeight = 0;
+    const sideGrip = panel.querySelector('.ai-side-grip');
+    const inputGrip = panel.querySelector('.ai-input-grip');
+    const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+    function range(grip, min, max, value) {
+        const size = clamp(Math.round(value), min, max);
+        grip.setAttribute('aria-valuemin', min);
+        grip.setAttribute('aria-valuemax', max);
+        grip.setAttribute('aria-valuenow', size);
+        return size;
+    }
+    function fitSplits() {
+        if (panel.hidden || panel.classList.contains('need-key')) return;
+        const width = main.parentElement.clientWidth;
+        const maxSide = Math.max(138, width - (narrow.matches ? 54 : 318));
+        const sideWidth = range(sideGrip, 138, maxSide, sizes.side || (narrow.matches ? 220 : 190));
+        side.style.width = sideWidth + 'px';
+        // 语音、附件或密钥面板展开时，优先给消息和操作按钮留位置。
+        const room = input.offsetHeight + transcript.offsetHeight - Math.max(0, main.scrollHeight - main.clientHeight);
+        const maxHeight = Math.max(42, Math.min(room - 88, Math.floor(main.clientHeight * .58)));
+        input.style.height = range(inputGrip, 42, maxHeight, sizes.input || naturalHeight || 62) + 'px';
+    }
+    function bindGrip(grip, prop, target, horizontal) {
+        const coordinate = e => horizontal ? e.clientX : -e.clientY;
+        const measure = () => horizontal ? target.offsetWidth : target.offsetHeight;
+        const resize = value => {
+            sizes[prop] = clamp(value, Number(grip.getAttribute('aria-valuemin')), Number(grip.getAttribute('aria-valuemax')));
+            fitSplits();
+        };
+        const save = () => saveJson(splitKey(), sizes);
+        const reset = () => {
+            delete sizes[prop];
+            save();
+            autoGrow();
+        };
+        grip.addEventListener('dblclick', reset);
+        grip.addEventListener('keydown', e => {
+            const less = horizontal ? 'ArrowLeft' : 'ArrowDown';
+            const more = horizontal ? 'ArrowRight' : 'ArrowUp';
+            if (e.key === 'Enter') { e.preventDefault(); reset(); return; }
+            if (![less,more,'Home','End'].includes(e.key)) return;
+            e.preventDefault();
+            resize(e.key === 'Home' ? 0 : e.key === 'End' ? Infinity : measure() + (e.key === less ? -12 : 12));
+            save();
+        });
+        grip.addEventListener('pointerdown', e => {
+            if (e.button !== 0 || !e.isPrimary) return;
+            e.preventDefault();
+            const origin = coordinate(e), size = measure();
+            grip.setPointerCapture(e.pointerId);
+            const move = ev => {
+                if (ev.pointerId === e.pointerId) resize(size + coordinate(ev) - origin);
+            };
+            grip.addEventListener('pointermove', move);
+            grip.addEventListener('lostpointercapture', () => {
+                grip.removeEventListener('pointermove', move);
+                save();
+            }, {once:true});
+        });
+    }
+    bindGrip(sideGrip, 'side', side, true);
+    bindGrip(inputGrip, 'input', input, false);
+    if (window.ResizeObserver) {
+        const resizeParts = new ResizeObserver(fitSplits);
+        [main.parentElement, transcript, input, keyBox].forEach(el => resizeParts.observe(el));
+    } else {
+        window.addEventListener('resize', fitSplits);
+    }
+
     /* ---------- 侧栏 / 会话列表 ---------- */
     const applySide = () => {
         if (narrow.matches) {
@@ -934,14 +1012,21 @@
 
     const renderUsage = () => {
         const u = chat.usage;
-        if (!u) {
-            usageEl.textContent = '';
-            return;
-        }
-        const limit = u.limit || 1_000_000;
-        const ratio = u.prompt / limit;
-        const model = u.model || modelSel.value;
-        usageEl.textContent = `上下文 ${fmtTokens(u.prompt)} / ${fmtTokens(limit)} · ≈${fmtCost(model, u)}`;
+        const limit = u?.limit || 1_000_000;
+        // 工具调用会重复携带历史消息。计费需要累加，窗口占用只取最后一次调用。
+        const used = u?.total || (u?.prompt || 0) + (u?.completion || 0);
+        const ratio = used / limit;
+        const missing = !u && chat.messages.length > 0;
+        const percent = ratio > 0 && ratio < .0001 ? '<0.01%' : Number((ratio * 100).toFixed(2)) + '%';
+        const label = missing ? '上下文 暂无统计' :
+            `上下文 ${fmtTokens(used)} / ${fmtTokens(limit)} · ${percent}`;
+        const info = missing ? '这段对话暂无用量数据，收到模型统计后会更新。' :
+            `最近一次模型调用占用 ${used.toLocaleString()} / ${limit.toLocaleString()} tokens（输入 ${(u?.prompt || 0).toLocaleString()}，输出 ${(u?.completion || 0).toLocaleString()}）。`;
+        usageEl.querySelector('.ai-usage-label').textContent = label;
+        usageEl.querySelector('.ai-price').textContent = u ? '≈' + fmtCost(u.model, u) : '';
+        usageEl.title = info;
+        panel.querySelector('.ai-usage-info').textContent = info;
+        usageEl.style.setProperty('--used', Math.min(100, ratio * 100) + '%');
         usageEl.classList.toggle('warn', ratio >= 0.7);
         usageEl.classList.toggle('danger', ratio >= 0.9);
     };
@@ -1369,8 +1454,11 @@
     });
 
     const autoGrow = () => {
-        input.style.height = 'auto';
-        input.style.height = Math.min(input.scrollHeight, 200) + 'px';
+        if (!sizes.input) {
+            input.style.height = 'auto';
+            naturalHeight = Math.min(input.scrollHeight, 200);
+        }
+        fitSplits();
     };
 
     input.addEventListener('input', autoGrow);
@@ -1509,7 +1597,7 @@
     const thinking = () => {
         const el = document.createElement('div');
         el.className = 'ai-msg ai-thinking';
-        el.innerHTML = '<span></span><span></span><span></span>';
+        el.innerHTML = '<span></span><span></span><span></span><b>正在等待回复…</b><small role="timer">0 秒</small>';
         msgs.appendChild(el);
         msgs.scrollTop = msgs.scrollHeight;
         return el;
@@ -1552,6 +1640,11 @@
         setSending(true);
         msgs.querySelectorAll('.ai-regen').forEach((el) => el.remove());
         const think = thinking();
+        const stage = think.querySelector('b'), timer = think.querySelector('small');
+        const started = performance.now();
+        const clock = setInterval(() => {
+            if (think.isConnected) timer.textContent = Math.floor((performance.now() - started) / 1000) + ' 秒';
+        }, 1000);
         let photoProgress;
         let bubble;
         let partial = '';
@@ -1560,7 +1653,7 @@
             const follow = msgs.scrollHeight - msgs.clientHeight - msgs.scrollTop < 64;
             if (type === 'status') {
                 if (photoProgress) photoProgress.setStage(value);
-                else think.textContent = value;
+                else stage.textContent = value;
                 if (!think.isConnected) msgs.append(think);
             } else if (type === 'delta' && value) {
                 if (!photoProgress) think.remove();
@@ -1582,7 +1675,7 @@
             const latest = messages.at(-1).content;
             const photo = !!target.photoTask || Array.isArray(latest) && latest.some(part => part.type === 'image_url');
             const headers = {
-                'content-type':'application/json', 'X-CSRF-TOKEN':App.csrf(), 'X-Agent-Key':readRaw(KEY) || ''
+                'content-type':'application/json', 'X-CSRF-TOKEN':App.csrf(), ...await AgentKey.headers()
             };
             const payload = {messages, assistantName:AssistantName.get(),
                 contextSlug:(lastMessage.reference === undefined ? selectedReference : lastMessage.reference)?.slug ?? null,
@@ -1595,6 +1688,7 @@
                 payload.contextSlug = task.contextSlug;
                 photoProgress = App.waitProgress(task.jobId ? '正在恢复识别进度…' : '正在提交图片…',
                     '题目较多或较复杂时会等久一点。可以点「停止」结束识别。', task.startedAt);
+                clearInterval(clock);
                 think.classList.replace('ai-thinking', 'ai-photo-wait');
                 think.replaceChildren(photoProgress.element);
                 msgs.scrollTop = msgs.scrollHeight;
@@ -1603,7 +1697,7 @@
                         if (value.length > partial.length) update('delta', value.slice(partial.length));
                     }});
             } else {
-                think.textContent = '正在等待模型回复…';
+                stage.textContent = '正在等待模型回复…';
                 const res = await fetch(App.root + '/api/agent/chat/stream', {
                     method:'POST', credentials:'same-origin', headers, body:JSON.stringify(payload), signal
                 });
@@ -1631,7 +1725,8 @@
                 if (!target.pending.some((x) => x.id === p.id)) target.pending.push(p);
                 renderProposal(p);
             });
-            if (data && data.usage && data.usage.prompt_tokens) {
+            target.usage = null;
+            if (data.usage?.prompt_tokens != null) {
                 target.usage = {
                     prompt: data.usage.prompt_tokens,
                     completion: data.usage.completion_tokens || 0,
@@ -1658,6 +1753,7 @@
                 if (e.name !== 'AbortError') append('error', e.message || '回复中断，请重新生成。');
             }
         } finally {
+            clearInterval(clock);
             photoProgress?.stop();
             if (my === reqId) {
                 think.remove();
@@ -1756,7 +1852,15 @@
     modelSel.addEventListener('change', () => applyModel(modelSel.value));
 
     /* ---------- key / 上下文 / 开关 ---------- */
-    const hasKey = () => !!readRaw(KEY);
+    const hasKey = () => AgentKey.available();
+    const keySave = keyBox.querySelector('.ai-keysave');
+    let keyBusy = false;
+    const keyControls = () => {
+        keySave.disabled = keyBusy || !AgentKey.state?.enabled;
+        keyInput.disabled = keySave.disabled;
+        keyClear.disabled = keyBusy;
+        keyBox.querySelector('.ai-key-dismiss').disabled = keyBusy;
+    };
 
     const showKeyStatus = (message = '') => {
         keyStatus.hidden = !message;
@@ -1765,13 +1869,20 @@
 
     const renderKey = () => {
         const ok = hasKey();
-        if (!ok) keyOpen = true;
+        const bound = AgentKey.state?.bound;
         keyBox.hidden = ok && !keyOpen;
-        keyTip.textContent = ok
-            ? '当前网站已在此浏览器保存此账号的 Key。粘贴新 Key 可替换。'
-            : '此浏览器还没有为当前网站和账号保存 Key。更换设备、浏览器或站点时需要单独保存。还没有 Key 可以点「获取」。';
-        keyInput.placeholder = ok ? '输入新 Key 以替换' : '粘贴 DeepSeek API Key';
+        keyTip.textContent = bound
+            ? '已绑定当前账号。更换或解绑会对本站所有登录该账号的设备生效。'
+            : AgentKey.legacy()
+                ? '当前 Key 仅保存在本机。留空点击「绑定到账号」即可加密保存，其他设备登录后也能使用。'
+                : 'Key 将加密保存在本站。同一账号在电脑和手机上都能使用。';
+        if (!AgentKey.state?.enabled) keyTip.textContent = '账号绑定暂不可用，请稍后重试。';
+        keySave.textContent = bound ? '更换 Key' : '绑定到账号';
+        keyInput.placeholder = bound ? '输入新 Key 以替换' : AgentKey.legacy() ? '留空使用本机 Key' : '粘贴 DeepSeek API Key';
+        keyClear.textContent = bound ? '解绑账号 Key' : '清除本机 Key';
         keyClear.hidden = !ok;
+        keyBox.querySelector('.ai-key-dismiss').hidden = !ok;
+        keyControls();
         panel.classList.toggle('need-key', !ok);
         if (!ok) {
             panel.style.height = 'auto';
@@ -1898,6 +2009,7 @@
     const open = async () => {
         if (!await AssistantName.open()) return;
         renderName();
+        await refreshKey();
         panel.hidden = false;
         fab.setAttribute('aria-expanded', 'true');
         renderLook();
@@ -1921,51 +2033,78 @@
 
     const close = () => {
         voice?.reset();
+        keyInput.value = '';
+        keyOpen = false;
         showBubbles(false);
         if (referencePicker.open) referencePicker.close();
         panel.hidden = true;
         fab.setAttribute('aria-expanded', 'false');
     };
 
-    keyBox.querySelector('.ai-keysave').addEventListener('click', () => {
+    async function refreshKey() {
+        if (keyBusy) return;
+        try {
+            await AgentKey.refresh();
+            showKeyStatus();
+        } catch (e) {
+            showKeyStatus(e.message);
+        }
+        renderKey();
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !panel.hidden && !keyInput.value && !keyOpen) refreshKey();
+    });
+
+    async function changeKey(clear) {
+        if (keyBusy || !AgentKey.state) return;
         const value = keyInput.value.trim();
-        if (!value) {
+        if (!clear && !value && !AgentKey.legacy()) {
             showKeyStatus('请先输入 Key。');
             keyInput.focus();
             return;
         }
-        if (!writeRaw(KEY, value)) {
-            showKeyStatus('浏览器无法保存 Key。请检查当前网站是否允许保存站点数据。');
-            return;
+        keyBusy = true;
+        keyControls();
+        try {
+            if (AgentKey.state.bound) {
+                const action = clear ? '解绑' : '更换';
+                if (!await window.uiConfirm(action + '后，所有设备都将停止使用原 Key。确认' + action + '？', {ok:action})) return;
+            }
+            if (clear) await AgentKey.clear();
+            else await AgentKey.bind(value);
+            keyInput.value = '';
+            keyOpen = false;
+            showKeyStatus();
+            if (hasKey()) {
+                resumePhoto();
+                input.focus();
+            }
+        } catch (e) {
+            try { await AgentKey.refresh(); } catch { /* 保留原始错误提示 */ }
+            keyOpen = true;
+            showKeyStatus(e.message);
+        } finally {
+            keyBusy = false;
+            renderKey();
+            if (!hasKey()) keyInput.focus();
         }
-        keyInput.value = '';
+    }
+    keyBox.querySelector('.ai-key-dismiss').addEventListener('click', () => {
         keyOpen = false;
+        keyInput.value = '';
         showKeyStatus();
         renderKey();
-        resumePhoto();
         input.focus();
     });
-
-    keyClear.addEventListener('click', () => {
-        try {
-            localStorage.removeItem(KEY);
-        } catch (e) {
-            showKeyStatus('浏览器无法清除 Key。');
-            return;
-        }
-        keyInput.value = '';
-        showKeyStatus();
-        renderKey();
-        keyInput.focus();
-    });
-
-    panel.querySelector('.ai-key').addEventListener('click', (e) => {
+    keySave.addEventListener('click', () => changeKey(false));
+    keyClear.addEventListener('click', () => changeKey(true));
+    panel.querySelector('.ai-key').addEventListener('click', async (e) => {
         e.stopPropagation();
-        keyOpen = !keyOpen;
+        if (keyBusy) return;
+        keyOpen = keyBox.hidden;
         keyInput.value = '';
-        showKeyStatus();
-        renderKey();
-        if (keyOpen) keyInput.focus();
+        await refreshKey();
+        if (!keyBox.hidden) keyInput.focus();
     });
 
     panel.querySelector('.ai-side-toggle').addEventListener('click', (e) => {
@@ -1998,7 +2137,9 @@
     // 打开面板时 open() 会载入本机会话和图片，阅读笔记时无需提前渲染聊天记录。
     narrow.addEventListener('change', () => {
         sideOpen = !narrow.matches;
+        sizes = loadJson(splitKey()) || {};
         applySide();
+        autoGrow();
         applyGeo();
     });
     window.addEventListener('resize', () => {

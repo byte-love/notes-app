@@ -876,9 +876,9 @@ Java / SQL / JS / Python / Shell，其余默认 Java，猜出来写成 `language
 - 图片（粘贴的缩略图和已发送的）点击走 `ai-lightbox` 看大图，Esc 或点遮罩关闭；
 - 每次响应把上游 `usage.prompt_tokens / completion_tokens` 写进当前会话，底部显示
   「上下文 8.2k / 1M · ≈$0.003」，超过 70% 变黄、90% 变红；价格按峰值价估算；
-- key 存 `localStorage` 的 `agent-key:<username>`（按账号分开，只在这台设备/浏览器里，换设备要重填）；
-  首次使用显示「DeepSeek API Key」和获取链接，标题栏的钥匙图标可以随时更换或清空；
-  每次请求放 `X-Agent-Key`。启用[文字对话工作流](../agent/README.md)时，Java 在本机验证 Python 服务身份后将本次密钥交给 DeepSeek 适配器。其余路径仍由 Java 请求上游。密钥不落库、不写日志。
+- 助手钥匙入口按当前登录账号绑定 DeepSeek Key。同站各设备共享绑定，测试与正式环境分开。V47 的 `account_agent_key` 只保存 AES-256-GCM 密文、随机数、版本和时间。账号与版本参与认证，解绑清空密文并保留版本，禁止旧浏览器回退。状态接口只返回绑定和启用状态、版本。更换、解绑均需匹配当前版本。
+- 发布前为每个环境单独生成 32 字节随机值，以 Base64 格式用服务专属的 `NOTES_AGENT_KEY_MASTER` 注入，配置文件只允许 root 读取。主密钥要与数据库分开保管，重启和升级时保持不变，丢失后原绑定无法解密。未配置时禁止新绑定。不要记录请求体、密钥或把密钥放在 URL 中。线上用 HTTPS，测试用本机 SSH 转发。
+- 从未绑定的账号仍可用旧版 `agent-key:<username>`，仅调用时通过 `X-Agent-Key` 提交。点「绑定到账号」才迁移，成功后移除当前浏览器的旧副本。新绑定的 Key 不写入浏览器。启用[文字对话工作流](../agent/README.md)时，Java 在本机验证 Python 服务身份后将本次密钥交给 DeepSeek 适配器。其余路径仍由 Java 请求上游。
 - 删除会话走站内 `uiConfirm` 二次确认；`chat.pinned` 置顶，`search` 按标题过滤；
 - `POST /app/api/agent/chat` 和 `/app/api/agent/chat/stream` 带 `messages`、`contextSlug` 和 `model`。Java 把本轮引用资料拼入用户消息，工具 `search_notes / read_note / create_note / update_note` 仍按 `owner_id` 过滤。
   面板上没有「答疑 / 记一条」这些模式按钮，用户直接说需求；空会话时显示一条招呼语说明能做什么；
