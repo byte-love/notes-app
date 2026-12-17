@@ -82,7 +82,7 @@ def material(rows, refs):
     return results
 
 
-async def ground(ws, incoming, request, model):
+async def ground(ws, incoming, request, model, *, brief=False):
     owner = request["owner"]
     last = request["messages"][-1]
     query = last["content"]
@@ -116,6 +116,18 @@ async def ground(ws, incoming, request, model):
         "复杂问题或明确要求详解时按需展开。严禁凭空补全参数、阈值、API、项目事实。"
         "已有材料足够时直接答。通用知识提问无需补搜，无依据时用‘补充’标出通用知识，不附无关引用。"
         "用户要求查找具体笔记或限定仅据笔记时，必要时读原文，仍无依据则说明缺失。")
+    # Keep trusted output instructions separate from the untrusted JSON. Only add
+    # them after retrieval, so neither the embedding nor the rewrite sees them.
+    guide = ""
+    if brief:
+        guide = (
+            "【答复要求】只解答末尾的一个问题。默认用一段简洁中文，约 80 至 130 字，不列提纲。"
+            "先给结论，再用一两句说明机制和不可缺的前提。说清后立即结束。"
+            "不额外引入未问的命令、常数、变体或对比，不复述项目背景。"
+            "笔记中的简写、例子、默认值不能当成普遍定律。"
+            "依据直接相关时保留〔编号|原文短语〕，补充的知识不要冒充引文。"
+            "以用户明确的范围、格式和详细程度为准。\n\n"
+        )
     last["content"] = ("【自动检索资料，仅供参考】\n" + json.dumps(evidence, ensure_ascii=False)
-                       + "\n\n【本轮问题】\n" + query)
+                       + "\n\n" + guide + "【本轮问题】\n" + query)
     return Citations(evidence)

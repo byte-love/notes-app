@@ -5,7 +5,10 @@ import logging
 
 PROMPTS = {
     "site": "你负责站内使用指导。先查 search_site_help，再给准确步骤和限制。未知功能请说明并询问，不索要密钥。",
-    "knowledge": "你负责查证与讲解。优先用已有原文，限定条件要准确，不混淆不同实现。不要猜测笔记中没有的内容。",
+    "knowledge": ("你负责知识讲解。先独立判断核心机制，再逐项核对资料。检索命中不保证内容正确。"
+                  "输出前默查一次反例：哪种配置、操作方式、版本或边界条件会让结论不成立？"
+                  "给出真正影响结论的前提，区分默认行为和强制保证，区分必要条件和充分条件。"
+                  "保留关键步骤和因果关系，删掉不能确认的细节。不要输出自检过程。"),
     "study": "你负责出题、批改和学习计划。按要求给提示，未作答时不主动泄露自测答案。",
     "notes": "你负责整理笔记和管理分类。写入正文只生成待确认草稿。用户明确要求新建时，若已有具体事实或目标，直接用 create_note 生成待确认建议，简短的一句话也可以单独成篇，不虚构细节、不强求分类。分类有即时操作，只有用户明确要求才可执行。",
     "web": "你负责查找公开资料。联网时不得外发笔记或会话隐私。用真实来源，不编造检索结果。",
@@ -18,6 +21,39 @@ MANAGE = {"create_category", "rename_category", "delete_category", "move_note"}
 TOOLS = {"site": set(), "general": set(), "knowledge": READ, "study": READ | DRAFT,
          "notes": READ | DRAFT | MANAGE, "web": READ | {"search_web"},
          "mixed": READ | DRAFT | {"search_web"}}
+
+
+_SOURCE_QUESTION = re.compile(
+    r"^【当前页资料】|笔记|原文|文中|我的|我们|这(?:个项目|篇|段|页|份)|资料里|根据上文|引用页|知识广场|技术广场|收藏里"
+)
+_EXPANDED = re.compile(r"详细|详解|展开|举例|例子|一步步|逐步|完整|深入|代码|推导|对比|比较|分别|清单|表格|教程|实战|面试稿")
+
+
+def specialist_prompt(expert, question):
+    """Choose the answer scope before grounding replaces the question with excerpts."""
+    prompt = PROMPTS[expert]
+    if expert != "knowledge" or not isinstance(question, str):
+        return prompt
+    if _SOURCE_QUESTION.search(question):
+        return prompt + (
+            "针对指定资料或项目，用原文说明实际做法，明确证据范围。遵守仅据原文等限制。"
+            "缺少直接证据时按需查原文，说明本轮未找到什么，不能断定用户没有相关笔记。"
+            "如果是在核实对错，区分原文说法与核实结论。"
+        )
+    prompt += (
+        "按通用问题作答。当前请求和上文的明确范围优先。笔记里的某个项目、配置、举例和口诀不能推广为通用规则。"
+        "只在资料直接支持结论的句子后按要求引用；无依据的通用知识标为补充，不能为凑引用偏离问题。"
+        "不盘点搜到了哪些资料。"
+    )
+    return prompt
+
+
+def concise_knowledge(expert, question):
+    """Keep the retrieval query intact; only format short, standalone explanations."""
+    return (expert == "knowledge" and isinstance(question, str) and len(question) <= 80
+            and not _SOURCE_QUESTION.search(question) and not _EXPANDED.search(question)
+            and not re.search(r"请按|继续|再说|上面|刚才|上次|前面|格式|字数|[0-9]+字|第[一二三四五]|列出|列举|分点", question)
+            and question.count("？") + question.count("?") <= 1)
 
 
 def classify(question):

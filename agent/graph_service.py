@@ -15,7 +15,7 @@ from langchain_deepseek import ChatDeepSeek
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from openai import APIStatusError
-from supervisor import PROMPTS, TOOLS, DRAFT, choose, check_draft_claim
+from supervisor import PROMPTS, TOOLS, DRAFT, choose, check_draft_claim, specialist_prompt, concise_knowledge
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 BASE = "https://api.deepseek.com"
@@ -68,6 +68,7 @@ async def specialize(state: State, runtime: Runtime[Session]):
     ctx = runtime.context
     request = ctx.request
     expert = state["expert"]
+    prompt = specialist_prompt(expert, request["messages"][-1]["content"])
     if expert in {"notes", "mixed"}:
         question = str(request["messages"][-1]["content"]).rsplit("【本轮问题】", 1)[-1]
         ctx.needs_draft_check = bool(re.search(r"草稿|笔记|记下来|收录", question))
@@ -78,9 +79,10 @@ async def specialize(state: State, runtime: Runtime[Session]):
     if (expert in {"knowledge", "study", "mixed"} and request.get("owner", 0) > 0
             and os.environ.get("NOTES_RAG_DEV") == "1"):
         from grounding import ground
-        ctx.citations = await ground(ctx.socket, ctx.incoming, request, ctx.plain_model)
+        brief = concise_knowledge(expert, request["messages"][-1]["content"])
+        ctx.citations = await ground(ctx.socket, ctx.incoming, request, ctx.plain_model, brief=brief)
     messages = request["messages"]
-    messages[0]["content"] += "\n" + PROMPTS[expert]
+    messages[0]["content"] += "\n" + prompt
     return {"messages": convert_to_messages(messages)}
 
 

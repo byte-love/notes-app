@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from supervisor import check_draft_claim, MANAGE, TOOLS, choose, classify
+from supervisor import check_draft_claim, MANAGE, TOOLS, choose, classify, specialist_prompt, concise_knowledge, PROMPTS
 
 
 class SupervisorTest(unittest.IsolatedAsyncioTestCase):
@@ -28,6 +28,25 @@ class SupervisorTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("没有生成", check_draft_claim("据此整理了一份概览草稿，尚未写入", False))
         self.assertEqual(check_draft_claim(msg, True), msg)
         self.assertEqual(check_draft_claim("需要哪一章？", False), "需要哪一章？")
+
+    def test_knowledge_scope_is_based_on_question_not_search_hits(self):
+        generic = specialist_prompt("knowledge", "为什么要用连接池？")
+        self.assertIn("通用", generic)
+        self.assertIn("反例", generic)
+        self.assertNotIn("优先用已有原文", generic)
+        for question in ("只根据我的笔记讲解", "这个项目里是怎么做的？", "文中如何描述？",
+                         "【当前页资料】材料\n【本轮问题】为什么要用连接池？"):
+            self.assertIn("原文", specialist_prompt("knowledge", question))
+            self.assertNotEqual(generic, specialist_prompt("knowledge", question))
+        self.assertTrue(concise_knowledge("knowledge", "为什么要用连接池？"))
+        for expanded in ("请详细比较几种连接池并举例", "只根据我的笔记讲解", "继续讲上一个例子",
+                         "【当前页资料】材料\n【本轮问题】怎么做？", "是什么？如何用？"):
+            self.assertFalse(concise_knowledge("knowledge", expanded))
+        self.assertFalse(concise_knowledge("study", "考我一道题"))
+
+    def test_other_experts_keep_prompts(self):
+        for name in PROMPTS.keys() - {"knowledge"}:
+            self.assertEqual(specialist_prompt(name, "只查我的笔记"), PROMPTS[name])
 
     def test_tool_boundary(self):
         self.assertFalse(TOOLS["site"] | TOOLS["general"])
