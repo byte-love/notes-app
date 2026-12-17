@@ -25,6 +25,7 @@ class SupervisorTest(unittest.IsolatedAsyncioTestCase):
     def test_draft_claim(self):
         msg = "已经生成一份待确认的笔记草稿"
         self.assertIn("没有生成", check_draft_claim(msg, False))
+        self.assertIn("没有生成", check_draft_claim("据此整理了一份概览草稿，尚未写入", False))
         self.assertEqual(check_draft_claim(msg, True), msg)
         self.assertEqual(check_draft_claim("需要哪一章？", False), "需要哪一章？")
 

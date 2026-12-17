@@ -131,12 +131,18 @@ async def generate(state, ctx, *, final):
     visible = False
     # Hold unverified draft announcements until the tool result is known.
     hold = ctx.needs_draft_check and not ctx.draft_confirmed
+    request_messages = messages
+    if hold and not final:
+        hint = ("\n当前还没有草稿回执。若用户提出创建或修改笔记，请按用户要求收集资料后调用对应的草稿工具，"
+                "普通新笔记必须调用 create_note。检索结果和聊天文字都不算草稿。不要重复执行其他操作。"
+                "若用户只问用法、拒绝创建或缺少必要信息，则直接回答或澄清。")
+        request_messages = [messages[0].model_copy(update={"content": messages[0].text + hint}), *messages[1:]]
     async with asyncio.timeout(120):
         if ctx.streaming and not final:
             held = []
             chunks = []
             thinking = False
-            async for chunk in model.astream(messages):
+            async for chunk in model.astream(request_messages):
                 if not thinking and chunk.additional_kwargs.get("reasoning_content"):
                     await ctx.socket.send_json({"type": "status", "value": "正在思考…"})
                     thinking = True
@@ -167,7 +173,7 @@ async def generate(state, ctx, *, final):
                 visible = bool(content.strip())
                 answer = answer.model_copy(update={"content": content})
         else:
-            answer = await model.ainvoke(messages)
+            answer = await model.ainvoke(request_messages)
             if final and re.search(r"<\s*/?\s*[|｜]+\s*DSML", answer.text, re.I):
                 answer = answer.model_copy(update={"content": ""})
             if hold and answer.text:
