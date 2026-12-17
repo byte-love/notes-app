@@ -136,6 +136,8 @@ public class AgentController {
     private final DomainClassifier classifier;
     private final GraphClient graph;
     private final AgentKeys keys;
+    private final AgentDirectory directory;
+    private static final Set<String> DIRECTORY_TOOLS = Set.of("list_notes","get_note_summaries","read_notes");
     private final ObjectMapper mapper;
     private final ViewerService viewers;
     private final TagService tags;
@@ -156,7 +158,8 @@ public class AgentController {
                            ExploreSearchService explore, PhotoJobs photoJobs, QuestionFigures questionFigures,
                            StudySourcePages studySourcePages, AgentNotePlacement placement, PlazaCatalog catalog,
                            NoteSemanticSearch semanticSearch, AgentNoteContext noteContext, LearningCatalog learning, NoteCheck noteCheck,
-                           DomainClassifier classifier, GraphClient graph, AgentKeys keys) {
+                           DomainClassifier classifier, GraphClient graph, AgentKeys keys, AgentDirectory directory) {
+        this.directory = directory;
         this.keys = keys;
         this.graph = graph;
         this.classifier = classifier;
@@ -181,7 +184,11 @@ public class AgentController {
     public record Msg(String role, JsonNode content) {
     }
 
-    public record ChatIn(List<Msg> messages, String contextSlug, String model, String assistantName, boolean voice) {
+    public record ChatIn(List<Msg> messages, String contextSlug, String model, String assistantName, boolean voice,
+                         AgentDirectory.Page directory) {
+        public ChatIn(List<Msg> messages, String contextSlug, String model, String assistantName, boolean voice) {
+            this(messages,contextSlug,model,assistantName,voice,null);
+        }
         public ChatIn(List<Msg> messages, String contextSlug, String model, String assistantName) {
             this(messages,contextSlug,model,assistantName,false);
         }
@@ -492,11 +499,13 @@ public class AgentController {
         class TurnTools implements GraphClient.Tools {
             private String expert;
             @Override public void routed(String name) {
-                if (expert != null || !Set.of("site","knowledge","notes","study","web","general","mixed").contains(name))
+                if (expert != null || !Set.of("site","knowledge","notes","study","web","general","mixed","directory").contains(name))
                     throw new IllegalArgumentException("Invalid graph route");
                 expert = name;
             }
             private boolean allowed(String name) {
+                if (DIRECTORY_TOOLS.contains(name)) return "directory".equals(expert) && current == null;
+                if ("directory".equals(expert)) return "list_categories".equals(name);
                 if (expert == null) return true; // Existing Java and photo paths
                 if ("search_site_help".equals(name)) return true;
                 if ("site".equals(expert) || "general".equals(expert)) return false;
@@ -509,6 +518,8 @@ public class AgentController {
                     default -> false;
                 };
             }
+            private AgentDirectory.Page targetPage;
+            private int directoryCalls;
             private boolean checkedRelated;
             private int searches;
             private final RagEvidence evidence = new RagEvidence();
@@ -535,8 +546,9 @@ public class AgentController {
             }
 
             void keepCitations(String answer) {
-                if (!retrieved.isEmpty()) sources.values().removeIf(source ->
-                        source.containsKey("path") && !answer.contains("[" + source.get("id") + "]"));
+                if (!retrieved.isEmpty() || directoryCalls > 0) sources.values().removeIf(source ->
+                        source.containsKey("path") && !answer.contains("[" + source.get("id") + "]")
+                        && !(directoryCalls > 0 && !source.get("title").isBlank() && answer.contains(source.get("title"))));
             }
 
             @Override public List<Map<String, Object>> execute(JsonNode calls) throws Exception {
@@ -561,6 +573,11 @@ public class AgentController {
                     Map<String, Object> result;
                     if (!allowed(name)) {
                         result = Map.of("error","本次操作不在当前任务权限内。请用户明确说明要执行的操作。");
+                    } else if (DIRECTORY_TOOLS.contains(name)) {
+                        if (directoryCalls == 0) targetPage = directory.target(userId,in.directory(),lastContent.asText());
+                        result = ++directoryCalls <= 12
+                                ? directory.lookup(userId, targetPage, name, args, sources)
+                                : Map.of("error","本轮已达读取上限，请说明已读取的范围。");
                     } else if (searchWeb) {
                         result = ++searches <= 3 ? webSearch(key, args.path("query").asText(""), sources)
                                 : Map.of("error", "本轮检索已结束，请根据已有结果回答。");
@@ -586,7 +603,7 @@ public class AgentController {
         // Keep photos and custom upstream configurations on their existing paths.
         if (!imageHistory && "https://api.deepseek.com/chat/completions".equals(upstream)
                 && Set.of("deepseek-flash", "deepseek-v4-pro").contains(modelName)) {
-            reply = graph.answer(key, modelName, apiMessages, toolDefs(), MAX_ROUNDS, tools, progress, usage::record);
+            reply = graph.answer(key, modelName, apiMessages, toolDefs(current == null && (in.contextSlug() == null || in.contextSlug().isBlank())), MAX_ROUNDS, tools, progress, usage::record);
         }
         if (reply == null) reply = javaAnswer(key, modelName, apiMessages, tools, progress, usage);
         if (reply.isBlank() && made.isEmpty()) {
@@ -646,7 +663,7 @@ public class AgentController {
                 }
                 body.put("messages", context);
             } else {
-                body.put("tools", toolDefs());
+                body.put("tools", toolDefs(false));
                 body.put("tool_choice", "auto");
             }
             if (progress != null && !visible.isEmpty()) {
@@ -1583,7 +1600,7 @@ public class AgentController {
         }
     }
 
-    private List<Map<String, Object>> toolDefs() {
+    private List<Map<String, Object>> toolDefs(boolean allowDirectory) {
         List<Map<String, Object>> defs = new ArrayList<>();
         defs.add(fn("search_notes", "查用户自己的笔记。有引用时，第一次查引用页和关联笔记，之后才扩大到全部笔记。可用项目名或具体关键词；结果可能包含原文片段和引用编号",
                 Map.of("query", Map.of("type", "string"),
@@ -1593,6 +1610,17 @@ public class AgentController {
                 Map.of("slug", Map.of("type", "string")), List.of("slug")));
         var text = Map.of("type", "string");
         var lines = Map.of("type", "array", "items", text);
+        if (allowDirectory) {
+            var scope = Map.of("type","string","description",
+                    "current 表示当前页及筛选。指定其他分类用 category:分类slug，指定领域用 view:代码。");
+            var filters = Map.<String,Object>of("scope",scope, "offset", Map.of("type","integer","minimum",0),
+                    "query",Map.of("type","string","description","可选，目录内查标题、标签和正文的单个关键词，列清单不要填"));
+            defs.add(fn("list_notes","列出自己的目录标题和引用，每页40篇，按 nextOffset 继续",filters,List.of("scope")));
+            defs.add(fn("get_note_summaries","逐篇获取标题、摘要和正文摘录，每页12篇，按 nextOffset 继续",filters,List.of("scope")));
+            defs.add(fn("read_notes","在同一目录内按清单的 slug 批量读取正文，每篇至多3200字符",
+                    Map.of("scope",scope,"slugs",Map.of("type","array","items",text,"minItems",1,"maxItems",8)),
+                    List.of("scope","slugs")));
+        }
         var classification = Map.of("type", "object", "properties", Map.of("area", text, "subject", text),
                 "required", List.of("area", "subject"));
         var question = Map.of("type", "object", "properties",
