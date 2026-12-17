@@ -11,6 +11,8 @@ class SupervisorTest(unittest.IsolatedAsyncioTestCase):
         for question, expected in [
             ("帮我把这篇笔记移到学习分类", "notes"),
             ("帮我联网查找 Python 教程，再整理成一篇笔记", "mixed"),
+            ("先查官网资料，随后生成一份草稿", "mixed"),
+            ("把今天学到的知识汇总成笔记", "notes"),
             ("为什么麦克风会有回声？", "knowledge"),
             ("考考我笔记里的算法", "study"),
             ("帮我写一首诗", "general"),

@@ -96,7 +96,7 @@ def check(page, mobile):
     bubble = ui('msg.assistant').last
     source = """## 操作指南
 
-1. **打开设置**
+1. {{note:1}}**打开设置**[1]
 2. 切换音色
 
 > **注意** $x_1 + x_2$
@@ -106,7 +106,7 @@ def check(page, mobile):
 | 示例 | 手机横向查看 |
 
 ~~~python
-print("你好")
+print("你好 {{note:2}}")
 ~~~
 
 <img src="bad"> [无效](javascript:noop) ![图片](https://example.invalid/i)
@@ -114,6 +114,8 @@ print("你好")
     bubble.evaluate('(el,text)=>ChatMarkdown.render(el,text)', source)
     for sel in ['h4','ol li strong','blockquote .exam-text','table thead','pre code span','button']:
         expect(bubble.locator(sel).first).to_be_visible()
+    expect(bubble.locator('ol li').first).to_have_text('打开设置[1]')
+    expect(bubble.locator('pre code')).to_contain_text('{{note:2}}')
     expect(bubble.locator('img,a,script')).to_have_count(0)
     assert ui('main').evaluate('e => e.scrollWidth <= e.clientWidth + 1')
     if mobile:

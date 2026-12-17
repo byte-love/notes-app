@@ -105,8 +105,10 @@
                     case 'code': parent.append(codeBlock(t,final)); break;
                     case 'text':
                         if (t.tokens) {children(parent,t);break;}
-                        if (/\d\/\d/.test(t.text)) {parent.append(node('span','exam-text',t.text));break;}
-                        parent.append(t.text);
+                        // Drop stray internal markers in prose. Never convert them into unverified links.
+                        const plain = t.text.replace(/\{\{note:\d{1,3}\}\}/g,'');
+                        if (/\d\/\d/.test(plain)) {parent.append(node('span','exam-text',plain));break;}
+                        parent.append(plain);
                         break;
                     case 'math': parent.append(node('span','exam-text',t.text)); break;
                     case 'escape': parent.append(t.text); break;
