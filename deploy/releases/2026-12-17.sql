@@ -12,4 +12,10 @@ select date '2026-12-17', '1.13.2', '笔记助手跨设备使用', '体验与排
 where not exists (
     select 1 from changelog_entry where released_on = date '2026-12-17' and version = '1.13.2' and sort_order = 1
 );
+insert into changelog_entry (released_on, version, title, section, content, sort_order)
+select date '2026-12-17', '1.13.2', '笔记助手跨设备使用', '体验与排版',
+       '按住麦克风说话，松开后文字会填入输入框，确认后手动发送。自动朗读默认关闭，音色、试听和朗读开关移至助手顶部的语音设置。', 2
+where not exists (
+    select 1 from changelog_entry where released_on = date '2026-12-17' and version = '1.13.2' and sort_order = 2
+);
 commit;

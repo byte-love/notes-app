@@ -31,15 +31,16 @@ for (const sampleRate of [16000,44100,48000]) {
 function fixture({permission=true,configured=true,connection=true,local=true,saved=null}={}) {
     const widgets={}, calls=[],spoken=[],listeners={};
     const el=(name)=>widgets[name]??={
-        value:'',parentElement:{},dataset:{},checked:true,disabled:false,readOnly:false,
-        before(node){this.sibling=node;},setAttribute(key,val){this[key]=val;},toggleAttribute(){},
+        value:'',parentElement:{},dataset:{},checked:false,disabled:false,readOnly:false,
+        after(node){this.next=node;},setPointerCapture(){},before(node){this.sibling=node;},setAttribute(key,val){this[key]=val;},toggleAttribute(){},
         focus(){widgets.focused=this;},style:{},offsetWidth:218,getBoundingClientRect:()=>({top:500,bottom:532,left:240}),
         querySelector:el,querySelectorAll:()=>[],addEventListener:(type,cb)=>listeners[type]=cb
     };
+    let time=1, count=0;
     const input=el('text'),sendBtn=el('send');
     el('.voice-menu').hidden=true;
     el('.voice-menu').querySelectorAll=()=>widgets.items=Array.from(
-        widgets.div.innerHTML.matchAll(/role="menuitemradio" tabindex="-1" value="(\w*)"/g),
+        widgets['.ai-bar'].next.innerHTML.matchAll(/role="menuitemradio" tabindex="-1" value="(\w*)"/g),
         ([,value])=>Object.assign(el('option-'+value),{value}));
     const t={released:false};
     class AudioContext {
@@ -56,9 +57,9 @@ function fixture({permission=true,configured=true,connection=true,local=true,sav
     const api={
         App:{root:'/app',csrf:()=> 'test',post:async url=>calls.push(url)},
         innerWidth:360,innerHeight:720,localStorage:{getItem:()=>saved,setItem:(_,value)=>{saved=value;}},
-        document:{currentScript:{dataset:{speechLimit:'10000'}},createElement:el,addEventListener:(name,cb)=>listeners[name]=cb},
+        document:{currentScript:{dataset:{speechLimit:'10000'}},createElement:tag=>el(tag+(++count)),addEventListener:(name,cb)=>listeners[name]=cb},
         addEventListener(){},isSecureContext:true,AudioContext,AudioWorkletNode,
-        AbortController,DOMException,setTimeout,clearTimeout,setInterval,clearInterval,performance,
+        AbortController,DOMException,setTimeout,clearTimeout,setInterval,clearInterval,performance:{now:()=>time},
         SpeechSynthesisUtterance:class {constructor(text){this.text=text;}},
         speechSynthesis:{getVoices:()=>[{lang:'zh-CN',localService:local}],
             speak:u=>spoken.push(u),cancel:()=>spoken.push('stop')},
@@ -77,21 +78,25 @@ function fixture({permission=true,configured=true,connection=true,local=true,sav
     api.window=api;
     runInNewContext(read('voice'),api);
     const voice=api.NoteVoice({panel:el('panel'),input,sendBtn,autoGrow(){},busy:()=>false,lastReply:()=> '原回答'});
-    return Object.assign(t,{input,sendBtn,calls,spoken,voice,api,widgets,open:sendBtn.sibling.onclick,
-        go:el('.voice-go'),exit:el('.voice-exit'),status:el('[role=status]'),read:el('.voice-read'),
+    const mic=sendBtn.sibling;
+    const press=()=>mic.onpointerdown({button:0,isPrimary:true,pointerId:7,preventDefault(){}});
+    const lift=()=>{time+=500;return mic.onpointerup({pointerId:7});};
+    return Object.assign(t,{mic,press,lift,input,sendBtn,calls,spoken,voice,api,widgets,
+        strip:el('.ai-bar').next,open:el('.ai-key').next.onclick,
+        status:el('span'),read:el('.voice-read'),
         packet:()=>t.node.port.onmessage({data:new ArrayBuffer(12800)})});
 }
 
 test('partial is transient, final appended once, no auto send, local speech can stop',async()=>{
     const f=fixture({saved:''});
     f.input.value='已有草稿';
-    await f.open();
-    await f.go.onclick();
+    f.widgets.input.checked=true;
+    await f.press();
     assert(f.voice.recording() && f.sendBtn.disabled);
     f.packet(); await tick();
     assert.match(f.status.textContent,/临时结果/);
     assert.equal(f.input.value,'已有草稿');
-    await f.go.onclick();
+    await f.lift();
     await tick();
     assert(f.released && !f.sendBtn.disabled);
     assert.equal(f.input.value,'已有草稿 最终结果');
@@ -108,8 +113,8 @@ test('partial is transient, final appended once, no auto send, local speech can 
 test('cancel and late packet do not affect existing text',async()=>{
     const f=fixture();
     f.input.value='原文';
-    await f.open();await f.go.onclick();
-    f.exit.onclick();f.packet();await tick();
+    await f.press();
+    f.packet();await tick();f.mic.onpointercancel({pointerId:7});f.packet();await tick();
     assert(f.released && !f.voice.recording());
     assert(f.calls.at(-1).endsWith('/cancel'));
     assert.equal(f.input.value,'原文');
@@ -119,7 +124,7 @@ test('cancel and late packet do not affect existing text',async()=>{
 test('missing credentials and denied permission do not open any paid stream',async()=>{
     for (const options of [{configured:false},{permission:false}]) {
         const f=fixture(options);
-        await f.open();await f.go.onclick();await tick();
+        await f.press();await tick();
         assert(!f.calls.some(x=>x.endsWith('/start')));
         assert(!f.voice.recording() && !f.sendBtn.disabled);
         assert.match(f.status.textContent,/未配置|未获授权/);
@@ -128,7 +133,7 @@ test('missing credentials and denied permission do not open any paid stream',asy
 
 test('network timeout releases mic and does not send interim text',async()=>{
     const f=fixture({connection:false});
-    await f.open();await f.go.onclick();f.packet();await tick();
+    await f.press();f.packet();await tick();
     assert(f.released && !f.voice.recording() && !f.sendBtn.disabled);
     assert.equal(f.input.value,'');
     assert.match(f.status.textContent,/连接中断/);
@@ -138,7 +143,7 @@ test('no remote speech when local voice is unavailable',async()=>{
     const f=fixture({local:false,saved:''});
     await f.open();f.read.onclick();
     assert.equal(f.spoken.length,0);
-    assert.match(f.status.textContent,/本机中文语音/);
+    assert.match(f.widgets['[role=status]'].textContent,/本机中文语音/);
 });
 
 test('new and retired preferences default to Maia, explicit choices persist',()=>{
@@ -155,7 +160,7 @@ test('default cloud voice displays daily allowance without initiating speech',as
     await f.open();
     assert.equal(f.widgets['.voice-label'].textContent,'四月 · 温柔');
     assert.equal(f.widgets['.voice-notice'].hidden,false);
-    assert.match(f.widgets.div.innerHTML,/每天最多 10000 字/);
+    assert.match(f.strip.innerHTML,/每天最多 10000 字/);
     assert(!f.calls.some(url=>url.endsWith('/speech')));
 });
 
@@ -221,4 +226,62 @@ test('default speech uses Maia, posts only readable text and discards cancelled 
     await tick();
     assert(sent.signal.aborted);
     assert.equal(f.spoken.length,0);
+});
+
+test('hold and release leaves an editable draft, settings closed and speech off',async()=>{
+    const f=fixture();
+    assert(!f.strip.innerHTML.includes('checked>'));
+    await f.press();
+    assert(f.strip.hidden && f.voice.recording());
+    f.packet();
+    f.mic.onpointerup({pointerId:8});
+    assert(f.voice.recording());
+    await f.lift();
+    assert(!f.input.readOnly && !f.sendBtn.disabled && f.strip.hidden);
+    assert.equal(f.input.value,'最终结果');
+    assert(f.voice.consume());
+    f.voice.answer('安静');
+    assert(!f.spoken.length && !f.calls.some(c=>/speech|chat/.test(c)));
+});
+
+test('release before permission returns immediately discards late microphone',async()=>{
+    const f=fixture();
+    const original=f.api.navigator.mediaDevices.getUserMedia;
+    let permit;
+    f.api.navigator.mediaDevices.getUserMedia=()=>new Promise(resolve=>{permit=resolve;});
+    const starting=f.press();
+    await f.lift();
+    permit(await original());
+    await starting;
+    assert(f.released && !f.voice.recording() && !f.sendBtn.disabled);
+    assert(!f.calls.some(c=>c.endsWith('/start')));
+});
+
+test('slow recognizer preserves early audio and releases microphone before uploading',async()=>{
+    const f=fixture();
+    const fetch=f.api.fetch;
+    let ready;
+    f.api.fetch=(url,opts)=>url.endsWith('/start') ?
+        new Promise(resolve=>{ready=()=>resolve(fetch(url,opts));}) : fetch(url,opts);
+    await f.press();
+    f.packet();
+    await tick();
+    const done=f.lift();
+    f.mic.onlostpointercapture({pointerId:7});
+    await tick();
+    assert(f.released && f.input.readOnly);
+    ready();
+    await done;
+    assert.equal(f.input.value,'最终结果');
+    assert.equal(f.calls.filter(c=>c.endsWith('/audio/0')).length,1);
+});
+
+test('settings do not activate the mic, closing them preserves recorded draft',async()=>{
+    const f=fixture();
+    await f.press();f.packet();await f.lift();
+    await f.open();
+    f.widgets['.voice-exit'].onclick();
+    assert.equal(f.input.value,'最终结果');
+    assert(f.voice.consume());
+    assert(f.calls.filter(c=>c.endsWith('/start')).length===1);
 });

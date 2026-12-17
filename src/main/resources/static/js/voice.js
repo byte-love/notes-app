@@ -129,17 +129,27 @@
         const mic = document.createElement('button');
         mic.type='button';
         mic.className='voice-mic';
-        mic.title='语音问答';
+        mic.title='按住说话，松开转文字';
         mic.setAttribute('aria-label',mic.title);
-        mic.setAttribute('aria-expanded','false');
+        mic.setAttribute('aria-pressed','false');
         mic.innerHTML='<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg>';
         sendBtn.before(mic);
+        const settings=document.createElement('button');
+        settings.type='button';
+        settings.className='ai-icon voice-settings';
+        settings.title='语音设置';
+        settings.setAttribute('aria-label',settings.title);
+        settings.setAttribute('aria-expanded','false');
+        settings.setAttribute('aria-controls','voice-settings');
+        settings.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></svg>';
+        panel.querySelector('.ai-key').after(settings);
         const strip = document.createElement('div');
         strip.className='voice-strip';
+        strip.id='voice-settings';
         strip.hidden=true;
-        strip.innerHTML='<div role="status"></div><div class="voice-tools">'+
-            '<button class="voice-go" type="button">开始录音</button>'+
-            '<button class="voice-read" type="button">朗读回答</button>'+
+        strip.innerHTML='<div class="voice-heading"><strong>语音设置</strong>'+
+            '<button class="ai-icon voice-exit" type="button" aria-label="关闭语音设置">×</button></div>'+
+            '<div class="voice-tools">'+
             '<div class="voice-tone"><button class="voice-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="voice-menu">'+
             '<span class="voice-label"></span><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg></button>'+
             '<div class="voice-menu" id="voice-menu" role="menu" aria-label="朗读音色" hidden>'+
@@ -148,52 +158,67 @@
             '<div class="voice-caption">朗读文字将发送至阿里云百炼</div>'+
             Array.from(voices, ([id,label])=>voiceOption(id,label)).join('')+'</div></div>'+
             '<button class="voice-preview" type="button">试听</button></div>'+
-            '<label><input type="checkbox" checked>自动朗读</label>'+
-            '<button class="voice-exit" type="button">收起</button></div>'+
+            '<label><input type="checkbox">自动朗读语音提问的回答</label>'+
+            '<button class="voice-read" type="button">朗读回答</button></div>'+
+            '<div role="status"></div>'+
             `<small class="voice-notice" hidden>云端朗读会将朗读文字发给阿里云百炼，每天最多 ${speechLimit} 字。</small>`;
-        input.before(strip);
+        panel.querySelector('.ai-bar').after(strip);
+        const feedback=document.createElement('div');
+        feedback.className='voice-feedback';
+        feedback.hidden=true;
+        feedback.innerHTML='<span role="status"></span><button type="button"></button>';
+        input.before(feedback);
+        const hint=feedback.querySelector('span'), stop=feedback.querySelector('button');
         const get = s => strip.querySelector(s);
-        const status = get('[role=status]'), go=get('.voice-go'), read=get('.voice-read');
+        const status = get('[role=status]'), read=get('.voice-read');
         const auto=get('input'), exit=get('.voice-exit');
         const preview=get('.voice-preview');
         const {tone,close:closeMenu}=setupVoiceMenu(get,'agent-voice:'+user,controls);
-        let playback=null;
-        let session=null, epoch=0, quota=null, draft=false, waiting=false, speech=null;
-        const show = text => {
-            strip.hidden=false;
-            mic.setAttribute('aria-expanded','true');
-            status.textContent=text;
-            status.scrollTop=status.scrollHeight;
-        };
+        let playback=null, hintTimer;
+        let session=null, epoch=0, draft=false, waiting=false, speech=null;
+        function notice(text='',action='') {
+            clearTimeout(hintTimer);
+            feedback.hidden=!text;
+            hint.textContent=text;
+            stop.hidden=!action;
+            stop.textContent=action;
+            if (text && !action) hintTimer=setTimeout(()=>notice(),4500);
+        }
+        function show(text) {
+            if (!strip.hidden) {notice();status.textContent=text;}
+            else notice(text, speech ? '停止朗读' : waiting ? '取消朗读' : '');
+        }
+        function hideSettings() {
+            strip.hidden=true;
+            settings.setAttribute('aria-expanded','false');
+            closeMenu();
+            ++epoch;
+        }
         const audioReady = () => window.isSecureContext && navigator.mediaDevices?.getUserMedia &&
             window.AudioContext && window.AudioWorkletNode;
         const clock = seconds => Math.floor(seconds/60)+'分'+seconds%60+'秒';
         function controls() {
-            const recording = !!session;
-            strip.toggleAttribute('data-recording',recording);
-            go.hidden=!!speech || waiting;
-            go.disabled=recording ? session.state!=='live' : !quota?.configured || !quota.max || !audioReady() || !!busy();
-            go.textContent=recording ? '完成' : '开始录音';
+            const recording=!!session;
+            mic.setAttribute('aria-pressed',String(recording && session.state!=='finishing'));
+            mic.disabled=!!busy() && !recording;
+            settings.disabled=recording;
             read.hidden=recording || waiting || !!busy() || (!speech && !lastReply());
             read.textContent=speech ? '停止朗读' : '朗读回答';
-            exit.textContent=recording ? '取消' : '收起';
             auto.parentElement.hidden=!!speech || waiting;
             get('.voice-tone').hidden=recording || !!speech || waiting;
             if (strip.hidden || get('.voice-tone').hidden) closeMenu();
             get('.voice-notice').hidden=!tone.value || recording || !!speech || waiting;
             preview.disabled=!!busy();
-            mic.disabled=!!busy() && strip.hidden;
         }
 
         async function prepare(message) {
             const token=++epoch;
-            quota=null;
             show(message || '正在检查语音服务…');
             controls();
+            if (strip.hidden || message) return;
             try {
-                const result=await request('');
+                const quota=await request('');
                 if (token!==epoch || speech) return;
-                quota=result;
                 let tip='录音交给阿里云百炼转文字，本站不存录音。每次最多 '+quota.max+' 秒。';
                 if (!audioReady()) tip='当前页面无法录音，请使用支持麦克风的安全浏览器。';
                 if (!quota.configured) tip='尚未配置语音识别，可继续打字。';
@@ -332,14 +357,13 @@
             controls();
         }
         function reset() {
-            ++epoch;
             if (session) endRecording(session,true);
             stopSpeech();
             closePlayback();
             waiting=false;
             draft=false;
-            strip.hidden=true;
-            mic.setAttribute('aria-expanded','false');
+            hideSettings();
+            notice();
             controls();
         }
         function fail(s,e) {
@@ -350,7 +374,7 @@
                 NotFoundError:'未找到麦克风，请检查设备。',
                 NotReadableError:'麦克风不可用，请检查是否被占用。'
             })[e.name] || (e instanceof DOMException ? '录音设备不可用，请重试。' : e.message);
-            prepare(message);
+            notice(message);
         }
 
         function enqueue(s,buffer) {
@@ -361,6 +385,18 @@
             s.pending++;
             s.queue=s.queue.then(async()=>{
                 if (session!==s) return;
+                // Capture locally while the quota check and recognizer connect.
+                // Opening only on the first packet also avoids charging for taps.
+                if (!s.id) {
+                    await s.quota;
+                    if (session!==s) return;
+                    const result=await request('/start','',18000);
+                    if (session!==s) { discard(result.id); return; }
+                    s.id=result.id;
+                }
+                if (s.sent>=s.limit) return;
+                if (s.sent+buffer.byteLength>s.limit) buffer=buffer.slice(0,s.limit-s.sent);
+                s.sent+=buffer.byteLength;
                 const data=await request('/'+s.id+'/audio/'+s.count++,buffer,7000);
                 s.pending--;
                 if (session===s && s.state==='live' && data.text) {
@@ -371,16 +407,16 @@
             if (s.bytes>=s.limit && s.state==='live') finish(s);
         }
         function showLive(s) {
-            const seconds=Math.min(quota.max,Math.floor((performance.now()-s.start)/1000));
-            show('正在聆听 '+seconds+' / '+quota.max+' 秒 · '+(s.text || '说完点「完成」'));
-            if (seconds>=quota.max) finish(s);
+            const seconds=Math.min(s.max,Math.floor((performance.now()-s.start)/1000));
+            notice('录音中 '+seconds+' 秒 · 松开转文字'+(s.text ? '　'+s.text : ''),'取消');
+            if (seconds>=s.max) finish(s);
         }
         async function finish(s) {
             if (session!==s || s.state!=='live') return;
             s.state='finishing';
             clearInterval(s.timer);
             controls();
-            show('正在确认识别结果…');
+            notice('正在转文字…','取消');
             try {
                 await new Promise((resolve,reject)=>{
                     s.flush=resolve;
@@ -389,6 +425,7 @@
                 });
                 if (session!==s) return;
                 release(s);
+                if (!s.bytes) throw new Error('按住麦克风说话，松开转文字。');
                 await s.queue;
                 if (session!==s) return;
                 const data=await request('/'+s.id+'/finish?count='+s.count,'');
@@ -397,31 +434,42 @@
                 input.value += (input.value && !/\s$/.test(input.value) ? ' ' : '')+data.text;
                 autoGrow();
                 draft=true;
-                prepare('已转成文字，核对后点「发送」。');
+                notice();
+                input.scrollTop=input.scrollHeight;
             } catch(e) { fail(s,e); }
         }
 
-        async function start() {
-            if (session || busy() || !quota?.max || !quota.configured) return;
-            ++epoch;
-            const s=session={state:'starting',pending:0,count:0,bytes:0,queue:Promise.resolve(),
-                readOnly:input.readOnly,disabled:sendBtn.disabled,limit:quota.max*32000,
+        async function start(hold) {
+            if (session || busy()) return;
+            hideSettings();
+            stopSpeech();
+            if (!audioReady()) {notice('当前页面无法录音，请使用支持麦克风的安全浏览器。');return;}
+            const s=session={hold,state:'starting',pending:0,count:0,bytes:0,sent:0,queue:Promise.resolve(),
+                readOnly:input.readOnly,disabled:sendBtn.disabled,max:60,limit:60*32000,
                 pickers:[...panel.querySelectorAll('.ai-picker:not(:disabled)')]};
-            show('正在连接麦克风，请稍候…');
+            notice('正在打开麦克风…','取消');
             controls();
             input.readOnly=true;
             sendBtn.disabled=true;
             for (const el of s.pickers) el.disabled=true;
             try {
+                s.quota=request('').then(q=>{
+                    if (!q.configured) throw new Error('尚未配置语音识别，可继续打字。');
+                    if (!q.max) throw new Error('今天的录音额度已用完，可继续打字。');
+                    s.max=q.max;
+                    s.limit=s.max*32000;
+                    return q;
+                });
+                s.quota.catch(e=>fail(s,e));
                 s.ctx=new AudioContext();
-                const resumed=s.ctx.resume();
-                resumed.catch(()=>{});
+                const ready=Promise.all([s.ctx.resume(),s.ctx.audioWorklet.addModule(processor)]);
+                ready.catch(e=>fail(s,e));
                 s.media=await navigator.mediaDevices.getUserMedia({audio:{
                     echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1
                 }});
                 if (session!==s) { release(s); return; }
                 s.media.getAudioTracks()[0].onended=()=>fail(s,new Error('麦克风连接已断开。'));
-                await Promise.all([resumed,s.ctx.audioWorklet.addModule(processor)]);
+                await ready;
                 if (session!==s) return;
                 s.source=s.ctx.createMediaStreamSource(s.media);
                 s.node=new AudioWorkletNode(s.ctx,'note-voice-pcm',{numberOfInputs:1,numberOfOutputs:1,channelCount:1});
@@ -430,9 +478,6 @@
                     if (e.data==='done') s.flush?.();
                     else enqueue(s,e.data);
                 };
-                const result=await request('/start','',18000);
-                if (session!==s) { discard(result.id); return; }
-                s.id=result.id;
                 s.state='live';
                 s.start=performance.now();
                 s.source.connect(s.node);
@@ -443,14 +488,79 @@
             } catch (e) { fail(s,e); }
         }
 
-        go.onclick=()=>session ? finish(session) : start();
+        function cancel() {
+            if (!session) return;
+            endRecording(session,true);
+            notice();
+        }
+        function lift(hold,aborted=false) {
+            const s=session;
+            if (!s || s.hold!==hold || s.state==='finishing') return;
+            if (aborted) return cancel();
+            if (s.state==='starting' || performance.now()-s.start<180) {
+                cancel();
+                notice('按住麦克风说话，松开转文字。');
+                return;
+            }
+            return finish(s);
+        }
+        mic.onpointerdown=e=>{
+            if (!e.isPrimary || e.button!==0 || session || busy()) return;
+            e.preventDefault();
+            mic.setPointerCapture(e.pointerId);
+            return start(e.pointerId);
+        };
+        mic.onpointerup=e=>lift(e.pointerId);
+        mic.onpointercancel=mic.onlostpointercapture=e=>lift(e.pointerId,true);
+        mic.oncontextmenu=e=>e.preventDefault();
+        mic.onkeydown=e=>{
+            if (e.key!==' ' && e.key!=='Enter') return;
+            e.preventDefault();
+            if (!e.repeat) return start(e.key);
+        };
+        mic.onkeyup=e=>lift(e.key);
+        mic.onblur=()=>{if (typeof session?.hold==='string') cancel();};
+        window.addEventListener('blur',()=>{if (session && session.state!=='finishing') cancel();});
+        function dismiss() {
+            if (strip.hidden) return;
+            hideSettings();
+            if (speech) {stopSpeech();notice();}
+            controls();
+        }
+        settings.onclick=()=>{
+            if (!strip.hidden) return dismiss();
+            if (session) return;
+            strip.hidden=false;
+            settings.setAttribute('aria-expanded','true');
+            if (speech || waiting) {status.textContent=hint.textContent;controls();return;}
+            notice();
+            return prepare();
+        };
+        exit.onclick=()=>{dismiss();settings.focus();};
+        document.addEventListener('pointerdown',e=>{
+            if (!strip.hidden && !strip.contains(e.target) && !settings.contains(e.target)) dismiss();
+        },true);
+        panel.addEventListener('keydown',e=>{
+            if (e.key!=='Escape') return;
+            if (session) cancel();
+            else if (!strip.hidden) exit.onclick();
+            else return;
+            e.preventDefault();
+            e.stopPropagation();
+        });
+        stop.onclick=()=>{
+            if (session) return cancel();
+            stopSpeech();
+            waiting=false;
+            closePlayback();
+            notice();
+            controls();
+        };
         preview.onclick=()=>speak('嗨，我是你的笔记助手。今天想复习点什么？上次聊到的缓存穿透，要不要接着讲？',true);
         read.onclick=()=>{
             if (speech) { stopSpeech(); prepare('已停止朗读。'); }
             else if (lastReply()) speak(lastReply());
         };
-        mic.onclick=()=>strip.hidden ? prepare() : reset();
-        exit.onclick=reset;
         input.addEventListener('input',()=>{ if (!input.value.trim()) draft=false; });
         window.addEventListener('pagehide',reset);
         document.addEventListener('visibilitychange',()=>{ if (document.hidden) reset(); });
@@ -460,11 +570,12 @@
             consume:()=>{
                 const spoken=draft && !!input.value.trim();
                 draft=false;
+                hideSettings();
                 waiting=spoken && auto.checked;
                 if (waiting && tone.value) {
                     try { unlockPlayback(); } catch {}
                 }
-                if (waiting) { ++epoch; show('回答完成后将自动朗读。'); controls(); }
+                if (waiting) { show('回答完成后将自动朗读。'); controls(); }
                 else reset();
                 return spoken;
             },
