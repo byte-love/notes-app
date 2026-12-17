@@ -8,6 +8,18 @@
 
 正式 Java 与对话服务使用 /etc/notes-app/graph.env，端口 17996，Java 另设 NOTES_GRAPH_DATABASE=notes。测试站默认值 notes_test。数据库名只用于核对当前连接，检索结果仍须匹配所有者、原文快照及版本。正式索引在 /run/notes-vector-prod 的 17997 私有套接字，数据库 notes_rag_prod。首次安装参考 knowledge/README.md 并使用生成后的正式环境路径和角色。增量更新由 notes-rag-prod.timer 触发。独立语音配置在 /etc/notes-app/voice.env。
 
+## 主管路由与站内使用指导
+
+登录后，Java 的 SiteHelp 先匹配常用操作和敏感请求。命中时在本地直接返回，不调用模型，不查询笔记。未绑定 Key 的用户也可在密钥面板展开「查询站内用法」。每次改变功能入口时，核对 SiteHelp 中的步骤和测试题。
+
+文字对话服务必须一同安装 graph_service.py 和 supervisor.py。LangGraph 的 supervisor 节点先应用规则，遇到模糊问题再用当前模型分类，计入本轮用量。分类失败默认走只读知识问答。站内指导、日常交流、知识问答、笔记整理、学习练习、联网和组合任务共用生成与工具循环。每个分支设置自己的提示词和工具范围，Python 和 Java 分别检查工具权限。所有分支可查询只读操作指南，只有笔记分支可直接管理分类。知识、学习和组合分支按原条件启用笔记检索。图片、定制上游和原有 Java 备用路径保留。
+
+知识问答分支先根据原问题区分资料问答与一般讲解。指定笔记、项目或当前页时，要求说明原文支持范围。通用问题先判断机制与条件，避免将检索片段里的项目约定当作通用规则。简单问句命中资料后，在资料与原问题之间加入简洁作答要求。它不参与查询改写、向量化或重排，也没有新增一次模型调用。明确要求详解、多问和指定资料的请求不套用该段要求。模型仍可能忽略字数建议。仅形如“〔编号：短语〕”的引文按现有短语核验处理，普通方括号中的切片保留。
+
+本轮发布需一起更新对话目录中的 graph_service.py、supervisor.py 和知识库目录中的 grounding.py、citations.py。旧版 grounding.py 不支持 brief 参数。无需重建索引。
+
+在 agent 目录运行 `python -B -m unittest test_supervisor`。意图验收题见 [40 道问题](../docs/evaluation/intent-3.tsv)，三列依次为预期类别、可选的操作主题和用户问题。仅发送最后一列。前端使用本地 Marked 18.0.0 和 highlight.js 11.11.1，许可证与 syntax.js 一同分发。回答通过白名单构造 DOM，不能将模型原文直接当 HTML 插入。
+
 ## 一次请求
 
 1. GraphClient 连到本机 127.0.0.1 的 /chat。Java 与 Python 使用随机请求编号和方向不同的 HMAC 校验彼此。只有握手成功后，Java 才发送这一轮的模型名、消息、工具定义和用户密钥。每次请求独立建连。Python 不接收浏览器 Cookie。测试站为符合条件的文字问题附上服务端登录用户编号，Python 只查询独立知识索引，业务库的实时权限与笔记版本由 Java 复核。详见[问答流程](knowledge/README.md)。

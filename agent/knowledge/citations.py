@@ -86,7 +86,12 @@ class Citations:
             end = self.buffer.find("〕" if marker == "〔" else "]")
             if end < 0 and not final and len(self.buffer) < 80 and "\n" not in self.buffer:
                 break
-            match = re.fullmatch(r"([1-9]\d{0,2})(?:[|｜]([^\n]*))?", self.buffer[1:end]) if end > 0 else None
+            body = self.buffer[1:end]
+            # Accept colon-style CJK references through the same quote verifier.
+            # Never interpret Python slices such as [1:10] as references.
+            if marker == "〔":
+                body = re.sub(r"^([1-9]\d{0,2})[:：]", r"\1|", body)
+            match = re.fullmatch(r"([1-9]\d{0,2})(?:[|｜]([^\n]*))?", body) if end > 0 else None
             # Preserve ordinary array accesses and code blocks.
             literal = marker == "[" and (self.previous.endswith(("]", ")")) or
                       re.search(r"[A-Za-z0-9_]$", self.previous) or self.previous.count("~~~") % 2

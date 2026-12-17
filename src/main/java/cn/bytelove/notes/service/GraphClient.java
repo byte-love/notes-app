@@ -51,6 +51,7 @@ public final class GraphClient {
     @FunctionalInterface
     public interface Tools {
         List<Map<String, Object>> execute(JsonNode calls) throws Exception;
+        default void routed(String expert) {}
         default long knowledgeOwner() { return 0; }
         default List<String> verifyNotes(JsonNode ids) { return List.of(); }
         default Map<Long,String> registerNotes(JsonNode ids) { return Map.of(); }
@@ -159,6 +160,11 @@ public final class GraphClient {
                             result = refs;
                         }
                         ws.sendText(mapper.writeValueAsString(result), true).get(10, TimeUnit.SECONDS);
+                    }
+                    case "route" -> {
+                        if (rounds != 0 || verified) throw new IOException("Late graph route");
+                        tools.routed(value);
+                        if (event.path("usage").isObject()) usage.accept(event);
                     }
                     case "status" -> { if (progress != null) progress.emit("status", value); }
                     case "delta" -> {

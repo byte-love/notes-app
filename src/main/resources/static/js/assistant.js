@@ -195,7 +195,7 @@
     /* ---------- 笔记助手入口 ---------- */
     const whaleArt = App.root + '/img/assistant-looks/';
     // /img 使用长期缓存，更新导出的素材时一起递增版本。
-    const artVersion = '?v=1';
+    const artVersion = '?v=2';
     const lookImage = (look, suffix = '') => whaleArt + look.id + suffix + '.webp' + artVersion;
     const looks = [
         {id: 'A', name: '圆脸围裙', author: 'YunYueSama'},
@@ -210,7 +210,6 @@
     portrait.alt = '';
     portrait.draggable = false;
     portrait.decoding = 'async';
-    portrait.fetchPriority = 'low';
     const fab = document.createElement('button');
     fab.type = 'button';
     fab.className = 'ai-fab';
@@ -299,6 +298,12 @@
                         <button type="button" class="btn-quiet ai-keyclear" hidden>清除本机 Key</button>
                     </div>
                     <p class="ai-key-status" role="status" hidden></p>
+                    <details class="ai-free-help" hidden>
+                        <summary>查询站内用法（无需 Key）</summary>
+                        <form><textarea rows="1" maxlength="180" placeholder="例如，如何绑定密钥？" aria-label="站内用法" required></textarea>
+                            <button type="submit" class="btn-quiet">查询</button></form>
+                        <div role="status"></div>
+                    </details>
                 </div>
                 <div class="ai-attach" hidden></div>
                 <div class="ai-foot">
@@ -569,7 +574,7 @@
     }
 
     if (document.body.dataset.practice === 'ai') {
-        portrait.src = lookImage(currentLook, '-still');
+        setAssistantImage(portrait, lookImage(currentLook, '-still'));
         panel.querySelector('.ai-title').textContent = '笔记助手 · 演示模式';
         document.addEventListener('guide-proposal', event => {
             const {card, write, ignore} = proposalControls(event.detail);
@@ -620,7 +625,7 @@
             thumb.alt = '';
             thumb.width = thumb.height = 80;
             thumb.loading = 'lazy';
-            thumb.src = lookImage(look);
+            setAssistantImage(thumb, lookImage(look));
             tile.append(thumb, look.id + ' ' + look.name);
             label.append(radio, tile);
             options.append(label);
@@ -649,16 +654,9 @@
     };
 
     function renderLook() {
-        if (fab.hidden) {
-            portrait.removeAttribute('src');
-        } else {
-            const still = reducedMotion.matches || navigator.connection?.saveData;
-            const src = lookImage(currentLook, still ? '-still' : '-idle');
-            if (portrait.getAttribute('src') !== src) portrait.src = src;
-        }
-        if (!panel.hidden && panelPortrait.getAttribute('src') !== lookImage(currentLook)) {
-            panelPortrait.src = lookImage(currentLook);
-        }
+        const still = reducedMotion.matches || navigator.connection?.saveData;
+        setAssistantImage(portrait, fab.hidden ? null : lookImage(currentLook, still ? '-still' : '-idle'));
+        if (!panel.hidden) setAssistantImage(panelPortrait, lookImage(currentLook));
         credit.href = whaleArt + 'credits.html' + artVersion + '#' + currentLook.id;
         credit.title = currentLook.name + ' · ' + currentLook.author + ' · 素材署名';
         credit.setAttribute('aria-label', credit.title);
@@ -706,12 +704,39 @@
     const chatList = panel.querySelector('.ai-chatlist');
     const search = panel.querySelector('.ai-search');
     const msgs = panel.querySelector('.ai-msgs');
-    const input = panel.querySelector('textarea');
+    const input = panel.querySelector('.ai-compose textarea');
     const sendBtn = panel.querySelector('.ai-send');
     const closeBtn = panel.querySelector('.ai-x');
     const bar = panel.querySelector('.ai-bar');
     const keyBox = panel.querySelector('.ai-keybox');
     const keyInput = keyBox.querySelector('input');
+    const freeHelp = keyBox.querySelector('.ai-free-help');
+    const helpForm = freeHelp.querySelector('form');
+    const helpQuery = helpForm.querySelector('textarea');
+    helpQuery.onkeydown = e => {
+        if (e.key === 'Enter' && !e.isComposing && !e.shiftKey) {
+            e.preventDefault();
+            helpForm.requestSubmit();
+        }
+    };
+    helpForm.onsubmit = async e => {
+        e.preventDefault();
+        const output = freeHelp.querySelector('[role=status]');
+        const submit = helpForm.querySelector('button');
+        if (submit.disabled || !helpQuery.value.trim()) return;
+        submit.disabled = true;
+        try {
+            const response = await fetch(App.root+'/api/agent/help', {
+                method:'POST', cache:'no-store', mode:'same-origin', redirect:'error',
+                headers:{'Content-Type':'text/plain;charset=UTF-8','X-CSRF-TOKEN':App.csrf()},
+                body:helpQuery.value.trim()
+            });
+            if (!response.ok) throw new Error();
+            renderReply(output,(await response.json()).reply);
+            output.scrollTop=0;
+        } catch { output.textContent='暂时无法查询，请稍后重试。'; }
+        finally { submit.disabled=false; }
+    };
     const keyTip = keyBox.querySelector('.ai-keytip');
     const keyStatus = keyBox.querySelector('.ai-key-status');
     const keyClear = keyBox.querySelector('.ai-keyclear');
@@ -1144,8 +1169,9 @@
         : '我是站内助手：可以解释笔记里的句子、整理成新笔记、搜以前的笔记。直接说就行。');
 
     const replySources = new WeakMap();
-    function renderReply(el, value) {
+    function renderReply(el, value, final=true) {
         replySources.set(el, value);
+        if (window.ChatMarkdown) return ChatMarkdown.render(el,value,final);
         const parts = document.createDocumentFragment();
         const prose = (tag, content) => {
             const part = document.createElement(tag);
@@ -1647,7 +1673,7 @@
         }, 1000);
         let photoProgress;
         let bubble;
-        let partial = '';
+        let partial = '', lastRender = -Infinity;
         const update = (type, value) => {
             if (my !== reqId || chat !== target) return;
             const follow = msgs.scrollHeight - msgs.clientHeight - msgs.scrollTop < 64;
@@ -1659,8 +1685,10 @@
                 if (!photoProgress) think.remove();
                 bubble ??= append('assistant', '', false);
                 partial += value;
-                if (!bubble.firstChild) bubble.append(document.createTextNode(''));
-                bubble.firstChild.appendData(value);
+                if (performance.now() - lastRender >= (partial.length > 12000 ? 250 : 75)) {
+                    renderReply(bubble,partial,false);
+                    lastRender = performance.now();
+                }
             }
             if (follow) msgs.scrollTop = msgs.scrollHeight;
         };
@@ -1717,15 +1745,17 @@
                 throw new Error('本次没有收到回答，请点「重新生成」或换个说法。');
             }
             target.messages.push({ role: 'assistant', content: reply, sources: data.sources });
+            const follow = msgs.scrollHeight - msgs.clientHeight - msgs.scrollTop < 64;
             if (bubble) renderReply(bubble, reply);
             else if (reply) bubble = append('assistant', reply);
             if (bubble) appendSources(bubble, data.sources);
+            if (follow) msgs.scrollTop = msgs.scrollHeight;
             if (spoken && reply && !signal.aborted) voice?.answer(reply);
             ((data && data.proposals) || []).forEach((p) => {
                 if (!target.pending.some((x) => x.id === p.id)) target.pending.push(p);
                 renderProposal(p);
             });
-            target.usage = null;
+            if (data.engine !== 'local') target.usage = null;
             if (data.usage?.prompt_tokens != null) {
                 target.usage = {
                     prompt: data.usage.prompt_tokens,
@@ -1746,6 +1776,7 @@
                     delete target.photoTask;
                     saveChats();
                 }
+                if (bubble && partial) renderReply(bubble,partial);
                 if (partial.trim() && !target.photoTask && e.name !== 'AbortError') {
                     target.messages.push({role:'assistant', content:partial});
                     saveChats();
@@ -1780,6 +1811,10 @@
             return;
         }
         const text = input.value.trim();
+        if (/sk-[a-z0-9_.-]{14,}/i.test(text)) {
+            append('error','消息可能包含密钥，未发送。请移除密钥，在顶部钥匙图标中配置。');
+            return;
+        }
         if (!text && !pendingImages.length && !files.length) return;
         const blocks = [];
         if (quote) blocks.push({ type: 'quote', text: quote.text });
@@ -1871,6 +1906,7 @@
         const ok = hasKey();
         const bound = AgentKey.state?.bound;
         keyBox.hidden = ok && !keyOpen;
+        freeHelp.hidden = ok;
         keyTip.textContent = bound
             ? '已绑定当前账号。更换或解绑会对本站所有登录该账号的设备生效。'
             : AgentKey.legacy()

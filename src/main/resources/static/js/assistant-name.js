@@ -1,3 +1,38 @@
+// 访客、练习页和登录后的助手共用同一套图片降级逻辑。
+(() => {
+    const requested = new WeakMap();
+    const tabIcon = App.root + '/img/assistant-looks/whale-tab.png?v=2';
+    // 图片目录整体不可用时，入口仍可见、可点击。
+    const whale = 'data:image/svg+xml,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
+        '<path fill="#367bd8" d="M5 36a20 20 0 0 1 39-6q5 0 6-5-8-2-8-12 9 0 12 7 3-6 10-6 0 10-9 12Q52 55 26 55 5 55 5 36Z"/>' +
+        '<circle cx="17" cy="33" r="3" fill="white"/><path d="M8 43q9 5 17-1" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>'
+    );
+    function setAssistantImage(img, src) {
+        if (!src) {
+            requested.delete(img);
+            img.onerror = null;
+            img.removeAttribute('src');
+            return;
+        }
+        // 展开面板、切换网络等会重复渲染，不要把已成功的备用图换回坏地址。
+        if (requested.get(img) === src) return;
+        requested.set(img, src);
+        const fallback = [tabIcon, whale];
+        if (/-idle\.webp(?:\?|$)/.test(src)) fallback.unshift(src.replace('-idle.webp', '-still.webp'));
+        img.onerror = () => {
+            const next = fallback.shift();
+            if (!fallback.length) img.onerror = null;
+            img.src = next;
+        };
+        if (img.getAttribute('src') !== src) img.src = src;
+        // 模板图片可能在 defer 脚本执行前就已报错。
+        else if (img.complete && !img.naturalWidth) img.onerror();
+    }
+    window.setAssistantImage = setAssistantImage;
+    document.querySelectorAll('img[data-assistant-image]').forEach(img => setAssistantImage(img, img.getAttribute('src')));
+})();
+
 // 访客名字只暂存在当前标签页，登录后从账号读取。
 (() => {
     const user = document.querySelector('meta[name="user-name"]')?.content;

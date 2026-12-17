@@ -15,6 +15,7 @@ from langchain_deepseek import ChatDeepSeek
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from openai import APIStatusError
+from supervisor import PROMPTS, TOOLS, DRAFT, choose, check_draft_claim, specialist_prompt, concise_knowledge
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 BASE = "https://api.deepseek.com"
@@ -35,6 +36,7 @@ class DeepSeekChat(ChatDeepSeek):
 
 
 class State(TypedDict):
+    expert: str
     messages: list
     rounds: int
     limit: int
@@ -48,7 +50,40 @@ class Session:
     model: object
     streaming: bool
     plain_model: object
+    request: dict
     citations: object = None
+    allowed: frozenset = frozenset()
+    needs_draft_check: bool = False
+    draft_confirmed: bool = False
+
+
+async def supervise(state: State, runtime: Runtime[Session]):
+    ctx = runtime.context
+    expert, usage = await choose(ctx.request["messages"], ctx.plain_model)
+    await ctx.socket.send_json({"type": "route", "value": expert, "usage": usage})
+    return {"expert": expert}
+
+
+async def specialize(state: State, runtime: Runtime[Session]):
+    ctx = runtime.context
+    request = ctx.request
+    expert = state["expert"]
+    prompt = specialist_prompt(expert, request["messages"][-1]["content"])
+    if expert in {"notes", "mixed"}:
+        question = str(request["messages"][-1]["content"]).rsplit("【本轮问题】", 1)[-1]
+        ctx.needs_draft_check = bool(re.search(r"草稿|笔记|记下来|收录", question))
+    names = TOOLS[expert] | {"search_site_help"}
+    definitions = [d for d in request["tools"] if d["function"]["name"] in names]
+    ctx.allowed = frozenset(d["function"]["name"] for d in definitions)
+    ctx.model = ctx.plain_model.bind_tools(definitions, tool_choice="auto") if definitions else ctx.plain_model
+    if (expert in {"knowledge", "study", "mixed"} and request.get("owner", 0) > 0
+            and os.environ.get("NOTES_RAG_DEV") == "1"):
+        from grounding import ground
+        brief = concise_knowledge(expert, request["messages"][-1]["content"])
+        ctx.citations = await ground(ctx.socket, ctx.incoming, request, ctx.plain_model, brief=brief)
+    messages = request["messages"]
+    messages[0]["content"] += "\n" + prompt
+    return {"messages": convert_to_messages(messages)}
 
 
 async def completion(state: State, runtime: Runtime[Session]):
@@ -96,18 +131,30 @@ async def generate(state, ctx, *, final):
     messages = summary_messages(state["messages"]) if final else state["messages"]
     model = ctx.plain_model if final else ctx.model
     visible = False
+    # Hold unverified draft announcements until the tool result is known.
+    hold = ctx.needs_draft_check and not ctx.draft_confirmed
+    request_messages = messages
+    if hold and not final:
+        hint = ("\n当前还没有草稿回执。若用户提出创建或修改笔记，请按用户要求收集资料后调用对应的草稿工具，"
+                "普通新笔记必须调用 create_note。检索结果和聊天文字都不算草稿。不要重复执行其他操作。"
+                "若用户只问用法、拒绝创建或缺少必要信息，则直接回答或澄清。")
+        request_messages = [messages[0].model_copy(update={"content": messages[0].text + hint}), *messages[1:]]
     async with asyncio.timeout(120):
         if ctx.streaming and not final:
+            held = []
             chunks = []
             thinking = False
-            async for chunk in model.astream(messages):
+            async for chunk in model.astream(request_messages):
                 if not thinking and chunk.additional_kwargs.get("reasoning_content"):
                     await ctx.socket.send_json({"type": "status", "value": "正在思考…"})
                     thinking = True
                 text = ctx.citations.feed(chunk.text) if ctx.citations and chunk.text else chunk.text
                 if text:
                     visible |= bool(text.strip())
-                    await ctx.socket.send_json({"type": "delta", "value": text})
+                    if hold:
+                        held.append(text)
+                    else:
+                        await ctx.socket.send_json({"type": "delta", "value": text})
                 chunks.append(chunk)
                 if len(chunks) == 128:
                     chunks = [chunks[0] + chunks[1:]]
@@ -119,11 +166,21 @@ async def generate(state, ctx, *, final):
                 tail = ctx.citations.feed("", final=True)
                 if tail:
                     visible |= bool(tail.strip())
-                    await ctx.socket.send_json({"type": "delta", "value": tail})
+                    if hold:
+                        held.append(tail)
+                    else:
+                        await ctx.socket.send_json({"type": "delta", "value": tail})
+            if hold:
+                content = "" if answer.tool_calls else check_draft_claim("".join(held), False)
+                visible = bool(content.strip())
+                answer = answer.model_copy(update={"content": content})
         else:
-            answer = await model.ainvoke(messages)
+            answer = await model.ainvoke(request_messages)
             if final and re.search(r"<\s*/?\s*[|｜]+\s*DSML", answer.text, re.I):
                 answer = answer.model_copy(update={"content": ""})
+            if hold and answer.text:
+                content = "" if answer.tool_calls else check_draft_claim(answer.text, ctx.draft_confirmed)
+                answer = answer.model_copy(update={"content": content})
             if ctx.citations and answer.text:
                 answer = answer.model_copy(update={"content": ctx.citations.feed(answer.text, final=True)})
             visible = bool(answer.text.strip())
@@ -142,7 +199,7 @@ async def generate(state, ctx, *, final):
             for item, call in zip(total.tool_call_chunks, calls, strict=True):
                 if json.loads(item["args"] or "{}") != call["args"]:
                     raise ValueError("incomplete tool")
-    if final and ctx.streaming and visible:
+    if (final or hold) and ctx.streaming and visible:
         await ctx.socket.send_json({"type": "delta", "value": answer.text})
     usage = answer.usage_metadata
     await ctx.socket.send_json({
@@ -160,11 +217,24 @@ async def tools(state: State, runtime: Runtime[Session]):
     ctx = runtime.context
     calls = [{"id": c["id"], "function": {"name": c["name"], "arguments": json.dumps(c["args"], ensure_ascii=False)}}
              for c in state["messages"][-1].tool_calls]
+    if any(c["function"]["name"] not in ctx.allowed for c in calls):
+        raise ValueError("Tool outside specialist scope")
     # Keep parallel calls in one batch. Java owns the search scope and all mutations.
     await ctx.socket.send_json({"type": "tools", "calls": calls})
     results = await asyncio.wait_for(ctx.incoming.get(), timeout=120)
     if [c["id"] for c in calls] != [m["tool_call_id"] for m in results]:
         raise ValueError("mismatched tool results")
+    for call, result in zip(calls, results, strict=True):
+        if call["function"]["name"] in DRAFT:
+            try:
+                value = json.loads(result["content"])
+            except (ValueError, TypeError):
+                continue
+            if isinstance(value, dict) and value.get("ok") and value.get("proposal_id"):
+                ctx.draft_confirmed = True
+                # The browser receives the proposal via Java. Its private handle is not prompt material.
+                value.pop("proposal_id")
+                result["content"] = json.dumps(value, ensure_ascii=False)
     if ctx.citations:
         ctx.citations.include_tools(results)
     added = [ToolMessage(content=m["content"], tool_call_id=m["tool_call_id"]) for m in results]
@@ -185,7 +255,12 @@ builder = StateGraph(State, context_schema=Session)
 builder.add_node("model", completion)
 builder.add_node("tools", tools)
 builder.add_node("summary", summarize)
-builder.add_edge(START, "model")
+builder.add_node("supervisor", supervise)
+builder.add_edge(START, "supervisor")
+for name in PROMPTS:
+    builder.add_node(name, specialize)
+    builder.add_edge(name, "model")
+builder.add_conditional_edges("supervisor", lambda state: state["expert"], list(PROMPTS))
 builder.add_conditional_edges("model", route, ["tools", "summary", END])
 builder.add_conditional_edges("tools", after_tools, ["model", "summary"])
 builder.add_edge("summary", END)
@@ -198,13 +273,10 @@ async def run_turn(ws: WebSocket, request: dict, incoming: asyncio.Queue):
     model = DeepSeekChat(model=request["model"], api_key=request.pop("key"), base_url=BASE,
                          max_retries=0, timeout=60, stream_usage=True)
     try:
-        citations = None
-        if request.get("owner", 0) > 0 and os.environ.get("NOTES_RAG_DEV") == "1":
-            from grounding import ground
-            citations = await ground(ws, incoming, request, model)
-        ctx = Session(ws, incoming, model.bind_tools(request["tools"], tool_choice="auto"), request["stream"], model, citations)
-        state = {"messages": convert_to_messages(request["messages"]), "rounds": 0, "limit": request["limit"]}
+        ctx = Session(ws, incoming, None, request["stream"], model, request)
+        state = {"messages": [], "rounds": 0, "limit": request["limit"]}
         await graph.ainvoke(state, context=ctx)
+        citations = ctx.citations
         if citations:
             logging.getLogger("uvicorn.error").info("Evidence ocr=%d cited=%d rejected=%d",
                                                     len(citations.images), citations.image_cited, citations.rejected)

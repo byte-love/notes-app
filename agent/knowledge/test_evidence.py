@@ -29,6 +29,14 @@ class Evidence(unittest.TestCase):
             result = "".join(check.feed(raw[i:i+step]) for i in range(0, len(raw), step))
             self.assertEqual(result + check.feed("", final=True), "共享锁[1]。list[1]")
 
+    def test_colon_references_still_require_matching_quotes(self):
+        for step in (1, 5, 128):
+            check = Citations([dict(source="1", text="已核对的原文片段")])
+            raw = "答案〔1：原文片段〕〔2:原文片段〕〔1：没有依据〕。x[1:10]"
+            text = "".join(check.feed(raw[i:i+step]) for i in range(0, len(raw), step))
+            self.assertEqual(text + check.feed("", final=True), "答案[1]。x[1:10]")
+            self.assertEqual(check.rejected, 2)
+
     def test_tool_evidence(self):
         check = Citations([])
         check.include_tools([dict(content=json.dumps({"results": [
