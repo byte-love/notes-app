@@ -1,0 +1,95 @@
+"""Run the real assistant UI offline. No account, network or paid model is needed."""
+from pathlib import Path
+from playwright.sync_api import expect, sync_playwright
+
+assets = Path(__file__).resolve().parents[1] / 'src/main/resources/static'
+
+
+def check(page, mobile):
+    page.route('**/*', lambda r: r.fulfill(content_type='text/html', body="""
+        <meta name="user-name" content="test">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <body><script>
+        window.setAssistantImage = (img, src) => { if (src) img.src = src; };
+        window.App = {root:'/app', csrf:() => ''};
+        window.AssistantName = {open:async () => true, get:() => '助手'};
+        window.AgentKey = {state:{bound:true, enabled:true}, available:()=>true,
+            refresh:async()=>{}, headers:async()=>({})};
+        window.fetch = async (url, init) => {
+            if (!url.endsWith('/chat/stream')) throw Error('Unexpected request');
+            return new Response(new ReadableStream({start(stream) {
+                const emit = (type,value) => stream.enqueue(new TextEncoder().encode(
+                    JSON.stringify({type,value})+'\\n'));
+                emit('status','正在思考…');
+                window.reply = () => {
+                    emit('delta','答案');
+                    emit('done',{reply:'答案', usage:{prompt_tokens:8100,completion_tokens:400},
+                        billedPrompt:20000,billedCompletion:500,contextLimit:1000000});
+                    stream.close();
+                };
+                init.signal.addEventListener('abort',()=>stream.error(init.signal.reason));
+            }}));
+        };
+        </script></body>"""))
+    page.goto('https://assistant.invalid/')
+    page.add_style_tag(path=assets / 'css/app.css')
+    page.add_script_tag(path=assets / 'js/assistant.js')
+
+    def ui(name):
+        return page.locator('.ai-' + name)
+
+    def drag(name, dx, dy):
+        box = ui(name).bounding_box()
+        x, y = (box['x'] + box['width']/2, box['y'] + box['height']/2)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + dx, y + dy, steps=6)
+        page.mouse.up()
+
+    ui('fab').click()
+    expect(ui('usage-label')).to_have_text('上下文 0 / 1M · 0%')
+    if mobile:
+        ui('side-toggle').click()
+    old = ui('side').bounding_box()['width']
+    drag('side-grip', -28, 0)
+    assert ui('side').bounding_box()['width'] == old - 28
+    if mobile:
+        ui('side-toggle').click()
+    text = ui('compose textarea')
+    height = text.bounding_box()['height']
+    drag('input-grip', 0, -64)
+    text.fill('请回答')
+    assert abs(text.bounding_box()['height'] - height - 64) < 2
+    ui('key').click()
+    ui('keybox input').fill('discard')
+    ui('key-dismiss').click()
+    expect(ui('keybox')).to_be_hidden()
+    expect(ui('keybox input')).to_have_value('')
+    expect(text).to_have_value('请回答')
+    ui('send').click()
+    expect(ui('thinking')).to_contain_text('1 秒')
+    page.evaluate('window.reply()')
+    expect(ui('thinking')).to_have_count(0)
+    expect(ui('usage-label')).to_have_text('上下文 8.5k / 1M · 0.85%')
+    assert ui('main').evaluate('e => e.scrollWidth <= e.clientWidth + 1')
+    if mobile:
+        ui('side-toggle').click()
+    ui('new').click()
+    expect(ui('usage-label')).to_have_text('上下文 0 / 1M · 0%')
+    text.fill('停止测试')
+    ui('send').click()
+    expect(ui('thinking')).to_be_visible()
+    ui('send').click()
+    expect(ui('thinking')).to_have_count(0)
+
+
+if __name__ == '__main__':
+    with sync_playwright() as pw:
+        for engine in (pw.chromium, pw.webkit):
+            browser = engine.launch()
+            for width in (1080, 390, 320):
+                page = browser.new_page(viewport={'width':width, 'height':780})
+                check(page, width < 560)
+                page.close()
+                print(engine.name, width, 'PASS', flush=True)
+            browser.close()
