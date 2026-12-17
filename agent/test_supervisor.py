@@ -39,7 +39,8 @@ class SupervisorTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("原文", specialist_prompt("knowledge", question))
             self.assertNotEqual(generic, specialist_prompt("knowledge", question))
         self.assertTrue(concise_knowledge("knowledge", "为什么要用连接池？"))
-        for expanded in ("请详细比较几种连接池并举例", "只根据我的笔记讲解", "继续讲上一个例子",
+        self.assertTrue(concise_knowledge("knowledge", "为什么第一行会被跳过？"))
+        for expanded in ("第一点讲原理，第二点讲用途", "请详细比较几种连接池并举例", "只根据我的笔记讲解", "继续讲上一个例子",
                          "【当前页资料】材料\n【本轮问题】怎么做？", "是什么？如何用？"):
             self.assertFalse(concise_knowledge("knowledge", expanded))
         self.assertFalse(concise_knowledge("study", "考我一道题"))

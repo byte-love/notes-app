@@ -15,6 +15,7 @@ from langchain_deepseek import ChatDeepSeek
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from openai import APIStatusError
+from fact_check import verify
 from supervisor import PROMPTS, TOOLS, DRAFT, choose, check_draft_claim, specialist_prompt, concise_knowledge
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -41,6 +42,8 @@ class State(TypedDict):
     rounds: int
     limit: int
     empty: bool
+    pending_review: bool
+    summary: bool
 
 
 @dataclass
@@ -55,6 +58,7 @@ class Session:
     allowed: frozenset = frozenset()
     needs_draft_check: bool = False
     draft_confirmed: bool = False
+    review_question: str = ""
 
 
 async def supervise(state: State, runtime: Runtime[Session]):
@@ -68,7 +72,11 @@ async def specialize(state: State, runtime: Runtime[Session]):
     ctx = runtime.context
     request = ctx.request
     expert = state["expert"]
-    prompt = specialist_prompt(expert, request["messages"][-1]["content"])
+    question = request["messages"][-1]["content"]
+    prompt = specialist_prompt(expert, question)
+    # Decide before grounding appends private material to the user message.
+    if concise_knowledge(expert, question):
+        ctx.review_question = question
     if expert in {"notes", "mixed"}:
         question = str(request["messages"][-1]["content"]).rsplit("【本轮问题】", 1)[-1]
         ctx.needs_draft_check = bool(re.search(r"草稿|笔记|记下来|收录", question))
@@ -79,7 +87,7 @@ async def specialize(state: State, runtime: Runtime[Session]):
     if (expert in {"knowledge", "study", "mixed"} and request.get("owner", 0) > 0
             and os.environ.get("NOTES_RAG_DEV") == "1"):
         from grounding import ground
-        brief = concise_knowledge(expert, request["messages"][-1]["content"])
+        brief = bool(ctx.review_question)
         ctx.citations = await ground(ctx.socket, ctx.incoming, request, ctx.plain_model, brief=brief)
     messages = request["messages"]
     messages[0]["content"] += "\n" + prompt
@@ -133,6 +141,7 @@ async def generate(state, ctx, *, final):
     visible = False
     # Hold unverified draft announcements until the tool result is known.
     hold = ctx.needs_draft_check and not ctx.draft_confirmed
+    review = bool(ctx.review_question)
     request_messages = messages
     if hold and not final:
         hint = ("\n当前还没有草稿回执。若用户提出创建或修改笔记，请按用户要求收集资料后调用对应的草稿工具，"
@@ -151,7 +160,7 @@ async def generate(state, ctx, *, final):
                 text = ctx.citations.feed(chunk.text) if ctx.citations and chunk.text else chunk.text
                 if text:
                     visible |= bool(text.strip())
-                    if hold:
+                    if hold or review:
                         held.append(text)
                     else:
                         await ctx.socket.send_json({"type": "delta", "value": text})
@@ -166,12 +175,14 @@ async def generate(state, ctx, *, final):
                 tail = ctx.citations.feed("", final=True)
                 if tail:
                     visible |= bool(tail.strip())
-                    if hold:
+                    if hold or review:
                         held.append(tail)
                     else:
                         await ctx.socket.send_json({"type": "delta", "value": tail})
-            if hold:
-                content = "" if answer.tool_calls else check_draft_claim("".join(held), False)
+            if hold or review:
+                content = "" if answer.tool_calls else "".join(held)
+                if hold:
+                    content = check_draft_claim(content, False)
                 visible = bool(content.strip())
                 answer = answer.model_copy(update={"content": content})
         else:
@@ -199,18 +210,34 @@ async def generate(state, ctx, *, final):
             for item, call in zip(total.tool_call_chunks, calls, strict=True):
                 if json.loads(item["args"] or "{}") != call["args"]:
                     raise ValueError("incomplete tool")
-    if (final or hold) and ctx.streaming and visible:
+    pending = review and not calls and visible and finish == "stop"
+    if not pending:
+        await publish(ctx, answer, final, (final or hold or review) and visible)
+    return {"messages": messages + [answer], "rounds": state["rounds"] + 1,
+            "pending_review": pending, "summary": final, "empty": finish == "stop" and not visible}
+
+
+async def publish(ctx, answer, final, send_text, verification=None):
+    if ctx.streaming and send_text:
         await ctx.socket.send_json({"type": "delta", "value": answer.text})
     usage = answer.usage_metadata
     await ctx.socket.send_json({
         "type": "summary" if final else "round", "text": answer.text if not ctx.streaming else "",
+        "verification": verification,
         "usage": None if not usage else {
             "prompt_tokens": usage["input_tokens"], "completion_tokens": usage["output_tokens"],
             "total_tokens": usage["total_tokens"],
         },
     })
-    return {"messages": messages + [answer], "rounds": state["rounds"] + 1,
-            "empty": finish == "stop" and not visible}
+
+
+async def fact_check(state: State, runtime: Runtime[Session]):
+    ctx = runtime.context
+    draft = state["messages"][-1]
+    text, report = await verify(ctx.plain_model, ctx.review_question, draft.text, ctx.citations)
+    answer = draft.model_copy(update={"content": text})
+    await publish(ctx, answer, state.get("summary", False), True, report)
+    return {"messages": state["messages"][:-1] + [answer], "pending_review": False}
 
 
 async def tools(state: State, runtime: Runtime[Session]):
@@ -244,6 +271,8 @@ async def tools(state: State, runtime: Runtime[Session]):
 def route(state: State):
     if state["messages"][-1].tool_calls:
         return "tools"
+    if state["pending_review"]:
+        return "fact_check"
     return "summary" if state["empty"] else END
 
 
@@ -255,15 +284,17 @@ builder = StateGraph(State, context_schema=Session)
 builder.add_node("model", completion)
 builder.add_node("tools", tools)
 builder.add_node("summary", summarize)
+builder.add_node("fact_check", fact_check)
 builder.add_node("supervisor", supervise)
 builder.add_edge(START, "supervisor")
 for name in PROMPTS:
     builder.add_node(name, specialize)
     builder.add_edge(name, "model")
 builder.add_conditional_edges("supervisor", lambda state: state["expert"], list(PROMPTS))
-builder.add_conditional_edges("model", route, ["tools", "summary", END])
+builder.add_conditional_edges("model", route, ["tools", "summary", "fact_check", END])
 builder.add_conditional_edges("tools", after_tools, ["model", "summary"])
-builder.add_edge("summary", END)
+builder.add_conditional_edges("summary", lambda s: "fact_check" if s["pending_review"] else END, ["fact_check", END])
+builder.add_edge("fact_check", END)
 graph = builder.compile()  # No checkpoint store, tracing or shared conversation state.
 
 

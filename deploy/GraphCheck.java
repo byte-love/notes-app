@@ -61,6 +61,19 @@ public class GraphCheck {
                     prompt.equals("error") && e.getReason().contains("401")));
         }
     }
+    static void review(GraphClient graph, boolean stream) throws Exception {
+        var usage = new ArrayList<Long>();
+        var visible = new StringBuilder();
+        var reply = graph.answer("fixture-review", "deepseek-flash",
+                List.of(Map.of("role","system","content","system"),Map.of("role","user","content","为什么会这样？")),
+                defs, 6, calls -> {throw new AssertionError();},
+                stream ? (type, value) -> {if ("delta".equals(type)) visible.append(value);} : null,
+                event -> usage.add(event.path("usage").path("total_tokens").asLong()));
+        check(usage.equals(List.of(35L, 15L)));
+        check("仅在相应条件成立时适用，不能作普遍推论。".equals(reply));
+        check(!stream || reply.contentEquals(visible));
+    }
+
     static void controller(GraphClient graph, int port) throws Exception {
         ContentItem original = new ContentItem(7L, ContentKind.NOTE, "fixture", "标题", "", "测试资料", Visibility.PRIVATE) {
             @Override public Long getId() { return 17L; }
@@ -137,6 +150,8 @@ public class GraphCheck {
         run(graph, "blank", false, 2);
         run(graph, "invalid", true, -1);
         run(graph, "error", true, -1);
+        review(graph, true);
+        review(graph, false);
         controller(graph, port);
         System.out.println("PASS Graph bridge + ChatDeepSeek + LangGraph, isolated local fixture");
     }

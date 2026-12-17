@@ -112,6 +112,13 @@ public final class GraphClient {
         }
     }
 
+    private static void recordRound(JsonNode event, Consumer<JsonNode> usage) {
+        // Bill the separate check first so the main turn remains the conversation's context reading.
+        JsonNode check = event.path("verification");
+        if (check.path("usage").isObject()) usage.accept(check);
+        usage.accept(event);
+    }
+
     /** Null means Java may take over. Never replay a billed call or a tool after dispatch. */
     public String answer(String key, String model, List<Map<String,Object>> messages,
                          List<Map<String,Object>> definitions, int limit, Tools tools,
@@ -175,7 +182,7 @@ public final class GraphClient {
                     case "round" -> {
                         if (++rounds > limit || awaitingTool || summarized) throw new IOException("Unexpected model round");
                         awaitingTool = true;
-                        usage.accept(event);
+                        recordRound(event, usage);
                         last = event.path("text").asText();
                         blankRound = progress == null ? last.isBlank() : !hasText;
                         hasText = false;
@@ -185,7 +192,7 @@ public final class GraphClient {
                             throw new IOException("Unexpected summary");
                         summarized = true;
                         awaitingTool = false;
-                        usage.accept(event);
+                        recordRound(event, usage);
                         last = event.path("text").asText();
                     }
                     case "tools" -> {

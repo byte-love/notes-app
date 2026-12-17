@@ -52,7 +52,7 @@ def concise_knowledge(expert, question):
     """Keep the retrieval query intact; only format short, standalone explanations."""
     return (expert == "knowledge" and isinstance(question, str) and len(question) <= 80
             and not _SOURCE_QUESTION.search(question) and not _EXPANDED.search(question)
-            and not re.search(r"请按|继续|再说|上面|刚才|上次|前面|格式|字数|[0-9]+字|第[一二三四五]|列出|列举|分点", question)
+            and not re.search(r"请按|继续|再说|上面|刚才|上次|前面|格式|字数|[0-9]+字|第[一二三四五](?:[、，,。.：:]|点|条|步|段|部分|个问题)|列出|列举|分点", question)
             and question.count("？") + question.count("?") <= 1)
 
 
