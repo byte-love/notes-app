@@ -25,9 +25,10 @@ async def fixture(req: Request):
                     usage=dict(prompt_tokens=10, completion_tokens=1, total_tokens=11))
     if req.headers["authorization"] == "Bearer fixture-review":
         if not data.get("tools"):
+            assert data["model"] == "deepseek-v4-pro"
             assert json.loads(messages[1]["content"])["draft"] == {"1":"这个结论一定会在运行时成立。"}
             assert data["response_format"] == {"type": "json_object"}
-            correction = json.dumps({"checks":{"1":"scope"},"edits":{"1":"这个结论通常会在运行时成立。"}})
+            correction = json.dumps({"facts":{"1":["?"]},"checks":{"1":"scope"},"edits":{"1":"这个结论通常会在运行时成立。"}})
             return dict(id="review", object="chat.completion", model=data["model"], created=1,
                         choices=[dict(index=0, message={"role":"assistant","content":correction}, finish_reason="stop")],
                         usage=dict(prompt_tokens=25, completion_tokens=10, total_tokens=35))
@@ -120,6 +121,8 @@ async def fixture(req: Request):
 
 if __name__ == "__main__":
     assert os.environ["NOTES_GRAPH_SECRET"]
+    os.environ.pop("NOTES_RAG_DEV", None)
+    os.environ["NOTES_REVIEW_PRO_OWNER"] = "92"
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]

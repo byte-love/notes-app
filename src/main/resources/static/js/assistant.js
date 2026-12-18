@@ -1079,8 +1079,11 @@
 
     const fmtCost = (model, usage) => {
         const m = MODELS[model] || MODELS['deepseek-flash'];
-        const cost = ((usage.billedPrompt ?? usage.prompt ?? 0) * m.inPrice
-            + (usage.billedCompletion ?? usage.completion ?? 0) * m.outPrice) / 1_000_000;
+        const pro = MODELS['deepseek-v4-pro'];
+        const {prompt = 0, completion = 0} = usage.proReview || {};
+        const cost = (((usage.billedPrompt ?? usage.prompt ?? 0) - prompt) * m.inPrice
+            + ((usage.billedCompletion ?? usage.completion ?? 0) - completion) * m.outPrice
+            + prompt * pro.inPrice + completion * pro.outPrice) / 1_000_000;
         return '$' + cost.toFixed(4);
     };
 
@@ -1815,6 +1818,7 @@
                     completion: data.usage.completion_tokens || 0,
                     billedPrompt: data.billedPrompt,
                     billedCompletion: data.billedCompletion,
+                    proReview: data.proReview,
                     total: data.usage.total_tokens,
                     limit: data.contextLimit || 1_000_000,
                     model: data.model,

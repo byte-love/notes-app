@@ -65,10 +65,18 @@ public class GraphCheck {
         var usage = new ArrayList<Long>();
         var visible = new StringBuilder();
         var reply = graph.answer("fixture-review", "deepseek-flash",
-                List.of(Map.of("role","system","content","system"),Map.of("role","user","content","为什么会这样？")),
-                defs, 6, calls -> {throw new AssertionError();},
+                List.of(Map.of("role","system","content","system"),Map.of("role","user","content","Redis 事务会回滚吗？")),
+                defs, 6, new GraphClient.Tools() {
+                    public long knowledgeOwner() { return 92L; }
+                    public List<Map<String,Object>> execute(com.fasterxml.jackson.databind.JsonNode calls) {
+                        throw new AssertionError();
+                    }
+                },
                 stream ? (type, value) -> {if ("delta".equals(type)) visible.append(value);} : null,
-                event -> usage.add(event.path("usage").path("total_tokens").asLong()));
+                event -> {
+                    if (usage.isEmpty()) check("deepseek-v4-pro".equals(event.path("reviewModel").asText()));
+                    usage.add(event.path("usage").path("total_tokens").asLong());
+                });
         check(usage.equals(List.of(35L, 15L)));
         check("这个结论通常会在运行时成立。".equals(reply));
         check(!stream || reply.contentEquals(visible));

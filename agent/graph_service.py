@@ -288,7 +288,11 @@ async def fact_check(state: State, runtime: Runtime[Session]):
     ctx = runtime.context
     draft = state["messages"][-1]
     if needs_review(ctx.review_question, draft.text, ctx.citations):
-        text, report = await verify(ctx.plain_model, ctx.review_question, draft.text, ctx.citations)
+        # A server-side, opt-in test account. Never upgrade another user's paid key.
+        owner = ctx.request.get("owner", 0)
+        opt_in = type(owner) is int and owner > 0 and str(owner) == os.environ.get("NOTES_REVIEW_PRO_OWNER")
+        text, report = await verify(ctx.plain_model, ctx.review_question, draft.text, ctx.citations,
+                                    allow_pro=opt_in)
     else:
         text, report = draft.text, None
         logging.getLogger("uvicorn.error").info("Fact check action=skip elapsed_ms=0")

@@ -68,7 +68,7 @@ SOURCES = (
 
 def references(text):
     # Only the question may select public context before the first answer.
-    return review_references(text, "")[:3]
+    return review_references(text, "", extra=())[:3]
 
 
 REVIEW_SOURCES = (
@@ -102,14 +102,57 @@ REVIEW_SOURCES = (
 )
 
 
-def review_references(question, draft):
+# Additional scope and edge cases used only by the verifier. Do not feed these
+# into the first answer or use questions from an evaluation set as patterns.
+CHECK_ONLY = (
+    (r"\baof\b|appendonly|持久化.{0,8}文件", "Redis 7+ AOF",
+     "Redis 7 起 AOF 可由基础文件和多份增量文件组成，清单记录当前使用的文件。文件名和存放目录取决于配置。",
+     "https://redis.io/docs/latest/management/persistence/"),
+    (r"redis.{0,14}(?:事务|回滚)|\bmulti\b|\bexec\b", "Redis 事务",
+     "Redis 事务不支持回滚。入队时的错误可导致 EXEC 拒绝执行事务，执行期单条命令出错不阻止其余命令执行。",
+     "https://redis.io/docs/latest/develop/using-commands/transactions/"),
+    (r"redis.{0,12}(?:过期|ttl|expire)|过期键|过期删除", "Redis 过期机制",
+     "过期键可在访问时被动删除，也会由后台主动抽样检查。过期时刻与实际删除时刻可能不同。",
+     "https://redis.io/docs/latest/commands/expire/"),
+    (r"一致性读|快照读|锁定读|当前读|范围锁|隔离级别|幻读", "InnoDB 8.4 隔离",
+     "可重复读下锁定读使用较新的状态，可能看到同一事务先前快照中没有的记录。先做普通查询不等于已对该范围加锁。",
+     "https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html"),
+    (r"聚[集簇]索引|InnoDB.{0,10}主键|隐藏主键", "InnoDB 8.4 聚簇键",
+     "优先用主键，没有主键时使用第一个所有列都非空的唯一索引。两者都没有时才生成隐藏聚簇索引。",
+     "https://dev.mysql.com/doc/refman/8.4/en/innodb-index-types.html"),
+    (r"自动装箱|拆箱|包装类型|boxing|IntegerCache", "Java 21 装箱",
+     "指定范围内的常量表达式装箱有引用相同的保证，整数范围是 -128 到 127。其他情况不应依赖包装对象的身份。对 null 拆箱会抛出 NullPointerException。",
+     "https://docs.oracle.com/javase/specs/jls/se21/html/jls-5.html#jls-5.1.7"),
+    (r"\bvolatile\b|可见性|内存屏障", "Java 21 内存模型",
+     "对 volatile 变量的写入先行发生于后续对它的读取。可见性和有序性不能将多个读写动作合成一次原子操作。",
+     "https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4.5"),
+    (r"自增|增量操作|[a-z]\+\+", "Java 21 自增",
+     "后缀自增涉及读取原值、加一和写回，表达式的值为修改前的值。",
+     "https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.14.2"),
+    (r"\bfinally\b", "Java 21 异常控制流",
+     "若 finally 正常完成，原有返回或异常继续传递。若 finally 自身通过 return 或抛异常退出，它会取代先前的返回或异常。",
+     "https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.20.2"),
+    (r"事务.{0,8}回滚|受检异常|rollbackFor|transactional", "Spring 声明式回滚",
+     "默认对传播出事务方法的 RuntimeException 和 Error 回滚，受检异常默认不触发回滚。可在事务配置中另行指定规则。",
+     "https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html"),
+    (r"rabbitmq|消息.{0,10}(?:可靠|丢失|投递|确认)|消费者确认|发布确认", "RabbitMQ 可靠性",
+     "需要跨重启保留消息时应使用持久化队列和持久化消息。处理完成后再确认，未收到确认的消息重发可能重复，消费者需处理重复投递。",
+     "https://www.rabbitmq.com/docs/reliability"),
+    (r"no-cache|no-store|cache-control|http.{0,4}缓存", "HTTP RFC 9111 响应指令",
+     "不带参数的 no-cache 允许存储，复用前须验证成功。no-store 禁止缓存保存本次请求和响应，并不负责清除之前存储的副本。",
+     "https://www.rfc-editor.org/rfc/rfc9111.html#section-5.2.2"),
+)
+
+
+def review_references(question, draft, *, extra=CHECK_ONLY):
     # Prefer the subject of the question over incidental terms in a draft.
     found = []
     for text in (question, draft):
-        for pattern, scope, note, _ in REVIEW_SOURCES + SOURCES:
+        for pattern, scope, note, _ in REVIEW_SOURCES + SOURCES + extra:
             if not re.search(pattern, text, re.I):
                 continue
-            if (scope.startswith("MySQL") and re.search(r"redis|有序集合", question, re.I)
+            if ((scope.startswith("MySQL") or (extra and scope.startswith("InnoDB")))
+                    and re.search(r"redis|有序集合", question, re.I)
                     and not re.search(r"mysql|innodb|sql", question, re.I)):
                 continue
             item = f"{scope}　{note}"

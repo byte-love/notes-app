@@ -30,10 +30,10 @@ def check(page, mobile):
                 const emit = (type,value) => stream.enqueue(new TextEncoder().encode(
                     JSON.stringify({type,value})+'\\n'));
                 emit('status','正在思考…');
-                window.reply = () => {
+                window.reply = (proReview) => {
                     emit('delta','答案');
                     emit('done',{reply:'答案',directoryIds:['55','83','91'], directoryNext:['35','16'], usage:{prompt_tokens:8100,completion_tokens:400},
-                        billedPrompt:20000,billedCompletion:500,contextLimit:1000000});
+                        billedPrompt:20000,billedCompletion:500,proReview,contextLimit:1000000});
                     stream.close();
                 };
                 init.signal.addEventListener('abort',()=>stream.error(init.signal.reason));
@@ -101,9 +101,10 @@ def check(page, mobile):
     expect(ui('thinking')).to_contain_text('1 秒')
     assert page.evaluate('window.lastPayload.directory') == {'scope':'view:ai','rate':'2','tag':'推理'}
     assert page.evaluate('window.lastPayload.contextSlug') is None
-    page.evaluate('window.reply()')
+    page.evaluate('window.reply({prompt: 1000, completion: 100})')
     expect(ui('thinking')).to_have_count(0)
     expect(ui('usage-label')).to_have_text('上下文 8.5k / 1M · 0.85%')
+    expect(ui('price')).to_have_text('≈$0.0079')
     assert ui('main').evaluate('e => e.scrollWidth <= e.clientWidth + 1')
     def ask(q,scope,ids):
         text.fill(q)
@@ -114,6 +115,7 @@ def check(page, mobile):
         assert payload['directory'] == {'scope':scope, 'ids':ids}, payload['directory']
         page.evaluate('window.reply()')
         expect(ui('thinking')).to_have_count(0)
+        expect(ui('price')).to_have_text('≈$0.0066')
     page.evaluate("document.querySelector('.with-tree').dataset.chatView='stars'")
     ask('继续','selection:batch',['35','16'])
     ask('刚才第三篇讲了什么？','selection:ordinal',['91'])
