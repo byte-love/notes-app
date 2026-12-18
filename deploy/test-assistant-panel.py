@@ -30,10 +30,10 @@ def check(page, mobile):
                 const emit = (type,value) => stream.enqueue(new TextEncoder().encode(
                     JSON.stringify({type,value})+'\\n'));
                 emit('status','正在思考…');
-                window.reply = (proReview) => {
+                window.reply = (proReview,flashReview,model) => {
                     emit('delta','答案');
                     emit('done',{reply:'答案',directoryIds:['55','83','91'], directoryNext:['35','16'], usage:{prompt_tokens:8100,completion_tokens:400},
-                        billedPrompt:20000,billedCompletion:500,proReview,contextLimit:1000000});
+                        billedPrompt:20000,billedCompletion:500,proReview,flashReview,model,contextLimit:1000000});
                     stream.close();
                 };
                 init.signal.addEventListener('abort',()=>stream.error(init.signal.reason));
@@ -106,6 +106,14 @@ def check(page, mobile):
     expect(ui('usage-label')).to_have_text('上下文 8.5k / 1M · 0.85%')
     expect(ui('price')).to_have_text('≈$0.0079')
     assert ui('main').evaluate('e => e.scrollWidth <= e.clientWidth + 1')
+    # A Pro draft followed by Flash verification must keep its original context size.
+    text.fill('测试复核费用')
+    ui('send').click()
+    page.wait_for_function("window.lastPayload.messages.at(-1).content === '测试复核费用'")
+    page.evaluate("window.reply(null,{prompt: 1000, completion: 100},'deepseek-v4-pro')")
+    expect(ui('thinking')).to_have_count(0)
+    expect(ui('price')).to_have_text('≈$0.0271')
+    expect(ui('usage-label')).to_have_text('上下文 8.5k / 1M · 0.85%')
     def ask(q,scope,ids):
         text.fill(q)
         ui('send').click()

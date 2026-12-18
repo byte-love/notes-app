@@ -92,11 +92,11 @@ class ReadingTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(url.startswith("https://") for _,_,_,url in SOURCES))
         self.assertTrue(references("ZSET 的编码条件"))
         self.assertFalse(needs_review("栈的含义","栈通常后进先出。",None))
-        self.assertTrue(needs_review("如何处理","一定成功",None))
-        self.assertTrue(needs_review("怎么做","信息",SimpleNamespace(rejected=1)))
+        self.assertFalse(needs_review("如何处理","一定成功",None))
+        self.assertFalse(needs_review("怎么做","信息",SimpleNamespace(rejected=1)))
         model = AsyncMock()
         model.ainvoke.side_effect = TimeoutError
-        self.assertEqual((await verify(model,"问题","关于混淆矩阵的说法",None))[0],"关于混淆矩阵的说法")
+        self.assertEqual((await verify(model,"混淆矩阵达到阈值了吗？","关于混淆矩阵的说法",None))[0],"关于混淆矩阵的说法")
         args, kw = model.ainvoke.call_args
         self.assertIn("真实类别",json.loads(args[0][1][1])["evidence"]["P1"])
         self.assertEqual(kw["extra_body"]["thinking"]["type"], "disabled")

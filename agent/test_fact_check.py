@@ -3,7 +3,7 @@ import json
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock
-from fact_check import verify, needs_review, claims, decision
+from fact_check import verify, _review_draft, needs_review, claims, decision, publication_issue
 from authority import review_references
 
 DRAFT = "这些设置一定会产生相同的效果[1]。"
@@ -27,9 +27,9 @@ def response(issue="scope", text=FIXED, finish="stop", edits=None, checks=None, 
 
 
 class ReviewTest(unittest.IsolatedAsyncioTestCase):
-    def test_extra_condition_triggers_review(self):
+    def test_extra_condition_alone_does_not_trigger_review(self):
         for draft in ("必须手动清空。", "每次都要重试。", "前提是开启服务。", "补充：这里还有一种方法。"):
-            self.assertTrue(needs_review("怎么做？", draft, None))
+            self.assertFalse(needs_review("怎么做？", draft, None))
         self.assertFalse(needs_review("解释栈", "栈遵循后进先出。", None))
 
     async def test_unsupported_reviewer_additions_rejected(self):
@@ -37,7 +37,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
                        "默认设置下通常如此，每次都应检查版本。", "修改前调用 resetCache() 清空数据。"]:
             model = AsyncMock()
             model.ainvoke.return_value = response(text=change)
-            text, report = await verify(model, "怎么做？", DRAFT, None)
+            text, report = await _review_draft(model, "怎么做？", DRAFT, None)
             self.assertEqual((text, report["action"]), (DRAFT,"fallback"))
             self.assertEqual(report["usage"]["total_tokens"],104)
 
@@ -45,18 +45,18 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
         model = AsyncMock()
         fixed = "容量达到 64 时可以尝试转换。"
         model.ainvoke.return_value = response("P1", text=fixed)
-        text, report = await verify(model, "HashMap 容量达到 64 呢？", "容量达到 64 时转换。", None)
+        text, report = await _review_draft(model, "HashMap 容量达到 64 呢？", "容量达到 64 时转换。", None)
         self.assertEqual((text, report["action"]), (fixed,"fact"))
 
     async def test_optional_sentence_can_only_be_removed_whole(self):
         first = "初次加载通常不会触发这项操作[1]。"
         tail = "例如所有实现都要重启。"
-        self.assertTrue(needs_review("如何加载？", first+tail, None))
+        self.assertFalse(needs_review("如何加载？", first+tail, None))
         for candidate, action in [({"2": ""}, "extra"), ({"1": first.replace("不", "")}, "fallback"),
                                   ({"3": ""}, "fallback"), ({"2": first+"这是追加说明。"}, "fallback")]:
             model = AsyncMock()
             model.ainvoke.return_value = response("drop", edits=candidate, checks={"1":"ok","2":"drop"})
-            text, meta = await verify(model,"如何加载？",first+tail,None)
+            text, meta = await _review_draft(model,"如何加载？",first+tail,None)
             self.assertEqual(meta["action"],action)
             self.assertEqual(text,first if action=="extra" else first+tail)
 
@@ -67,14 +67,14 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
                                (FIXED.replace("[1]", "[2]"), first+DRAFT),
                                ("可以改写。还可以添加评论。", first+DRAFT)]:
             model.ainvoke.return_value = response(edits={"2": edit}, checks={"1":"ok","2":"scope"})
-            answer, meta = await verify(model, "为什么？", first+DRAFT, None)
+            answer, meta = await _review_draft(model, "为什么？", first+DRAFT, None)
             self.assertEqual(answer, expected)
 
     async def test_fix_and_minimal_input(self):
         model = AsyncMock()
         model.ainvoke.return_value = response()
         docs = SimpleNamespace(texts={"1":["允许修改配置"], "2":["无关私人信息"]})
-        answer, meta = await verify(model, "为什么？", DRAFT, docs)
+        answer, meta = await _review_draft(model, "为什么？", DRAFT, docs)
         self.assertEqual(answer, FIXED)
         self.assertEqual(meta["usage"]["total_tokens"], 52*meta["attempts"])
         self.assertEqual(meta["action"], "scope")
@@ -86,7 +86,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
     async def test_keep_verbatim(self):
         model = AsyncMock()
         model.ainvoke.return_value = response("none")
-        answer, meta = await verify(model, "示例", DRAFT, None)
+        answer, meta = await _review_draft(model, "示例", DRAFT, None)
         self.assertEqual((answer,meta["action"]), (DRAFT,"keep"))
 
     async def test_bad_rewrites_rejected_and_usage_preserved(self):
@@ -95,33 +95,33 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
                     response(text=""),response("unknown")]:
             model = AsyncMock()
             model.ainvoke.return_value = msg
-            answer, meta = await verify(model, "示例", DRAFT, None)
+            answer, meta = await _review_draft(model, "示例", DRAFT, None)
             self.assertEqual((answer,meta["action"]), (DRAFT,"fallback"))
             self.assertEqual(meta["usage"]["total_tokens"], 52*meta["attempts"])
 
     async def test_remove_unsupported_citation_without_editor_note(self):
         model = AsyncMock()
         model.ainvoke.return_value = response("ref", "按记录的耗时分析各步骤。（已去掉引用 [1]）")
-        answer, meta = await verify(model, "示例", DRAFT, None)
+        answer, meta = await _review_draft(model, "示例", DRAFT, None)
         self.assertEqual((answer, meta["action"]), (DRAFT, "fallback"))
         clean = DRAFT.replace("[1]", "")
         model.ainvoke.return_value = response("ref", clean)
-        answer, meta = await verify(model, "示例", DRAFT, None)
+        answer, meta = await _review_draft(model, "示例", DRAFT, None)
         self.assertEqual((answer, meta["action"]), (clean, "citation"))
 
     async def test_timeout_and_cancel(self):
         model = AsyncMock()
         model.ainvoke.side_effect = asyncio.TimeoutError()
-        answer, meta = await verify(model, "示例", DRAFT, None)
+        answer, meta = await _review_draft(model, "示例", DRAFT, None)
         self.assertEqual((answer,meta["action"]), (DRAFT,"fallback"))
         model.ainvoke.side_effect = asyncio.CancelledError()
         with self.assertRaises(asyncio.CancelledError):
-            await verify(model, "示例", DRAFT, None)
+            await _review_draft(model, "示例", DRAFT, None)
 
     async def test_do_not_rewrite_code(self):
         model = AsyncMock()
         for draft in ["~~~py\nprint(42)\n~~~", "文字"*1000]:
-            self.assertEqual(await verify(model, "示例", draft, None), (draft, None))
+            self.assertEqual(await _review_draft(model, "示例", draft, None), (draft, None))
         model.ainvoke.assert_not_awaited()
 
     def test_compound_assertion_and_coverage(self):
@@ -155,7 +155,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
         model = AsyncMock()
         model.ainvoke.side_effect = [response("none", checks={"2":"ok"}), response()]
         tail = "必须先取得访问权限。"
-        answer, meta = await verify(model, "问题", DRAFT+tail, None)
+        answer, meta = await _review_draft(model, "问题", DRAFT+tail, None)
         self.assertEqual(answer, FIXED+tail)
         self.assertEqual(meta["claims"], 2)
         self.assertEqual(meta["attempts"], 2)
@@ -167,7 +167,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
     async def test_http_errors_not_retried(self):
         model = AsyncMock()
         model.ainvoke.side_effect = RuntimeError("fixture")
-        answer, report = await verify(model, "问题", DRAFT, None)
+        answer, report = await _review_draft(model, "问题", DRAFT, None)
         self.assertEqual((answer, report["attempts"]), (DRAFT,1))
         model.ainvoke.assert_awaited_once()
 
@@ -178,7 +178,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
     async def test_rejected_repairs_are_bounded(self):
         model = AsyncMock()
         model.ainvoke.return_value = response("P99", "未知引用[1]")
-        answer, meta = await verify(model, "问题", DRAFT, None)
+        answer, meta = await _review_draft(model, "问题", DRAFT, None)
         self.assertEqual((answer, meta["action"]), (DRAFT, "fallback"))
         self.assertEqual(model.ainvoke.await_count, 2)
         self.assertEqual(meta["usage"]["total_tokens"], 104)
@@ -191,7 +191,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
             response(checks={"1":"scope","2":"N2"}, edits={"1":FIXED,"2":"执行 resetAll()。"}),
             response(checks={"2":"scope"}, edits={"2":fix})]
         docs = SimpleNamespace(texts={"1":["本句之外的资料"], "2":["只读资料"]})
-        result, meta = await verify(model, "问题", DRAFT+tail, docs)
+        result, meta = await _review_draft(model, "问题", DRAFT+tail, docs)
         retry = json.loads(model.ainvoke.call_args.args[0][1][1])
         self.assertEqual(retry["draft"], {"2":tail})
         self.assertEqual(retry["evidence"], {"N2":"只读资料"})
@@ -206,7 +206,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
                       response(checks={"1":"ok","2":"scope"}, edits={"2":tail+"额外 500 字节"})]:
             model = AsyncMock()
             model.ainvoke.side_effect = [response(), retry]
-            text, meta = await verify(model, "问题", DRAFT+tail, None)
+            text, meta = await _review_draft(model, "问题", DRAFT+tail, None)
             self.assertEqual(text, FIXED+tail)
             self.assertEqual((meta["action"], meta["unresolved"]), ("scope",1))
             self.assertEqual(meta["usage"]["total_tokens"],52 if isinstance(retry,Exception) else 104)
@@ -218,7 +218,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
         fixed = "仅当开启日志时缓存写入支持回滚。"
         model.ainvoke.return_value = response("P1",fixed)
         with unittest.mock.patch("fact_check.review_references",return_value=[source]):
-            result, meta = await verify(model,"缓存写入何时支持回滚？",draft,None)
+            result, meta = await _review_draft(model,"缓存写入何时支持回滚？",draft,None)
         self.assertEqual(result,fixed)
         self.assertEqual(meta["action"],"fact")
         self.assertEqual(json.loads(model.ainvoke.call_args.args[0][1][1])["constraints"],{"1":["P1"]})
@@ -229,7 +229,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
         msg = response()
         msg.text = '{"checks":{"1":"ok"},"edits":[]}'
         model.ainvoke.side_effect = [response(),msg]
-        text, meta = await verify(model,"问题", DRAFT+tail, None)
+        text, meta = await _review_draft(model,"问题", DRAFT+tail, None)
         self.assertEqual(text,FIXED+tail)
         self.assertEqual(meta["unresolved"],1)
 
@@ -239,14 +239,14 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
         fixed = "数据超过 10 条时开始处理。"
         model.ainvoke.side_effect = [response("scope","通常"+draft), response("P1",fixed)]
         with unittest.mock.patch("fact_check.review_references",return_value=["任务调度　"+fixed]):
-            text, meta = await verify(model, "数据何时开始处理？", draft, None)
+            text, meta = await _review_draft(model, "数据何时开始处理？", draft, None)
         self.assertEqual((text,meta["rechecked"]), (fixed,1))
 
     async def test_scope_repair_cannot_rewrite_prior_ok(self):
         model = AsyncMock()
         tail = "第二句话只是用来测试。"
         model.ainvoke.side_effect = [response("none"),response(checks={"1":"scope","2":"ok"})]
-        text, meta = await verify(model,"问题",DRAFT+tail,None)
+        text, meta = await _review_draft(model,"问题",DRAFT+tail,None)
         self.assertEqual((text,meta["action"]), (DRAFT+tail,"keep"))
         self.assertEqual(json.loads(model.ainvoke.call_args.args[0][1][1])["draft"], {"2":tail})
 
@@ -303,7 +303,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
         fix = "授权完成后，服务通常会提供查询结果。"
         model.ainvoke.side_effect = [response(text="服务必须在夜间执行。", facts={"1":["?","?"]}),
                                      response(text=fix, facts={"1":["?","?"]})]
-        result, meta = await verify(model,"何时可以查询？",draft,None)
+        result, meta = await _review_draft(model,"何时可以查询？",draft,None)
         payload = json.loads(model.ainvoke.call_args.args[0][1][1])
         self.assertEqual(payload["draft"], {"1":draft})
         self.assertIn("scope",payload["repair"]["1"])
@@ -334,7 +334,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
     async def test_sentence_mode_still_enforces_clause_limit(self):
         model = AsyncMock()
         draft = "提交任务，"*48+"任务超时。"
-        self.assertEqual(await verify(model,"问题",draft,None),(draft,None))
+        self.assertEqual(await _review_draft(model,"问题",draft,None),(draft,None))
         model.ainvoke.assert_not_called()
 
     async def test_can_pick_verified_sentence_without_copying_it(self):
@@ -344,7 +344,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
             model = AsyncMock()
             model.ainvoke.return_value = response("none", checks={"1":choice}, facts={"1":["-P1","-P1"]})
             with unittest.mock.patch("fact_check.review_references", return_value=["队列　"+fixed]):
-                answer, meta = await verify(model, "批处理会丢失吗？", draft, None)
+                answer, meta = await _review_draft(model, "批处理会丢失吗？", draft, None)
             self.assertEqual(answer,expected)
             data = json.loads(model.ainvoke.call_args.args[0][1][1])
             self.assertEqual(data["choices"]["1"]["use:P1.1"],fixed.rstrip("。"))
@@ -362,7 +362,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
             model = AsyncMock()
             model.ainvoke.return_value = response(checks=checks,edits=edits)
             with unittest.mock.patch("fact_check.review_references", return_value=["调度　"+fact]):
-                result, _ = await verify(model,"失败重试如何处理？",draft,None)
+                result, _ = await _review_draft(model,"失败重试如何处理？",draft,None)
             self.assertEqual(result, expected)
 
     async def test_choices_do_not_copy_private_text(self):
@@ -370,7 +370,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
         model = AsyncMock()
         model.ainvoke.return_value = response("none")
         docs = SimpleNamespace(texts={"1":["消息重试包含私人信息"],"2":["未使用的资料"]})
-        await verify(model,"消息重试",draft,docs)
+        await _review_draft(model,"消息重试",draft,docs)
         data = json.loads(model.ainvoke.call_args.args[0][1][1])
         self.assertEqual(data["choices"],{})
         self.assertNotIn("未使用的资料",str(data))
@@ -406,30 +406,20 @@ class EvidenceAudit(unittest.IsolatedAsyncioTestCase):
         model = AsyncMock(model_name="deepseek-flash")
         model.ainvoke.return_value = response("none", facts={"1":["+P1","?"]})
         text = "Redis 事务不支持回滚，客户端可自行记日志。"
-        answer, report = await verify(model,"Redis 事务会回滚吗？",text,None,allow_pro=True)
+        answer, report = await _review_draft(model,"Redis 事务会回滚吗？",text,None)
         self.assertEqual(answer, text)
         self.assertEqual(report["assessments"], {"supported":1, "unknown":1, "unchecked":0})
-        self.assertEqual(model.ainvoke.call_args.kwargs["model"], "deepseek-v4-pro")
-        self.assertEqual(report["reviewModel"], "deepseek-v4-pro")
+        self.assertNotIn("model",model.ainvoke.call_args.kwargs)
+        self.assertEqual(report["reviewModel"], "deepseek-flash")
         self.assertNotIn("tools",model.ainvoke.call_args.kwargs)
         self.assertEqual(model.model_name, "deepseek-flash")
         self.assertEqual(report["usage"]["prompt_tokens"],40)
-
-    async def test_upgrade_is_opt_in_and_only_for_high_risk(self):
-        for name, allow, question in [("deepseek-flash",False,"会回滚吗？"),
-                                      ("deepseek-flash",True,"队列定义？"),
-                                      ("deepseek-v4-pro",True,"会回滚吗？")]:
-            model = AsyncMock(model_name=name)
-            model.ainvoke.return_value = response("none")
-            _, meta = await verify(model,question,"这条信息需要检查。",None,allow_pro=allow)
-            self.assertNotIn("model",model.ainvoke.call_args.kwargs)
-            self.assertEqual(meta["reviewModel"],name)
 
     async def test_missing_or_fictitious_evidence_is_not_support(self):
         for verdict in [[], ["+P9"], ["+N2"], ["ok"], ["+P1","?"]]:
             model = AsyncMock(model_name="deepseek-flash")
             model.ainvoke.return_value = response("none",facts={"1":verdict})
-            text, report = await verify(model,"有什么要求？",DRAFT,None)
+            text, report = await _review_draft(model,"有什么要求？",DRAFT,None)
             self.assertEqual(text,DRAFT)
             self.assertEqual((report["attempts"],report["unresolved"]),(1,1))
             self.assertEqual(report["assessments"],{"unchecked":1})
@@ -462,7 +452,7 @@ class EvidenceAudit(unittest.IsolatedAsyncioTestCase):
             response("none", checks={"2":"ok"},facts={"2":["+N2"]})]
         docs = SimpleNamespace(texts={"1":["第一项专属资料"],"2":["第二项专属资料"]})
         draft = "第一项专属资料[1]。第二项专属资料[2]。"
-        text, meta = await verify(model,"付款为何延迟？",draft,docs,allow_pro=True)
+        text, meta = await _review_draft(model,"付款为何延迟？",draft,docs)
         self.assertEqual(text,draft)
         self.assertEqual(meta["assessments"],{"note":2,"unchecked":0})
         self.assertEqual(meta["usage"]["total_tokens"],104)
@@ -473,14 +463,14 @@ class EvidenceAudit(unittest.IsolatedAsyncioTestCase):
         draft = "任务完成需要核对状态。这里解释为什么要先查询结果。"
         model = AsyncMock(model_name="deepseek-flash")
         model.ainvoke.return_value = response(checks={"1":"ok","2":"drop"},edits={})
-        answer, report = await verify(model,"说明流程",draft,None)
+        answer, report = await _review_draft(model,"说明流程",draft,None)
         self.assertEqual(answer,draft)
         self.assertEqual(report["edits"],0)
 
     async def test_no_premium_when_there_is_no_material(self):
         model = AsyncMock(model_name="deepseek-flash")
         model.ainvoke.return_value = response("none")
-        _, report = await verify(model,"支付为什么延迟？","核对订单状态。",None,allow_pro=True)
+        _, report = await _review_draft(model,"支付为什么延迟？","核对订单状态。",None)
         self.assertTrue(report["highRisk"])
         self.assertEqual(report["reviewModel"],"deepseek-flash")
         self.assertNotIn("model",model.ainvoke.call_args.kwargs)
@@ -573,7 +563,7 @@ class LocalCorrections(unittest.IsolatedAsyncioTestCase):
             response(checks={"2":"P1"}, edits={"2":{"2":"任务重试受执行期限限制"}},
                      facts={"2.1":"?", "2.2":"-P1"})]
         with unittest.mock.patch("fact_check.review_references", return_value=[source]):
-            result, meta = await verify(model,"任务失败怎么办？",draft,
+            result, meta = await _review_draft(model,"任务失败怎么办？",draft,
                                         SimpleNamespace(texts={"1":["首条专属说明"]}))
         self.assertEqual(result,"首条专属说明[1]。消息允许失败重试，任务重试受执行期限限制。")
         retry = json.loads(model.ainvoke.call_args.args[0][1][1])
@@ -581,3 +571,123 @@ class LocalCorrections(unittest.IsolatedAsyncioTestCase):
         self.assertIn("2.2",retry["focus"])
         self.assertNotIn("首条专属",str(retry))
         self.assertEqual((meta["attempts"],meta["unresolved"]),(2,0))
+
+
+class RiskCorrection(unittest.IsolatedAsyncioTestCase):
+    async def test_low_risk_skips_without_a_call(self):
+        for q, draft in [("怎么操作？", "介绍一个例子，另外再解释一次。" * 18),
+                         ("队列定义？", "队列使用先进先出的方式处理元素。"),
+                         ("如何使用？", "补充说明，还有个例。")]:
+            model = AsyncMock(model_name="deepseek-v4-pro")
+            self.assertEqual(await verify(model, q, draft, None), (draft, None))
+            model.ainvoke.assert_not_called()
+
+    async def test_flash_for_all_review_attempts_without_changing_main_model(self):
+        for name in ("deepseek-flash", "deepseek-v4-pro"):
+            model = AsyncMock(model_name=name)
+            model.ainvoke.side_effect = [response("P1", "引入不在资料中的 badIdentifier。"),
+                                         response("none")]
+            _, meta = await verify(model, "支付请求可以重试吗？", DRAFT, None)
+            self.assertEqual(meta["reviewModel"], "deepseek-flash")
+            self.assertEqual(model.model_name, name)
+            self.assertEqual(model.ainvoke.await_count, 2)
+            for call in model.ainvoke.await_args_list:
+                self.assertEqual(call.kwargs.get("model", name), "deepseek-flash")
+                self.assertNotIn("tools", call.kwargs)
+
+    def test_marking_conflict_then_only_editing_another_clause_fails(self):
+        draft = "先核对订单状态，重复请求都直接返回首次结果。"
+        evidence = {"P1": "幂等　先核对订单处理状态。重复请求遇到处理中状态不能当作已经完成。"}
+        with self.assertRaisesRegex(ValueError, "retained claim"):
+            decision(response("P1", {"1":"先核对订单处理状态"}, facts={"1":["~P1","-P1"]}),
+                     draft, evidence)
+
+    def test_addition_cannot_cover_an_absolute_or_restate_a_conflict(self):
+        draft = "重复请求都直接返回首次结果。"
+        condition = "重复请求遇到处理中状态不能当作已经完成。"
+        evidence = {"P1":"幂等　"+condition}
+        with self.assertRaises(ValueError):
+            decision(response("add:P1",condition),draft,evidence)
+        old = "先登记请求，重复请求都直接返回首次结果。"
+        with self.assertRaisesRegex(ValueError, "retained claim"):
+            decision(response("P1", {"2":condition[:-1]+"，重复请求都直接返回首次结果"},
+                              facts={"1":["?","-P1"]}),old,evidence)
+
+    async def test_conflict_can_be_replaced_on_retry_without_moving_neighbour(self):
+        draft = "先登记请求[1]，重复请求都直接返回首次结果。"
+        fact = "重复请求遇到处理中状态不能当作已经完成。"
+        model = AsyncMock(model_name="deepseek-flash")
+        model.ainvoke.side_effect = [
+            response("add:P1",fact,facts={"1":["?","-P1"]}),
+            response("none",checks={"1":"fix:2:P1.1"},facts={"1":["?","-P1"]})]
+        with unittest.mock.patch("fact_check.review_references", return_value=["幂等　"+fact]):
+            result, meta = await verify(model, "如何保证幂等？", draft, None)
+        self.assertEqual(result, "先登记请求[1]，"+fact)
+        self.assertEqual(meta["attempts"], 2)
+        payload = json.loads(model.ainvoke.call_args.args[0][1][1])
+        self.assertEqual(payload["recheck"], {"1.2":"-P1"})
+        self.assertIn("fix:2:P1.1",payload["choices"]["1"])
+        self.assertFalse(any(c.startswith("add:") for c in payload["choices"]["1"]))
+
+    async def test_retry_cannot_hide_prior_conflict_by_marking_omission(self):
+        draft = "重复请求允许返回首次结果。"
+        fact = "重复请求遇到处理中状态不能当作已经完成。"
+        model = AsyncMock(model_name="deepseek-flash")
+        model.ainvoke.side_effect = [response("none",facts={"1":["-P1"]}),
+                                     response("add:P1",fact,facts={"1":["~P1"]})]
+        with unittest.mock.patch("fact_check.review_references", return_value=["幂等　"+fact]):
+            result, meta = await verify(model, "幂等状态？", draft, None)
+        self.assertEqual(result, draft)
+        self.assertEqual(meta["unresolved"],1)
+
+    async def test_no_condition_added_to_another_sentence_while_conclusion_is_wrong(self):
+        draft = "任务支持失败重试。任务重试没有期限限制。"
+        fact = "任务重试受执行期限限制。"
+        model = AsyncMock(model_name="deepseek-flash")
+        model.ainvoke.return_value = response(checks={"1":"add:P1","2":"ok"},
+                                              facts={"1":["~P1"],"2":["-P1"]}, edits={"1":fact})
+        with unittest.mock.patch("fact_check.review_references", return_value=["调度　"+fact]):
+            result, meta = await verify(model, "任务重试有什么权限限制？",draft,None)
+        self.assertEqual(result,draft)
+        self.assertEqual(meta["edits"],0)
+
+    async def test_fix_choice_cannot_target_a_different_source_or_clause(self):
+        draft = "先登记请求[1]，重复请求都直接返回首次结果。"
+        fact = "重复请求遇到处理中状态不能当作已经完成。"
+        for marks in (["-P1","?"], ["?","-P2"], ["?","+P1"]):
+            model = AsyncMock(model_name="deepseek-flash")
+            model.ainvoke.return_value = response("none",checks={"1":"fix:2:P1.1"},facts={"1":marks})
+            with unittest.mock.patch("fact_check.review_references",
+                                     return_value=["幂等　"+fact, "请求　重复请求应检查登记状态。"]):
+                answer, meta = await verify(model,"如何保证幂等？", draft, None)
+            self.assertEqual(answer,draft)
+            self.assertEqual(meta["edits"],0)
+
+    async def test_replacing_an_analogy_cannot_leave_its_consequence_as_advice(self):
+        draft = "跳过校验，相当于放弃验证用户身份。"
+        model = AsyncMock(model_name="deepseek-flash")
+        model.ainvoke.return_value = response("P1", {"1":"应当执行身份校验","2":"放弃验证用户身份"},
+                                              facts={"1":["-P1","-P1"]})
+        with unittest.mock.patch("fact_check.review_references", return_value=["身份　应当执行身份校验。"]):
+            result, meta = await verify(model,"如何保证身份安全？",draft,None)
+        self.assertEqual((result, meta["action"], meta["edits"]), (draft,"fallback",0))
+        model.ainvoke.assert_awaited_once()
+
+    async def test_reusing_one_line_cannot_erase_two_distinct_claims(self):
+        draft = "授权依赖先验条件，用户登录后才授权。授权服务应当校验身份。"
+        model = AsyncMock(model_name="deepseek-flash")
+        fixed = "授权服务需要根据当前用户的身份校验授权范围"
+        model.ainvoke.return_value = response(checks={"1":"P1","2":"P1"},
+                                              edits={"1":{"2":fixed},"2":fixed},
+                                              facts={"1":["?","-P1"],"2":["-P1"]})
+        with unittest.mock.patch("fact_check.review_references", return_value=["授权　"+fixed+"。"]):
+            result, meta = await verify(model,"授权条件是什么？",draft,None)
+        self.assertEqual((result, meta["edits"]), (draft,0))
+        model.ainvoke.assert_awaited_once()
+
+    def test_output_guard_allows_existing_repetition_and_intact_explanation(self):
+        old = "核实本次请求的所有授权范围。" * 2 + "记录日志，相当于保留记录。"
+        self.assertIsNone(publication_issue(old, old.replace("记录日志", "保留操作日志")))
+        self.assertIsNone(publication_issue(old, "核实本次请求的所有授权范围。保留操作日志。"))
+        self.assertEqual(publication_issue("不加锁，这意味着请求可以并发执行。",
+                                           "应当加锁，请求可以并发执行[2]。"), "detached explanation")

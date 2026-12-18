@@ -1079,12 +1079,15 @@
 
     const fmtCost = (model, usage) => {
         const m = MODELS[model] || MODELS['deepseek-flash'];
-        const pro = MODELS['deepseek-v4-pro'];
-        const {prompt = 0, completion = 0} = usage.proReview || {};
-        const cost = (((usage.billedPrompt ?? usage.prompt ?? 0) - prompt) * m.inPrice
-            + ((usage.billedCompletion ?? usage.completion ?? 0) - completion) * m.outPrice
-            + prompt * pro.inPrice + completion * pro.outPrice) / 1_000_000;
-        return '$' + cost.toFixed(4);
+        let cost = (usage.billedPrompt ?? usage.prompt ?? 0) * m.inPrice
+            + (usage.billedCompletion ?? usage.completion ?? 0) * m.outPrice;
+        // These tokens are already in the totals. Adjust only the price difference.
+        for (const [part, rate] of [[usage.flashReview, MODELS['deepseek-flash']],
+                                    [usage.proReview, MODELS['deepseek-v4-pro']]]) {
+            if (part) cost += (part.prompt || 0) * (rate.inPrice - m.inPrice)
+                + (part.completion || 0) * (rate.outPrice - m.outPrice);
+        }
+        return '$' + (cost / 1_000_000).toFixed(4);
     };
 
     const renderUsage = () => {
@@ -1819,6 +1822,7 @@
                     billedPrompt: data.billedPrompt,
                     billedCompletion: data.billedCompletion,
                     proReview: data.proReview,
+                    flashReview: data.flashReview,
                     total: data.usage.total_tokens,
                     limit: data.contextLimit || 1_000_000,
                     model: data.model,

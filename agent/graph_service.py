@@ -15,7 +15,7 @@ from langchain_deepseek import ChatDeepSeek
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from openai import APIStatusError
-from fact_check import verify, needs_review
+from fact_check import verify
 from authority import references
 from directory_text import enrich, batches
 from supervisor import DIRECTORY_MISS, expand_directory, PROMPTS, TOOLS, DRAFT, choose, check_draft_claim, specialist_prompt, concise_knowledge
@@ -287,14 +287,8 @@ async def publish(ctx, answer, final, send_text, verification=None, previous=())
 async def fact_check(state: State, runtime: Runtime[Session]):
     ctx = runtime.context
     draft = state["messages"][-1]
-    if needs_review(ctx.review_question, draft.text, ctx.citations):
-        # A server-side, opt-in test account. Never upgrade another user's paid key.
-        owner = ctx.request.get("owner", 0)
-        opt_in = type(owner) is int and owner > 0 and str(owner) == os.environ.get("NOTES_REVIEW_PRO_OWNER")
-        text, report = await verify(ctx.plain_model, ctx.review_question, draft.text, ctx.citations,
-                                    allow_pro=opt_in)
-    else:
-        text, report = draft.text, None
+    text, report = await verify(ctx.plain_model, ctx.review_question, draft.text, ctx.citations)
+    if report is None:
         logging.getLogger("uvicorn.error").info("Fact check action=skip elapsed_ms=0")
     answer = draft.model_copy(update={"content": text})
     await publish(ctx, answer, state.get("summary", False), True, report)

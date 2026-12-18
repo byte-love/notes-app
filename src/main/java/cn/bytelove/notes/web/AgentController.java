@@ -236,6 +236,7 @@ public class AgentController {
     /** 上下文长度取最后一次请求；费用包含分流、格式重试和工具轮次。 */
     private static final class Usage {
         private long prompt, completion, proReviewPrompt, proReviewCompletion;
+        private long flashReviewPrompt, flashReviewCompletion;
         private JsonNode last;
 
         void record(JsonNode response) {
@@ -244,10 +245,13 @@ public class AgentController {
             last = usage;
             prompt += usage.path("prompt_tokens").asLong();
             completion += usage.path("completion_tokens").asLong();
-            // Pro review is a subset of the raw totals, never the context window.
+            // Review usage is part of the raw totals. Keep each model separately for pricing.
             if ("deepseek-v4-pro".equals(response.path("reviewModel").asText())) {
                 proReviewPrompt += usage.path("prompt_tokens").asLong();
                 proReviewCompletion += usage.path("completion_tokens").asLong();
+            } else if ("deepseek-flash".equals(response.path("reviewModel").asText())) {
+                flashReviewPrompt += usage.path("prompt_tokens").asLong();
+                flashReviewCompletion += usage.path("completion_tokens").asLong();
             }
         }
 
@@ -256,6 +260,9 @@ public class AgentController {
                 result.put("usage", last);
                 result.put("billedPrompt", prompt);
                 result.put("billedCompletion", completion);
+                if (flashReviewPrompt > 0 || flashReviewCompletion > 0) {
+                    result.put("flashReview", Map.of("prompt", flashReviewPrompt, "completion", flashReviewCompletion));
+                }
                 if (proReviewPrompt > 0 || proReviewCompletion > 0) {
                     result.put("proReview", Map.of("prompt", proReviewPrompt, "completion", proReviewCompletion));
                 }
