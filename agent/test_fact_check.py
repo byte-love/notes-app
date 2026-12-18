@@ -243,3 +243,152 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
         text, meta = await verify(model,"问题",DRAFT+tail,None)
         self.assertEqual((text,meta["action"]), (DRAFT+tail,"keep"))
         self.assertEqual(json.loads(model.ainvoke.call_args.args[0][1][1])["draft"], {"2":tail})
+
+    def test_condition_and_result_corrected_together(self):
+        draft = "批处理达到上限时，任务会直接丢弃。"
+        fixed = "批处理超过上限时，任务会排队等待。"
+        evidence = {"P1": "批处理　" + fixed}
+        self.assertEqual(decision(response("P1", fixed), draft, evidence), (fixed, "fact"))
+        for bad in ("批处理超过上限时，任务会清空数据。",
+                    "批处理超过上限时，任务会排队等待。需要重启。",
+                    "批处理超过上限时，任务会排队等待 900 秒。"):
+            with self.assertRaises(ValueError):
+                decision(response("P1", bad), draft, evidence)
+
+    def test_copy_missing_public_condition_only(self):
+        draft = "任务支持失败重试[1]。"
+        limit = "任务重试受执行期限限制。"
+        evidence = {"P1": "调度　" + limit + "未提交的任务可以取消。", "N1": limit}
+        self.assertEqual(decision(response("add:P1", limit), draft, evidence), (draft+limit, "fact"))
+        for source, value in [("add:N1", limit), ("add:P3", limit), ("add:P1", limit+"[1]"),
+                              ("add:P1", "任务重试受执行期限限制并总是成功。"),
+                              ("add:P1", "执行期限限制。"), ("add:P1", "任务重试受执行期限限制。未提交的任务可以取消。")]:
+            with self.assertRaises(ValueError):
+                decision(response(source, value), draft, evidence)
+        for value in ["其他设置可以随时更改。", "任务重试受执行期限限制[1]。", "任务重试受执行期限限制 [2]。"]:
+            with self.assertRaises(ValueError):
+                decision(response("add:P1", value), draft, {"P1": "调度　"+value})
+        with self.assertRaises(ValueError):
+            decision(response("add:P1", limit), draft+limit, evidence)
+
+    def test_trim_only_removes_a_separable_tail(self):
+        core = "使用队列可以按提交顺序处理任务"
+        tail = "，此外还必须重启实例[1]。"
+        self.assertEqual(decision(response("trim", core), core+tail, {}), (core+"。", "extra"))
+        for head, end, change in [(core, tail, "重启后"+core), (core, tail, "使用队列可以按提交"),
+                (core, "，但需确认访问权限。", core),
+                ("如果启用了优先级队列", "，此外还要检查顺序。", "如果启用了优先级队列"),
+                (core, "，并在提交前检查输入。", core)]:
+            with self.assertRaises(ValueError):
+                decision(response("trim", change), head+end, {})
+
+    def test_compound_cannot_swap_citations_or_cross_private_sources(self):
+        draft = "服务采用分批写入[1]，结果会暂存[2]。"
+        for action, value in [("scope", "服务通常采用分批写入[2]，结果会暂存[1]。"),
+                              ("N1", "服务采用分批写入[1]，结果会保留[2]。")]:
+            with self.assertRaises(ValueError):
+                decision(response(action, value), draft, {"N1":"结果会保留"})
+        self.assertEqual(decision(response("P1", "服务采用分批写入[1]，结果会保留[2]。"),
+                                  draft, {"P1":"结果会保留。"}), ("服务采用分批写入[1]，结果会保留。","fact"))
+
+    async def test_retry_keeps_the_entire_failed_sentence_and_gives_guidance(self):
+        model = AsyncMock()
+        draft = "授权完成后，服务一定会提供查询结果。"
+        fix = "授权完成后，服务通常会提供查询结果。"
+        model.ainvoke.side_effect = [response(text="服务必须在夜间执行。"), response(text=fix)]
+        result, meta = await verify(model,"何时可以查询？",draft,None)
+        payload = json.loads(model.ainvoke.call_args.args[0][1][1])
+        self.assertEqual(payload["draft"], {"1":draft})
+        self.assertIn("scope",payload["repair"]["1"])
+        self.assertEqual((result,meta["unresolved"]),(fix,0))
+
+    def test_ref_removal_cannot_move_another_reference(self):
+        draft = "请求到达节点[1]，结果写入队列[2]。"
+        with self.assertRaises(ValueError):
+            decision(response("ref", "请求到达节点，结果写入队列[1]。"), draft, {})
+        text = draft.replace("[2]", "")
+        self.assertEqual(decision(response("ref", text), draft, {}), (text, "citation"))
+
+    def test_duplicate_additions_cannot_accumulate(self):
+        draft = "任务支持失败重试。应当记录任务重试次数。"
+        limit = "任务重试受执行期限限制。"
+        with self.assertRaises(ValueError):
+            decision(response("add:P1", edits={"1":limit,"2":limit}), draft, {"P1":"调度　"+limit})
+
+    def test_cannot_delete_compound_requirement_or_invent_public_answer(self):
+        core = "任务进入队列后会收到确认。"
+        for tail in ["如果开启日志，服务会写入记录。", "服务在写入前，应当先核对权限。", "任务可能失败，但需保留日志。"]:
+            with self.assertRaises(ValueError):
+                decision(response("drop", edits={"2":""}), core+tail, {})
+        with self.assertRaises(ValueError):
+            decision(response("P1","批处理进入队列后，结果会保留。"),
+                     "批处理不开启时，结果会保留。", {"P1":"无关资料"})
+
+    async def test_sentence_mode_still_enforces_clause_limit(self):
+        model = AsyncMock()
+        draft = "提交任务，"*48+"任务超时。"
+        self.assertEqual(await verify(model,"问题",draft,None),(draft,None))
+        model.ainvoke.assert_not_called()
+
+    async def test_can_pick_verified_sentence_without_copying_it(self):
+        draft = "批处理达到上限时，任务会直接丢弃。"
+        fixed = "批处理超过上限时，任务会排队等待。"
+        for choice, expected in [("use:P1.1",fixed), ("use:P1.2",draft), ("use:N1.1",draft)]:
+            model = AsyncMock()
+            model.ainvoke.return_value = response("none", checks={"1":choice})
+            with unittest.mock.patch("fact_check.review_references", return_value=["队列　"+fixed]):
+                answer, meta = await verify(model, "批处理会丢失吗？", draft, None)
+            self.assertEqual(answer,expected)
+            data = json.loads(model.ainvoke.call_args.args[0][1][1])
+            self.assertEqual(data["choices"]["1"]["use:P1.1"],fixed.rstrip("。"))
+            self.assertNotIn("drop",data["choices"]["1"])
+            self.assertEqual(meta["attempts"],1 if expected == fixed else 2)
+
+    async def test_choices_cannot_be_reassigned_or_edited(self):
+        draft = "任务允许失败重试。服务支持查看最新状态。"
+        fact = "任务重试受执行期限限制。"
+        for checks, edits, expected in [
+            ({"1":"add:P1.1","2":"ok"}, {}, "任务允许失败重试。"+fact+"服务支持查看最新状态。"),
+            ({"1":"ok","2":"add:P1.1"}, {}, draft),
+            ({"1":"add:P1.1","2":"ok"}, {"1":"新增没有根据的说明"}, draft),
+            ({"1":"drop","2":"ok"}, {}, draft)]:
+            model = AsyncMock()
+            model.ainvoke.return_value = response(checks=checks,edits=edits)
+            with unittest.mock.patch("fact_check.review_references", return_value=["调度　"+fact]):
+                result, _ = await verify(model,"失败重试如何处理？",draft,None)
+            self.assertEqual(result, expected)
+
+    async def test_choices_do_not_copy_private_text(self):
+        draft = "消息允许失败重试[1]。"
+        model = AsyncMock()
+        model.ainvoke.return_value = response("none")
+        docs = SimpleNamespace(texts={"1":["消息重试包含私人信息"],"2":["未使用的资料"]})
+        await verify(model,"消息重试",draft,docs)
+        data = json.loads(model.ainvoke.call_args.args[0][1][1])
+        self.assertEqual(data["choices"],{})
+        self.assertNotIn("未使用的资料",str(data))
+
+    def test_final_guard_keeps_unrelated_valid_changes(self):
+        from fact_check import finalize
+        parts = {"1":"查询结果一定会保留。", "2":"提交前必须校验账户状态并核对申请的用途。"}
+        edits = {"1":("查询结果可能会保留。","scope"), "2":("签收时校验申请人。","fact")}
+        unresolved = {}
+        answer, action = finalize(parts,edits,unresolved)
+        self.assertEqual(answer,"查询结果可能会保留。"+parts["2"])
+        self.assertEqual((action, list(edits), list(unresolved)), ("scope", ["1"], ["2"]))
+
+    def test_final_guard_rejects_addition_beside_absolute_claim(self):
+        from fact_check import finalize
+        before = "提交的文件只能下载一次。"
+        edits = {"1":(before+"提交的文件允许重复下载。","fact")}
+        unresolved = {}
+        self.assertEqual(finalize({"1":before},edits,unresolved),(before,"fallback"))
+        self.assertIn("1",unresolved)
+
+    def test_final_guard_catches_orphaned_condition_and_punctuation(self):
+        from fact_check import finalize
+        parts = {"1":"操作需要相应的授权。","2":"另外，如果配置尚未生效，例如刚刚更新过。"}
+        edits = {"2":("另外，如果配置尚未生效。","extra")}
+        self.assertEqual(finalize(parts,edits,{}),("".join(parts.values()),"fallback"))
+        parts["1"] = "操作需要相应的授权；"
+        self.assertEqual(finalize(parts, {"2":("","extra")},{}), ("操作需要相应的授权。","extra"))
