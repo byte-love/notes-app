@@ -10,6 +10,7 @@ from fastapi import Request, Response
 from fastapi.responses import StreamingResponse
 
 import graph_service as service
+sys.path.append(str(Path(__file__).resolve().parent / "knowledge"))
 
 
 @service.app.post("/chat/completions")
@@ -35,7 +36,7 @@ async def fixture(req: Request):
         prompt = req.headers["authorization"].split("fixture-")[1]
     else:
         prompt = messages[1]["content"].split("【本轮问题】")[-1].strip()
-    prompt = prompt.removeprefix("创建笔记 ").removeprefix("修改笔记 ")
+    prompt = prompt.removeprefix("创建笔记 ").removeprefix("修改笔记 ").removeprefix("原文 ")
     assert req.headers["authorization"] == "Bearer fixture-" + prompt
     assert data["model"] == ("deepseek-v4-pro" if prompt.endswith("pro") else "deepseek-flash")
     final = not data.get("tools")
@@ -69,7 +70,7 @@ async def fixture(req: Request):
     tools = []
     if final:
         assert not prev
-    elif prompt not in ("review", "review-pro", "skip", "plain", "plain-pro", "blank", "stillblank", "markup") and (not prev or prompt == "limit"):
+    elif prompt not in ("anchor", "review", "review-pro", "skip", "plain", "plain-pro", "blank", "stillblank", "markup") and (not prev or prompt == "limit"):
         tools = ["search_notes", "read_note"]
     elif len(prev) == 2:
         tools = ["update_note" if prompt == "controller" else "create_note"]
@@ -88,6 +89,8 @@ async def fixture(req: Request):
                "reasoning_content": "fixture-only", "tool_calls": calls}
         if prompt.startswith("review"):
             msg["content"] = "这个结论一定会在运行时成立。"
+        if prompt == "anchor":
+            msg["content"] = "依据〔1|测试资料〕〔2|无权引用〕。"
         if prompt == "markup" and final:
             msg["content"] = "<｜｜DSML｜｜ calls>do not show"
         return dict(**common, object="chat.completion", usage=usage,
@@ -110,6 +113,9 @@ async def fixture(req: Request):
                 yield frame({"tool_calls": [dict(index=i, function=dict(arguments=args[5:]))]})
         if prompt.startswith("review"):
             yield frame({"content":"这个结论一定会在运行时成立。"})
+        elif prompt == "anchor":
+            yield frame({"content":"依据〔1|测试"})
+            yield frame({"content":"资料〕〔2|无权引用〕。"})
         elif not calls and not empty:
             yield frame({"content": "回答"})
             yield frame({"content": prompt})

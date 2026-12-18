@@ -55,6 +55,8 @@ public final class GraphClient {
         default Map<String,Object> selection() { return Map.of(); }
         default Map<String,Object> currentImages() { return Map.of(); }
         default long knowledgeOwner() { return 0; }
+        default List<String> priorNotes() { return List.of(); }
+        default void locateNotes(JsonNode anchors) {}
         default List<String> verifyNotes(JsonNode ids) { return List.of(); }
         default Map<Long,String> registerNotes(JsonNode ids) { return Map.of(); }
     }
@@ -140,7 +142,9 @@ public final class GraphClient {
         try {
             long owner = tools.knowledgeOwner();
             ws.sendText(mapper.writeValueAsString(Map.of("key", key, "model", model, "messages", messages, "owner", owner,
-                    "tools", definitions, "selection", tools.selection(), "currentImages", tools.currentImages(), "stream", progress != null, "limit", limit)), true).get(10, TimeUnit.SECONDS);
+                    "tools", definitions, "selection", tools.selection(), "currentImages", tools.currentImages(),
+                    "priorNotes", owner > 0 ? tools.priorNotes() : List.of(),
+                    "stream", progress != null, "limit", limit)), true).get(10, TimeUnit.SECONDS);
             StringBuilder visible = new StringBuilder();
             String last = "";
             int rounds = 0;
@@ -213,6 +217,7 @@ public final class GraphClient {
                     }
                     case "done" -> {
                         if (rounds == 0 || (!awaitingTool && !summarized)) throw new IOException("Missing result");
+                        if (event.path("anchors").isObject()) tools.locateNotes(event.get("anchors"));
                         String reply = progress == null ? last : visible.toString().stripTrailing();
                         log.info("Graph chat complete, rounds={} summary={} blank={}", rounds, summarized, reply.isBlank());
                         return reply;

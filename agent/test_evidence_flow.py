@@ -68,6 +68,57 @@ def retrieve(owner, question, rewrite):
 
 
 class EvidenceFlow(unittest.IsolatedAsyncioTestCase):
+    async def test_same_title_personal_followup_cannot_reuse_other_turn(self):
+        def docs(uid):
+            return [note(uid, 7, MARK[uid]+"缓存时间为30分钟",slug="cache",title="项目"),
+                    note(uid, 8, "新版本",slug="old"),note(3-uid, 9,"其他账号片段",slug="wrong")]
+
+        def lookup(owner, query, rewrite, *, plan):
+            self.assertIsNone(rewrite)
+            self.assertEqual(plan.slugs, ("cache",))
+            self.assertTrue(plan.strict and plan.follow)
+            fresh, old, foreign = docs(owner)
+            old["body"] = "过期片段"
+            entries = [foreign, old, fresh]
+            return [(n["id"],0,dict(slug="cache",title="项目",heading="记录"),
+                     n["body"],n["body"],1) for n in entries],source(*entries),1
+
+        async def follow(uid, stream, stale):
+            current = docs(uid)
+            if stale:
+                current[0]["body"] = "已修改"
+            incoming = asyncio.Queue()
+            incoming.put_nowait(list(map(json.dumps,current)))
+            incoming.put_nowait({"7":"1","8":"2","9":"3"})
+            fixture = Fixture("设置为90分钟〔1|缓存时间为30分钟〕。"+MARK[uid]+"〔1|"+MARK[uid]+"〕。")
+            request = dict(owner=uid,tools=[],priorNotes=["intro","cache"],messages=[
+                dict(role="system",content="系统"),dict(role="user",content="只按我的笔记对比两篇记录"),
+                dict(role="assistant",content="分别是[1]和[2]。"),dict(role="user",content="那第二篇的缓存呢？")])
+            ctx = Session(fixture,incoming,None,stream,fixture,request)
+            result = await graph.ainvoke({"messages":[], "rounds":0, "limit":6},context=ctx)
+            text = result["messages"][-1].text
+            delivered = "".join(e["value"] if e["type"] == "delta" else e["text"]
+                                for e in fixture.events if e["type"] in ("delta","round"))
+            self.assertEqual(text,delivered)
+            self.assertFalse(ctx.public_facts or fixture.reviews or fixture.labels)
+            if stale:
+                self.assertFalse(fixture.generations or ctx.citations.anchors)
+                self.assertIn("没能在指定范围",text)
+            else:
+                self.assertIn(MARK[uid]+"[1]",text)
+                self.assertNotIn("90分钟",text)
+                self.assertNotIn(MARK[3-uid],str(fixture.generations))
+                self.assertNotIn("其他账号片段",str(fixture.generations))
+                self.assertNotIn("过期片段",str(fixture.generations))
+                self.assertEqual(set(ctx.citations.anchors),{"1"})
+            self.assertEqual([e["ids"] for e in fixture.events if e["type"]=="register_notes"],
+                             [[] if stale else [7]])
+
+        with patch.dict(os.environ, {"NOTES_RAG_DEV":"1"}), patch("indexer.load",return_value={}), \
+                patch("grounding.retrieve",side_effect=lookup):
+            for stale in (False,True):
+                await asyncio.gather(follow(1,True,stale),follow(2,False,stale))
+
     async def turn(self, index, question, owner):
         brief = concise_knowledge("knowledge", question)
         expected = references(question)

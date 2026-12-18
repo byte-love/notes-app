@@ -23,9 +23,41 @@ def literal_pattern(quote):
     return re.compile(left + re.escape(text) + right)
 
 
+def locator(phrase):
+    # Navigation hint only. Never expose the quoted words in the URL or grant
+    # access based on this value. Keep in sync with assistant.js.
+    chars = unicodedata.normalize("NFKC", phrase).lower()
+    chars = [c for c in chars if c.isalnum() or c in "<>!=+%.-"]
+    if not 4 <= len(chars) <= 32:
+        return None
+    a, b = 2166136261, 5381
+    for c in chars:
+        a = ((a ^ ord(c)) * 16777619) & 0xffffffff
+        b = ((b * 33) ^ ord(c)) & 0xffffffff
+    return f"{len(chars)}-{a:08x}{b:08x}"
+
+
+QUANTITY = re.compile(r"(?<![\d.])([+-]?\d+(?:\.\d+)?)(毫秒|秒钟?|分钟|小时|天|次|%|ms\b|[gmk]b\b)")
+
+
+def conflict(clause, quote):
+    # Reject only a direct, single measured value contradicted by the quote.
+    # A comparison, negated claim or list can legitimately contain both values.
+    stated = QUANTITY.findall(literal(clause))
+    original = QUANTITY.findall(literal(quote))
+    if len(stated) != 1 or len(original) != 1 or re.search(r"不|没|而非|误|对比|相比|假设|[?？]",clause):
+        return False
+    return stated[0][1] == original[0][1] and float(stated[0][0]) != float(original[0][0])
+
+
 class Citations:
-    def __init__(self, evidence, *, brief=False):
+    def __init__(self, evidence, *, brief=False, personal=False):
         self.brief = brief
+        self.personal = personal
+        self.slugs = {row["slug"] for row in evidence if row.get("slug")}
+        self.anchors = {}
+        self.pending = ""
+        self.contradicted = False
         self.texts = {}
         # Literal matching can ignore punctuation. Factual review must retain
         # operators and scope, and see the actual passage the citation matched.
@@ -61,6 +93,8 @@ class Citations:
                 if not isinstance(row, dict) or not isinstance(row.get("source"), dict):
                     continue
                 source = row["source"]
+                if not re.fullmatch(r"[1-9]\d{0,2}", str(source.get("id", ""))):
+                    continue
                 if source.get("url"):
                     self.web.add(source["id"])
                 if source.get("path"):
@@ -88,6 +122,13 @@ class Citations:
         if pattern:
             matches = [m for m in matches if any(pattern.search(literal(s)) for s in self.originals[ref, m])]
         if matches:
+            if self.personal and quote and conflict(re.split(r"[。！？\n]",self.previous)[-1],quote):
+                self.rejected += 1
+                self.contradicted = True
+                return ""
+            anchor = locator(quote or key)
+            if anchor and not all((ref, text) in self.images for text in matches):
+                self.anchors.setdefault(ref, anchor)
             selected = self.matched.setdefault(ref, [])
             for match in matches:
                 if len(selected) >= 2:
@@ -117,6 +158,28 @@ class Citations:
         return ""
 
     def feed(self, chunk, final=False):
+        if not self.personal:
+            return self._feed(chunk, final)
+        # Keep at most one short sentence pending so a contradictory quantity
+        # is never streamed to the browser before its source can be checked.
+        self.pending += chunk
+        out = []
+        while self.pending:
+            boundary = re.search(r"[。！？\n]", self.pending)
+            if not boundary and not final and len(self.pending) < 768:
+                break
+            end = boundary.end() if boundary else len(self.pending)
+            part, self.pending = self.pending[:end], self.pending[end:]
+            self.contradicted = False
+            verified = self._feed(part, final and not self.pending)
+            if self.contradicted:
+                verified = "这处数值与引用的原文不一致，暂时无法确认。" + ("\n" if part.endswith("\n") else "")
+            out.append(verified)
+        if final and self.buffer:
+            out.append(self._feed("", True))
+        return "".join(out)
+
+    def _feed(self, chunk, final=False):
         self.buffer += chunk
         out = []
         while self.buffer:

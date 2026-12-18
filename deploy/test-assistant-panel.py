@@ -31,6 +31,14 @@ def check(page, mobile):
                     JSON.stringify({type,value})+'\\n'));
                 emit('status','正在思考…');
                 window.reply = (proReview,flashReview,model) => {
+                    if (window.noteReply) {
+                        const result = window.noteReply;
+                        window.noteReply = null;
+                        emit('delta', result.reply);
+                        emit('done', result);
+                        stream.close();
+                        return;
+                    }
                     emit('delta','答案');
                     emit('done',{reply:'答案',directoryIds:['55','83','91'], directoryNext:['35','16'], usage:{prompt_tokens:8100,completion_tokens:400},
                         billedPrompt:20000,billedCompletion:500,proReview,flashReview,model,contextLimit:1000000});
@@ -166,11 +174,65 @@ print("你好 {{note:2}}")
         ui('side-toggle').click()
     ui('new').click()
     expect(ui('usage-label')).to_have_text('上下文 0 / 1M · 0%')
+    text.fill('先列出当前目录')
+    ui('send').click()
+    page.wait_for_function("lastPayload.messages.at(-1).content === '先列出当前目录'")
+    page.evaluate("window.reply()")
+    expect(ui('thinking')).to_have_count(0)
+    text.fill('对比两篇笔记')
+    ui('send').click()
+    page.wait_for_function("lastPayload.messages.at(-1).content === '对比两篇笔记'")
+    page.evaluate("""window.noteReply={reply:'资料乙[2]，资料甲[1]', sources:[
+        {id:'1',title:'甲',path:'/notes/a',anchor:'9-bd52c265a627e507'},
+        {id:'2',title:'乙',path:'/notes/b',anchor:'bad#fragment'}]}; window.reply()""")
+    expect(ui('thinking')).to_have_count(0)
+    links = page.locator('.ai-web-sources a')
+    expect(links.first).to_have_attribute('href','https://assistant.invalid/app/notes/a#ai-ref-9-bd52c265a627e507')
+    expect(links.last).to_have_attribute('href','/app/notes/b')
+    text.fill('那第二篇呢？')
+    ui('send').click()
+    page.wait_for_function("lastPayload.messages.at(-1).content === '那第二篇呢？'")
+    assert page.evaluate('lastPayload.priorNotes') == ['b','a']
+    assert page.evaluate('lastPayload.directory?.scope') != 'selection:ordinal'
+    page.evaluate("window.reply()")
+    expect(ui('thinking')).to_have_count(0)
+    if mobile:
+        ui('side-toggle').click()
+    ui('new').click()
     text.fill('停止测试')
     ui('send').click()
     expect(ui('thinking')).to_be_visible()
+    assert page.evaluate('lastPayload.priorNotes') is None
     ui('send').click()
     expect(ui('thinking')).to_have_count(0)
+
+    # Verify the locator on an editable, folded note and leave its text untouched.
+    page.evaluate("""() => {
+        document.body.insertAdjacentHTML('beforeend',
+          '<article class="markdown" data-slug="a" contenteditable="true"><h2 id="start">开头</h2>' +
+          '<p style="height:1800px">第一段</p><h2 id="more">更多</h2>' +
+          '<p id="hit">本项目缓存<strong>时长</strong>为 30 分钟</p><p style="height:1400px">结尾</p></article>');
+        localStorage.setItem('fold:a','["more"]');
+    }""")
+    page.add_script_tag(path=assets / 'js/detail.js')
+    expect(page.locator('#hit')).to_be_hidden()
+    page.evaluate("location.hash='ai-ref-9-bd52c265a627e507'")
+    expect(page.locator('#hit')).to_be_in_viewport()
+    assert page.locator('#hit').inner_html() == '本项目缓存<strong>时长</strong>为 30 分钟'
+    assert page.evaluate("""async () => {
+        let jumps = 0;
+        const hit = document.querySelector('#hit');
+        Element.prototype.scrollIntoView = () => ++jumps;
+        const duplicate = hit.cloneNode(true);
+        hit.after(duplicate);
+        window.dispatchEvent(new Event('hashchange'));
+        await new Promise(requestAnimationFrame);
+        duplicate.remove();
+        hit.textContent = '时长已经修改为 45 分钟';
+        window.dispatchEvent(new Event('hashchange'));
+        await new Promise(requestAnimationFrame);
+        return jumps;
+    }""") == 0
 
 
 if __name__ == '__main__':

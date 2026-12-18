@@ -18,6 +18,7 @@ from openai import APIStatusError
 from fact_check import guard_supplements, verify
 from authority import guidance, references
 from directory_text import enrich, batches
+from personal_notes import scope
 from supervisor import (DIRECTORY_MISS, expand_directory, PROMPTS, TOOLS, DRAFT, choose,
                         check_draft_claim, specialist_prompt, concise_knowledge, public_question)
 
@@ -67,6 +68,7 @@ class Session:
     batch: dict | None = None
     empty_directory: str = ""
     directory_hits: bool = False
+    personal: object = None
 
 
 async def supervise(state: State, runtime: Runtime[Session]):
@@ -74,7 +76,8 @@ async def supervise(state: State, runtime: Runtime[Session]):
     if ctx.request.get("selection"):
         expert, usage = "directory", None
     else:
-        expert, usage = await choose(ctx.request["messages"], ctx.plain_model)
+        expert, usage = await choose(ctx.request["messages"], ctx.plain_model,
+                                     prior=ctx.request.get("priorNotes", ()))
     # During a rolling update old Java clients have no directory tools.
     if expert == "directory" and not any(t["function"]["name"] == "list_notes" for t in ctx.request["tools"]):
         expert = "knowledge"
@@ -87,13 +90,19 @@ async def specialize(state: State, runtime: Runtime[Session]):
     request = ctx.request
     expert = state["expert"]
     question = request["messages"][-1]["content"]
-    prompt = specialist_prompt(expert, question)
+    rag = request.get("owner", 0) > 0 and os.environ.get("NOTES_RAG_DEV") == "1"
+    if expert == "knowledge" and rag:
+        ctx.personal = scope(request["messages"], request.get("priorNotes", ()))
+    plan = ctx.personal
+    prompt = PROMPTS["knowledge"] + plan.instructions() if plan else specialist_prompt(expert, question)
     # Decide before grounding appends private material to the user message.
     topic = "" if request.get("selection") else public_question(expert, question)
+    if plan:
+        topic = question if plan.checking else ""
     if topic:
         ctx.public_facts = tuple(references(topic))
         prompt += guidance(ctx.public_facts)
-    if topic and concise_knowledge(expert, question):
+    if topic and not plan and concise_knowledge(expert, question):
         ctx.review_question = question
     if expert == "directory":
         ctx.directory_question = question
@@ -107,6 +116,11 @@ async def specialize(state: State, runtime: Runtime[Session]):
         question = str(request["messages"][-1]["content"]).rsplit("【本轮问题】", 1)[-1]
         ctx.needs_draft_check = bool(re.search(r"草稿|笔记|记下来|收录", question))
     names = TOOLS[expert] if expert == "directory" else TOOLS[expert] | {"search_site_help"}
+    if plan and plan.strict:
+        names = names - {"search_explore", "search_site_help"}
+    if plan and plan.pinned:
+        # Restrict additional reads to the verified slugs selected for this turn.
+        names = {"read_note"}
     if expert == "directory" and expand_directory(request["messages"]):
         prompt += "\n用户刚同意扩大范围。用 view:all 检索上一问的关键词，不能列举无关笔记。"
     if request.get("selection"):
@@ -125,12 +139,21 @@ async def specialize(state: State, runtime: Runtime[Session]):
     definitions = [d for d in request["tools"] if d["function"]["name"] in names]
     ctx.allowed = frozenset(d["function"]["name"] for d in definitions)
     ctx.model = ctx.plain_model.bind_tools(definitions, tool_choice="auto") if definitions else ctx.plain_model
-    if (expert in {"knowledge", "study", "mixed"} and request.get("owner", 0) > 0
-            and os.environ.get("NOTES_RAG_DEV") == "1"):
+    if expert in {"knowledge", "study", "mixed"} and rag:
         from grounding import ground
         brief = bool(ctx.review_question)
         ctx.citations = await ground(ctx.socket, ctx.incoming, request, ctx.plain_model,
-                                     brief=brief, public_facts=ctx.public_facts)
+                                     brief=brief, public_facts=ctx.public_facts, plan=plan)
+    elif expert == "knowledge" and isinstance(question, str) and question.startswith("【当前页资料】"):
+        from citations import Citations
+        try:
+            page, _ = json.JSONDecoder().raw_decode(question.split("】", 1)[1].lstrip())
+        except ValueError:
+            page = None
+        if isinstance(page, dict) and isinstance(page.get("source"), dict) and page["source"].get("path"):
+            ctx.citations = Citations([], personal=True)
+            ctx.citations.include_tools([{"content": json.dumps(page)}])
+            prompt += "引用时用〔编号|正文连续原话〕，引文取本轮给出的正文 4 至 24 字。"
     messages = request["messages"]
     messages[0]["content"] += "\n" + prompt
     return {"messages": convert_to_messages(messages)}
@@ -178,6 +201,11 @@ def summary_messages(messages):
 
 
 async def generate(state, ctx, *, final):
+    if ctx.personal and ctx.personal.pinned and not (ctx.citations and ctx.citations.slugs):
+        answer = AIMessage(content="这次没能在指定范围内核实笔记原文。请确认笔记标题或重新选择引用。")
+        await publish(ctx, answer, final, True)
+        return {"messages": state["messages"] + [answer], "rounds": state["rounds"] + 1,
+                "pending_review": False, "summary": final, "empty": False}
     if ctx.batch:
         text, costs = await batches(ctx, ctx.batch, ctx.directory_question)
         answer = AIMessage(content=text, usage_metadata=costs[-1] if costs else None)
@@ -206,7 +234,7 @@ async def generate(state, ctx, *, final):
             held = []
             # Stream long answers immediately, but keep the same verified links
             # in the completed graph message as in the text delivered to Java.
-            filtered = bool(ctx.public_facts and ctx.citations)
+            filtered = bool(ctx.citations)
             chunks = []
             thinking = False
             async for chunk in model.astream(request_messages):
@@ -316,6 +344,14 @@ async def tools(state: State, runtime: Runtime[Session]):
             fn["arguments"] = json.dumps(args, ensure_ascii=False)
     if any(c["function"]["name"] not in ctx.allowed for c in calls):
         raise ValueError("Tool outside specialist scope")
+    if ctx.personal and ctx.personal.pinned:
+        valid = ctx.citations.slugs if ctx.citations else set()
+        for wire, original in zip(calls,state["messages"][-1].tool_calls,strict=True):
+            slug = original["args"].get("slug")
+            if not isinstance(slug,str) or slug not in valid:
+                # Java rejects a blank slug without looking up a note. Keep the
+                # tool round in sync with the existing websocket protocol.
+                wire["function"]["arguments"] = "{}"
     # Keep parallel calls in one batch. Java owns the search scope and all mutations.
     await ctx.socket.send_json({"type": "tools", "calls": calls})
     results = await asyncio.wait_for(ctx.incoming.get(), timeout=120)
@@ -398,7 +434,7 @@ async def run_turn(ws: WebSocket, request: dict, incoming: asyncio.Queue):
         if citations:
             logging.getLogger("uvicorn.error").info("Evidence ocr=%d cited=%d rejected=%d",
                                                     len(citations.images), citations.image_cited, citations.rejected)
-        await ws.send_json({"type": "done"})
+        await ws.send_json({"type": "done", "anchors": citations.anchors if citations else {}})
     finally:
         await model.root_async_client.close()
         model.root_client.close()

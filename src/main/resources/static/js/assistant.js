@@ -4,6 +4,57 @@
     const user = document.body.dataset.practice === 'ai' ? 'guide-demo' : meta('user-name');
     if (!user) return;
 
+    // Keep quotes out of URLs. Only scroll on a unique match in this already
+    // authorised document. Never insert marks into the editable Markdown.
+    const notePath = /^\/(?:notes|projects|bagu|interview|algo)\/([a-z0-9_%.-]+)$/i;
+    const locator = /^(?:[4-9]|[12]\d|3[0-2])-[a-f0-9]{16}$/;
+    function revealCitation() {
+        const hash = location.hash;
+        const token = hash.slice('#ai-ref-'.length);
+        if (!hash.startsWith('#ai-ref-') || !locator.test(token)) return;
+        const root = document.querySelector('.markdown[data-slug], article.project');
+        if (!root) return;
+        const [width, digest] = token.split('-');
+        const size = Number(width);
+        const first = parseInt(digest.slice(0, 8), 16);
+        const second = parseInt(digest.slice(8), 16);
+        // Same per-code-point fingerprint as citations.py, for navigation only.
+        const blocks = 'p,li,pre,td,dd,blockquote';
+        let target;
+        for (const block of root.querySelectorAll(blocks)) {
+            if (block.querySelector(blocks)) continue;
+            const codes = Array.from(block.textContent.normalize('NFKC').toLowerCase()
+                .replace(/[^\p{L}\p{N}<>!=+%.-]/gu, ''), c => c.codePointAt(0));
+            for (let i = 0; i + size <= codes.length; i++) {
+                let a = 2166136261, b = 5381;
+                for (let j = i; j < i + size; j++) {
+                    a = Math.imul(a ^ codes[j], 16777619);
+                    b = Math.imul(b, 33) ^ codes[j];
+                }
+                if ((a >>> 0) !== first || (b >>> 0) !== second) continue;
+                if (target) return;
+                target = block;
+                break;
+            }
+        }
+        if (!target) return;
+        const hidden = target.closest('.sec-hidden');
+        if (hidden) {
+            let head = hidden.previousElementSibling;
+            while (head && !head.matches('h1,h2')) head = head.previousElementSibling;
+            head?.querySelector('.head-fold.collapsed')?.click();
+        }
+        for (let node = target.parentElement; node && node !== root; node = node.parentElement) {
+            if (node.tagName === 'DETAILS') node.open = true;
+        }
+        requestAnimationFrame(() => {
+            if (location.hash === hash) target.scrollIntoView({block:'center'});
+        });
+    }
+    if (document.readyState === 'complete') revealCitation();
+    else window.addEventListener('load', revealCitation, {once:true});
+    window.addEventListener('hashchange', revealCitation);
+
     const CHATS = 'agent-chats:' + user;
     const ACTIVE = 'agent-active:' + user;
     const GEO = 'agent-geo:' + user;
@@ -837,10 +888,11 @@
         const panel = document.querySelector('.note-semantic-results');
         const search = wantsResults && (panel || document.querySelector('#note-query'))
             && /刚才|刚刚|当前|这[些次几]|帮我|总结|概括|笔记|第|讲|列出|有哪些|多少篇|几篇/.test(q);
-        const prior = chat.messages.findLast(m => m.role === 'assistant' && Array.isArray(m.directoryIds));
+        const prior = chat.messages.findLast(m => m.role === 'assistant' && (Array.isArray(m.directoryIds)
+            || (Array.isArray(m.sources) && m.sources.some(s => notePath.test(s.path || '')))));
         const previous = !/当前页|当前目录|这个目录|这个分类|这里的|重新搜|全部笔记/.test(q)
             && (position !== null || /(?:刚才|上一轮|上次|上面|之前|你列出|你列的).{0,10}(?:篇|条|笔记|清单|列表)|^(?:这些笔记|这几篇|那几篇|它们分别|每篇分别)/.test(q));
-        if ((search || (previous && prior?.directoryIds.length)) &&
+        if ((search || (previous && prior?.directoryIds?.length)) &&
             !/创建|新建|删除|重命名|移到|移动到|写入|保存为|做成笔记|出题|考考我|联网查/.test(q)) {
             const ids = search ? (panel ? Array.from(panel.querySelectorAll('.note-semantic-hit'), el => el.dataset.noteId)
                     : App.noteSearchIds?.() ?? null) : prior.directoryIds;
@@ -1313,10 +1365,11 @@
         summary.textContent = (sources.some(source => source.path) ? '参考来源' : '网页来源') + '（' + sources.length + '）';
         section.append(summary);
         for (const source of sources) {
-            const note = /^\/(?:notes|projects|bagu|interview|algo)\/[a-z0-9_%.-]+$/i.test(source.path || '');
+            const note = notePath.test(source.path || '');
             if (!note && !/^https?:\/\//i.test(source.url || '')) continue;
             const link = document.createElement('a');
             link.href = note ? App.root + source.path : source.url;
+            if (note && locator.test(source.anchor || '')) link.hash = 'ai-ref-' + source.anchor;
             link.target = '_blank';
             link.rel = 'noopener noreferrer';
             link.textContent = '[' + source.id + '] ' + source.title;
@@ -1765,6 +1818,16 @@
                 model:modelSel.value};
             // Regeneration uses the shelf at send time. An explicit note takes priority.
             if (!photo && !payload.contextSlug && lastMessage.directory) payload.directory = lastMessage.directory;
+            const previous = target.messages.at(-2);
+            if (!photo && !payload.contextSlug && previous?.role === 'assistant'
+                    && Array.isArray(previous.sources) && !previous.directoryIds) {
+                // Only the previous answer of this chat. No quotes, titles or foreign links.
+                const refs = previous.sources.filter(s => notePath.test(s.path || ''));
+                const order = s => String(previous.content).indexOf('[' + s.id + ']');
+                const hints = refs.filter(s => order(s) >= 0).sort((a, b) => order(a) - order(b))
+                    .slice(0, 6).map(s => notePath.exec(s.path)[1]);
+                if (hints.length) payload.priorNotes = hints;
+            }
             if (spoken) payload.voice = true;
             let data;
             if (photo) {

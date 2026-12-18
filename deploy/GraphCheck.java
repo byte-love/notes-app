@@ -122,6 +122,30 @@ public class GraphCheck {
         var draft = result.path("proposals").path(0);
         check(draft.path("body").asText().equals("新草稿") && draft.path("oldBody").asText().equals(original.getBody()));
         check(original.getBody().equals("测试资料") && draft.path("action").asText().equals("update"));
+        var anchored = mapper.valueToTree(controller.chat("fixture-anchor", null, new AgentController.ChatIn(
+                List.of(new AgentController.Msg("user",mapper.valueToTree("原文 anchor"))),
+                "fixture","deepseek-flash",null)));
+        check(anchored.path("reply").asText().equals("依据[1]。"));
+        check(anchored.path("sources").size() == 1);
+        check(anchored.path("sources").get(0).path("anchor").asText().equals("4-5dea5bf68dc1b0e6"));
+        check(anchored.path("sources").get(0).path("path").asText().equals("/notes/fixture"));
+        var positions = new ArrayList<String>();
+        var visible = new StringBuilder();
+        var anchor = graph.answer("fixture-anchor","deepseek-flash", List.of(
+                Map.of("role","system","content","system"),
+                Map.of("role","user","content","【当前页资料】\n" +
+                        mapper.writeValueAsString(Map.of("body","测试资料","source",Map.of("id","1","path","/notes/fixture")))
+                        + "\n\n【本轮问题】\n原文 anchor")),defs,6,new GraphClient.Tools() {
+                    public void locateNotes(com.fasterxml.jackson.databind.JsonNode locations) {
+                        check(locations.size()==1);
+                        positions.add(locations.path("1").asText());
+                    }
+                    public List<Map<String,Object>> execute(com.fasterxml.jackson.databind.JsonNode calls) {
+                        throw new AssertionError();
+                    }
+                }, (type,value) -> {if (type.equals("delta")) visible.append(value);}, e -> {});
+        check(anchor.equals("依据[1]。") && anchor.contentEquals(visible));
+        check(positions.equals(List.of("4-5dea5bf68dc1b0e6")));
         verifyBlankResponses(controller);
         upstream.set(controller, "http://127.0.0.1:" + port + "/chat/completions");
         verifyBlankResponses(controller);

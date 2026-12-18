@@ -185,7 +185,11 @@ public class AgentController {
     }
 
     public record ChatIn(List<Msg> messages, String contextSlug, String model, String assistantName, boolean voice,
-                         AgentDirectory.Page directory) {
+                         AgentDirectory.Page directory, List<String> priorNotes) {
+        public ChatIn(List<Msg> messages, String contextSlug, String model, String assistantName, boolean voice,
+                      AgentDirectory.Page directory) {
+            this(messages,contextSlug,model,assistantName,voice,directory,null);
+        }
         public ChatIn(List<Msg> messages, String contextSlug, String model, String assistantName, boolean voice) {
             this(messages,contextSlug,model,assistantName,voice,null);
         }
@@ -577,6 +581,28 @@ public class AgentController {
 
             @Override public List<String> verifyNotes(JsonNode ids) {
                 return evidence.verify(jdbc, graphDatabase, knowledgeOwner(), ids);
+            }
+
+            @Override public List<String> priorNotes() {
+                // Hints only. A slug is never permission to read a note.
+                var hints = in.priorNotes();
+                if (hints == null || hints.size() > 6 || in.messages().size() < 3
+                        || !"assistant".equals(in.messages().get(in.messages().size()-2).role())
+                        || hints.stream().anyMatch(s -> s == null || !s.matches("[A-Za-z0-9_.%-]{1,180}")))
+                    return List.of();
+                return List.copyOf(hints);
+            }
+
+            @Override public void locateNotes(JsonNode anchors) {
+                // Attach only opaque text locators to paths already issued in this turn.
+                sources.replaceAll((key, item) -> {
+                    String anchor = anchors.path(item.get("id")).asText("");
+                    if (!item.containsKey("path") || !anchor.matches("(?:[4-9]|[12][0-9]|3[0-2])-[a-f0-9]{16}"))
+                        return item;
+                    var located = new LinkedHashMap<>(item);
+                    located.put("anchor", anchor);
+                    return located;
+                });
             }
 
             @Override public Map<Long,String> registerNotes(JsonNode ids) {
