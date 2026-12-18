@@ -1,5 +1,8 @@
 """Reviewed public documentation extracts (2026-12-18). Match locally, never send queries out."""
+from collections import Counter
+import math
 import re
+import unicodedata
 
 # Topic, scope, independently paraphrased constraint, traceable public source.
 SOURCES = (
@@ -68,7 +71,15 @@ SOURCES = (
 
 def references(text):
     # Only the question may select public context before the first answer.
-    return review_references(text, "", extra=())[:3]
+    found = []
+    for pattern, scope, note, _ in REVIEW_SOURCES + SOURCES:
+        if not re.search(pattern, text, re.I):
+            continue
+        if (scope.startswith("MySQL") and re.search(r"redis|有序集合", text, re.I)
+                and not re.search(r"mysql|innodb|sql", text, re.I)):
+            continue
+        found.append(f"{scope}　{note}")
+    return found[:3]
 
 
 REVIEW_SOURCES = (
@@ -144,18 +155,254 @@ CHECK_ONLY = (
 )
 
 
-def review_references(question, draft, *, extra=CHECK_ONLY):
-    # Prefer the subject of the question over incidental terms in a draft.
-    found = []
-    for text in (question, draft):
-        for pattern, scope, note, _ in REVIEW_SOURCES + SOURCES + extra:
-            if not re.search(pattern, text, re.I):
-                continue
-            if ((scope.startswith("MySQL") or (extra and scope.startswith("InnoDB")))
-                    and re.search(r"redis|有序集合", question, re.I)
-                    and not re.search(r"mysql|innodb|sql", question, re.I)):
-                continue
-            item = f"{scope}　{note}"
-            if item not in found:
-                found.append(item)
-    return found[:4]
+# Public facts for review only. Topic patterns are independent of the test bank.
+REVIEW_GUIDES = (
+    (r"缓存穿透|缓存击穿|缓存雪崩|负缓存|回源|热[点门].{0,8}(?:键|缓存)|缓存.{0,15}(?:并发|过期|失效|不存在)|cache[ -]?(?:miss|stampede)|请求合并", "缓存回源与降载",
+     "缓存大量失效或不可用时，回源流量可能压垮后端。热点键失效后可合并并发请求，只让一个请求加载，其余等待。不存在的结果可短暂缓存，注意区分无数据与后端故障。",
+     "https://aws.amazon.com/builders-library/caching-challenges-and-strategies/"),
+    (r"布隆|bloom.?filter|缓存穿透|不存在.{0,16}(?:缓存|数据库)", "Redis 布隆过滤器",
+     "布隆过滤器可以排除确定不存在的成员，阳性可能误判。用于挡住无效查询时要保证有效键已加入过滤器。",
+     "https://redis.io/docs/latest/develop/data-types/probabilistic/bloom-filter/"),
+    (r"keepttl|setex|setnx|(?:redis|ttl|过期).{0,18}\bset\b|\bset\b.{0,16}(?:过期|覆盖|ttl|有效期)|覆盖.{0,12}过期", "Redis SET 过期与覆盖",
+     "SET 成功覆盖会清除原有过期时间。可显式设置新过期时间，Redis 6 起可用 KEEPTTL 保留原过期时间。NX 表示键不存在时才写入。",
+     "https://redis.io/docs/latest/commands/set/"),
+    (r"有序集合|zset|zrange|zrevrange|按分值", "Redis ZRANGE",
+     "有序集合按分值排序，同分按成员字节的字典序排列。ZRANGE 可取排名或分值区间。LIMIT 使用很大的偏移量时也会增加遍历开销。",
+     "https://redis.io/docs/latest/commands/zrange/"),
+    (r"is\s+(?:not\s+)?null|[=<>]\s*null|(?:比较|等号|判空).{0,10}null|null.{0,10}(?:比较|等号|空值)|空值判断", "MySQL NULL 比较",
+     "用等号或不等号与 NULL 做普通比较得到未知，WHERE 只保留结果为真的行。判断空值用 IS NULL，空字符串不等于 NULL。",
+     "https://dev.mysql.com/doc/refman/8.4/en/working-with-null.html"),
+    (r"count\s*\(|count.{0,8}(?:空值|null)|行数.{0,8}(?:列|统计)", "MySQL COUNT",
+     "COUNT(*) 统计结果集行数，包括有 NULL 的行。COUNT(表达式) 统计表达式结果非 NULL 的行数。COUNT(DISTINCT 表达式) 还要去重。",
+     "https://dev.mysql.com/doc/refman/8.4/en/aggregate-functions.html"),
+    (r"left\s+(?:outer\s+)?join|右表.{0,18}(?:where|空值|条件)|外连接|左连接|左联(?:接|结)|空值拒绝", "MySQL 外连接",
+     "左连接未匹配的行用 NULL 补右表列。在 WHERE 中要求右表列等于一个非空常量会排除这些行。只想限制匹配又保留左行，可把该条件放在 ON 中。",
+     "https://dev.mysql.com/doc/refman/8.4/en/outer-join-simplification.html"),
+    (r"唯一(?:键|索引|约束).{0,18}(?:空|null)|(?:可空|null).{0,18}(?:unique|唯一)|unique.{0,12}null", "MySQL 可空唯一索引",
+     "在 InnoDB 中，可空列的唯一索引允许多个 NULL。NOT NULL、主键和其他约束仍可能阻止插入。",
+     "https://dev.mysql.com/doc/refman/8.4/en/create-index.html"),
+    (r"脏读|未提交读|读未提交|没有提交|尚未提交|read[ _-]uncommitted", "InnoDB 未提交读",
+     "读未提交可能读到其他事务尚未提交的改动，若对方回滚，读到的值就未曾提交。InnoDB 的读已提交避免这种脏读。",
+     "https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html"),
+    (r"主从(?:同步|复制)|异步复制|主库.{0,20}(?:从库|副本)|从库.{0,10}(?:同步|延迟|读取)|复制延迟|读写分离", "MySQL 异步复制",
+     "异步复制时副本独立拉取并应用变更，主库提交后从库可能暂时返回旧值。写后需要立即读到结果时可读主库。",
+     "https://dev.mysql.com/doc/refman/8.4/en/replication.html"),
+    (r"分库|分表|垂直拆分|水平拆分|分片键|数据分片|分区键|sharding|单表.{0,12}(?:拆分|存储)", "Azure 数据分区",
+     "水平分区按分片键将不同行路由到不同分区，垂直分区把不同列组分开存放。选择分区键要顾及数据倾斜、访问模式与跨分区查询。",
+     "https://learn.microsoft.com/en-us/azure/architecture/best-practices/data-partitioning"),
+    (r"全表扫描|选择性|区分度|回表成本|优化器.{0,12}索引|索引失效", "MySQL 访问路径成本",
+     "优化器会比较访问成本。表小、条件命中行数多或索引选择性低时，全表扫描可能比走索引更便宜。可用 EXPLAIN 查看实际选择的计划。",
+     "https://dev.mysql.com/doc/refman/8.4/en/table-scan-avoidance.html"),
+    (r"组合索引|联合索引|复合索引|最左(?:列|匹配|前缀)|多列索引", "MySQL 复合索引",
+     "联合索引按列的先后顺序组织组合键。常规查找可用首列或连续最左前缀。跳过前列时，后列的值可能分散在多个区间。",
+     "https://dev.mysql.com/doc/refman/8.4/en/multiple-column-indexes.html"),
+    (r"b\s*\+?\s*(?:树|tree)|索引.{0,12}范围扫描|叶子(?:页|节点).{0,10}(?:链|顺序)", "PostgreSQL B 树页",
+     "B 树索引内部页指向下一层，叶子页按键排列。PostgreSQL 同层页面双向链接，定位范围起点后可沿相邻叶子页扫描。",
+     "https://www.postgresql.org/docs/current/btree.html"),
+    (r"乐观锁|版本号.{0,12}(?:更新|并发|冲突)|optimistic.?lock|条件写入", "DynamoDB 乐观锁",
+     "乐观锁先读取版本号，写入时将版本匹配作为原子更新条件，成功时递增版本。版本不符表示冲突，可重新读取再决定重试或返回冲突。",
+     "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/BestPractices_OptimisticLocking.html"),
+    (r"死锁|deadlock|循环等待|互相等|相互等待|锁顺序", "Java 死锁",
+     "多个线程各自占有对方继续执行所需的资源且互相等待时，可能永久阻塞。线程仅仅等待繁忙资源并不意味着死锁。",
+     "https://docs.oracle.com/javase/tutorial/essential/concurrency/deadlock.html"),
+    (r"trylock|限时(?:加锁|获取)|超时获取锁|java.{0,12}死锁", "Java Lock",
+     "tryLock 可尝试限时获取锁，失败后应释放已获得的相关锁再决定是否重试。只有成功获取的锁才应在 finally 中释放。",
+     "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/locks/Lock.html"),
+    (r"垃圾回收|垃圾收集|可达性|gc.?roots?|不可达|强引用|弱引用|jvm.{0,12}(?:对象|回收)", "Java 可达性",
+     "强可达的对象不会被当作垃圾回收。没有来自存活线程等根的可达路径时，循环引用本身不能让对象存活。具备回收条件不代表立即释放内存。",
+     "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ref/package-summary.html"),
+    (r"动态(?:派发|绑定|分派)|多态|重写.{0,8}方法|父类.{0,15}子类|override", "Java 动态派发",
+     "可重写实例方法的重载签名在编译期确定，调用时从实际运行时类型查找重写实现。静态方法不按这种方式动态分派。",
+     "https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.12.4.4"),
+    (r"双亲委派|父加载器|类加载器|classloader", "Java ClassLoader",
+     "ClassLoader 默认先检查是否已经加载，再委托父加载器，父方未找到时再调用 findClass。子类可以改写委派策略。",
+     "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ClassLoader.html"),
+    (r"泛型|类型参数|类型擦除|编译.{0,12}(?:元素|类型)|generics?", "Java 泛型检查",
+     "泛型在编译阶段检查类型，减少显式强制转换。使用原始类型或未经检查的转换仍可能绕过部分检查。",
+     "https://docs.oracle.com/javase/tutorial/java/generics/why.html"),
+    (r"反射|class\.forname|get(?:declared)?method|类名.{0,12}方法", "Java Class 方法查找",
+     "可用 Class.forName 取得 Class。getMethod 查找公开方法，含继承的方法。getDeclaredMethod 查找本类声明的方法，不含继承方法。",
+     "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Class.html"),
+    (r"method\.invoke|反射调用|(?:反射|类名).{0,20}调用", "Java Method 调用",
+     "Method.invoke 调用实例方法需要合适的接收对象和实参，静态方法忽略接收对象。被调用方法抛出的异常会由 InvocationTargetException 包装。",
+     "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/Method.html"),
+    (r"(?:字符串|string|引用).{0,20}(?:==|双等号|equals)|(?:==|双等号).{0,12}equals", "Java 引用比较",
+     "两个对象引用用 == 比较时，引用同一对象或两者均为 null 才相等。两个内容相同的字符串可以是不同对象。",
+     "https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.21.3"),
+    (r"(?:字符串|string).{0,24}(?:==|双等号|equals)|equals.{0,10}(?:字符串|string)", "Java String.equals",
+     "String.equals 比较对方是否为具有相同字符序列的字符串。字符串驻留可能使内容相同的引用指向同一对象。",
+     "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html"),
+    (r"hashcode|哈希码|散列码|equals.{0,16}(?:哈希|hash)", "Java Object 契约",
+     "按 equals 相等的对象必须拥有相同的 hashCode。不同对象可以发生哈希碰撞，相同哈希值不能推出 equals 相等。",
+     "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html"),
+    (r"arrays\s*\.\s*aslist|数组.{0,12}固定大小|aslist\s*\(", "Java Arrays.asList",
+     "Arrays.asList 返回由原数组支持的固定大小列表。不能用 add 改变长度，但可以用 set 替换元素，修改会反映到原数组。",
+     "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Arrays.html"),
+    (r"atomicinteger|原子自增|原子计数|计数器.{0,12}(?:自增|volatile)|volatile.{0,14}自增", "Java 原子计数",
+     "AtomicInteger 的 incrementAndGet 原子地加一并返回新值。getAndIncrement 也原子递增，但返回原值。多个独立调用组成的业务步骤仍需单独保证原子性。",
+     "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/atomic/AtomicInteger.html"),
+    (r"依赖注入|构造器注入|注入依赖|@autowired|控制反转|spring.{0,16}(?:对象|依赖)", "Spring 依赖注入",
+     "对象通过构造器、工厂方法参数或属性声明所需依赖。Spring 容器创建 Bean 时解析依赖并注入，可注入已有对象，不要求每次都新建。",
+     "https://docs.spring.io/spring-framework/reference/core/beans/dependencies/factory-collaborators.html"),
+    (r"单例.{0,10}(?:bean|线程|共享)|singleton|bean.{0,10}(?:线程安全|作用域)|spring.{0,12}单例", "Spring 单例作用域",
+     "Spring 单例作用域按容器与 Bean 定义共享实例，不保证线程安全。要注意共享可变状态，可使用无状态设计或同步机制。",
+     "https://docs.spring.io/spring-framework/reference/core/beans/factory-scopes.html"),
+    (r"幂等|重复扣款|重复支付|防重|重复提交|idempoten|重复执行", "AWS 幂等状态",
+     "可按业务幂等键原子地登记处理中状态，成功后保存结果。重复请求遇到处理中状态不能当作已经完成。并发抢占需用条件写入等互斥机制。",
+     "https://docs.aws.amazon.com/powertools/python/latest/utilities/idempotency/"),
+    (r"重复扣款|扣款.{0,12}重试|支付.{0,10}(?:幂等|重试)|幂等键|idempotency.?key", "Stripe 幂等请求",
+     "外部扣款重试应对同一业务使用相同的幂等键和参数。Stripe API v1 并发冲突、参数校验失败时可能没有已保存的结果。键的有效期也有限。",
+     "https://docs.stripe.com/api/idempotent_requests"),
+    (r"延迟(?:消息|队列|投递)|定时消息|订单.{0,12}(?:超时|取消)|死信|消息过期", "RabbitMQ 到期投递",
+     "可用消息 TTL 配合死信交换机实现延迟处理。过期消息可能到达队首才被移除或转发，不能依赖精确定时。",
+     "https://www.rabbitmq.com/docs/ttl"),
+    (r"死信|dead.?letter|\bdlx\b|延迟队列", "RabbitMQ 死信",
+     "配置死信交换机后，消息过期、被拒绝且不重新入队等情况可触发死信转发。转发本身也可能失败。",
+     "https://www.rabbitmq.com/docs/dlx"),
+    (r"限流|令牌桶|限制.{0,8}(?:速率|频率)|请求速率|throttl|rate.?limit", "AWS API 限流",
+     "令牌桶按速率补充令牌，桶容量决定允许的突发量。请求消耗令牌，超过限额时服务可以拒绝并返回 429。限流目标不等于精确的硬上限。",
+     "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html"),
+    (r"断路器|熔断|持续失败|circuit.?breaker", "Azure 熔断策略",
+     "熔断器对受保护的调用路径生效，故障达到阈值后快速拒绝该路径的请求。半开状态允许有限试探，成功可恢复，失败可再次打开。调用方可选择降级。",
+     "https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker"),
+    (r"负载均衡|轮询|最少连接|加权轮询|load.?balanc|分配.{0,8}(?:实例|服务器)", "NGINX 负载均衡",
+     "负载均衡可以按轮询、权重、最少连接或客户端地址哈希选择可用上游。不同请求的处理时间不同，轮询不保证各实例负载相同。",
+     "https://nginx.org/en/docs/http/load_balancing.html"),
+    (r"链路追踪|链路跟踪|调用链|trace.?id|span.?id|跨服务.{0,14}(?:调用|耗时)|分布式追踪", "OpenTelemetry 链路",
+     "同一条 Trace 的多个 Span 共享 Trace ID，各自记录起止时间和父子关系。定位慢调用需看时间线与嵌套、并发情况，父 Span 耗时可能包含下游等待。",
+     "https://opentelemetry.io/docs/concepts/signals/traces/"),
+    (r"域名解析|解析域名|\bdns\b|域名.{0,15}(?:ip|解析)|递归解析", "DNS RFC 1034",
+     "递归解析器可先利用缓存，未命中时可沿委派逐级查询权威服务器。缓存有效期由 TTL 限制，不必每次都从根查起。",
+     "https://www.rfc-editor.org/rfc/rfc1034.html"),
+    (r"(?:http|响应|状态码).{0,10}304|304.{0,10}(?:响应|缓存)|not.?modified|if-none-match|if-modified-since", "HTTP 304",
+     "条件 GET 或 HEAD 判定资源未修改时可返回 304，不携带资源正文。有相应缓存表示时可更新元数据后复用已有内容。",
+     "https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5"),
+    (r"httponly|http.only|document\.cookie|cookie.{0,12}(?:脚本|发送|携带)", "Cookie HttpOnly",
+     "HttpOnly 限制脚本直接读取 Cookie。满足域、路径、Secure、SameSite 等条件时，浏览器仍可在请求中携带，包括由脚本发起的请求。",
+     "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie"),
+    (r"多智能体|多个.{0,8}(?:助手|智能体)|multi.?agent|子智能体|路由智能体", "LangChain 多智能体",
+     "多智能体系统可由主管按任务选择专门的子智能体并整合结果，也可通过路由或交接转移控制。各任务不必并行。",
+     "https://docs.langchain.com/oss/python/langchain/multi-agent"),
+    (r"数据泄漏|数据泄露|测试集|训练集.{0,16}(?:拟合|标准化)|标准化.{0,12}拆|standardscaler", "scikit-learn 数据泄漏",
+     "先划分训练集和测试集。需要学习参数的预处理只在训练集拟合，再用同一变换处理测试集。交叉验证时也要在各折训练部分内拟合，避免测试信息泄漏。",
+     "https://scikit-learn.org/stable/common_pitfalls.html"),
+    (r"双端队列|先进先出|后进先出|\b(?:fifo|lifo|deque)\b|栈.{0,8}队列|队列.{0,8}栈", "Java Deque",
+     "普通 FIFO 队列从一端加入，从另一端取出，先进先出。栈从同一端压入和弹出，后进先出。双端队列可实现这两种操作。",
+     "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Deque.html"),
+    (r"滑动窗口|滑窗|连续子数组|双指针|sliding.?window", "USACO 滑动窗口",
+     "滑动窗口用左右边界维护连续区间，按题目约束扩大或收缩。按区间和超限就缩小的常见方法依赖单调性，含负数时未必成立。",
+     "https://usaco.guide/silver/two-pointers"),
+    (r"二分(?:查找|搜索|答案)|有序数组|折半(?:查找|搜索)|binary.?search", "二分查找",
+     "二分查找利用有序性或单调判定比较中点，保留目标可能存在的一侧。每轮应缩小搜索区间，更新边界要与区间开闭约定一致。",
+     "https://cp-algorithms.com/num_methods/binary_search.html"),
+    (r"动态规划|记忆化|重叠子问题|子问题.{0,12}(?:重复|保存|缓存)|状态转移|memoization", "动态规划",
+     "动态规划定义状态和边界，按依赖关系转移并复用已解的子问题。可以自顶向下记忆化，也可以自底向上填表。",
+     "https://cp-algorithms.com/dynamic_programming/intro-to-dp.html"),
+    (r"稳定排序|排序.{0,14}稳定|稳定性.{0,8}排序|stable.?sort", "Python 稳定排序",
+     "排序稳定性指排序键相等的元素在结果中保持原来的相对顺序。比较的是排序键，不要求整条记录相同。",
+     "https://docs.python.org/3/howto/sorting.html"),
+    (r"有序集合|zset|sorted.?set|跳表|skiplist", "Redis 有序集合",
+     "Redis 有序集合常用哈希表按成员定位，使用跳表按分值有序排列。范围查询可先定位起点再顺序遍历，不能把跳表结构推广到所有编码。",
+     "https://redis.io/docs/latest/develop/data-types/sorted-sets/"),
+)
+
+# A broad hint that helps initial generation may be a poor source for a
+# specific correction. Qualify overloaded terms before ranking review pages.
+REVIEW_PATTERNS = {
+    "MySQL 索引覆盖": r"回表|覆盖索引|索引覆盖|covering.?index",
+    "MySQL 8.4 类型转换": r"隐式转换|类型转换|字符串.{0,16}(?:数字|数值)|索引失效",
+    "MySQL 8.4 一致性读": r"一致性读|可重复读|幻读|快照读|隔离级别|事务.{0,12}重复查",
+    "Java 21 自增": r"自增|增量操作|(?:java|volatile|atomicinteger).{0,30}\+\+",
+}
+
+# Alternate names used for retrieval, never sent as factual material.
+ALIASES = {
+    "Redis 紧凑编码": r"sorted.?set|(?:zset|有序集合).{0,10}紧凑编码",
+    "Redis 持久化": r"redis.{0,12}(?:备份|快照|落盘|重放)",
+    "Redis 锁": r"锁有效期|分布式互斥|锁租约|多(?:个)?(?:实例|服务).{0,16}(?:互斥|执行一次)|redlock",
+    "MySQL 8.4 锁": r"范围.{0,10}插入|索引区间|gap.?lock|临键",
+    "MySQL 8.4 一致性读": r"read.?committed|repeatable.?read|普通查询.{0,10}快照",
+    "InnoDB 索引": r"主键.{0,10}叶子|clustered.?index",
+    "MySQL 8.4 慢查询日志": r"long_query_time|min_examined_row_limit|耗时.{0,12}\bsql\b",
+    "Java 21 ThreadLocal": r"线程.{0,12}(?:自己的变量|独立副本|局部变量)|thread.?local",
+    "Java 21 线程池": r"threadpoolexecutor|队列.{0,8}满",
+    "Java 21 装箱": r"基本类型.{0,10}包装|integer\.valueof|unboxing",
+    "Java 21 序列化": r"java.{0,12}字节流|对象流",
+    "Java 21 内存模型": r"happens.before|先行发生",
+    "Spring 声明式回滚": r"checked.?exception|runtimeexception",
+    "RabbitMQ 可靠性": r"消息.{0,12}(?:重发|送达)|消费者.{0,8}(?:重试|重复)",
+    "RFC 8725": r"令牌.{0,10}(?:身份|登录)|json web token",
+    "RFC 9293": r"半关闭|time_wait|syn.?.?ack",
+    "浏览器 CORS": r"不同源|预检|跨源|access-control-allow-origin",
+    "Kubernetes 探测": r"服务.{0,12}(?:可用|正常处理)|liveness|就绪检查",
+    "scikit-learn KFold": r"轮流.{0,6}(?:验证|评估)|k.?折|分折|交叉检验",
+    "scikit-learn confusion_matrix": r"类别.{0,6}(?:错|误)|假阳性|假阴性",
+}
+
+
+def _tokens(text):
+    """English identifiers and Chinese bigrams. Do not cache private input."""
+    words = set(re.findall(r"[a-z][a-z0-9_]+", text))
+    for run in re.findall(r"[\u4e00-\u9fff]+", text):
+        words.update(run[i:i+2] for i in range(len(run)-1))
+    return words
+
+
+def _catalogue():
+    for pattern, title, note, _ in REVIEW_SOURCES + SOURCES + CHECK_ONLY + REVIEW_GUIDES:
+        pattern = REVIEW_PATTERNS.get(title, pattern)
+        if title in ALIASES:
+            pattern += "|" + ALIASES[title]
+        topic = re.compile(pattern, re.I | re.ASCII)
+        yield title, title + "　" + note, topic, _tokens((title + " " + note).lower())
+
+
+_CATALOGUE = tuple(_catalogue())
+_TOPICS = {row: topic for _, row, topic, _ in _CATALOGUE}
+_FREQUENCY = Counter(term for *_, terms in _CATALOGUE for term in terms)
+_WEIGHT = {term: math.log((len(_CATALOGUE)+1)/(count+1)) for term, count in _FREQUENCY.items()}
+
+
+def _normalize(text):
+    return unicodedata.normalize("NFKC", text).lower()
+
+
+def public_topic_matches(sentence, row):
+    # Reuse the same aliases for eligibility when a sentence is paraphrased.
+    topic = _TOPICS.get(row)
+    return bool(topic and topic.search(_normalize(sentence)))
+
+
+def review_references(question, draft):
+    """Rank only topic-matched documents; diversify across the draft's sentences."""
+    q = _normalize(question[:4096])
+    d = _normalize(draft[:1200])
+    q_terms = _tokens(q)
+    d_terms = _tokens(d)
+    redis = re.search(r"redis|有序集合|\bzset\b", q, re.ASCII)
+    mysql = re.search(r"mysql|innodb|\bsql\b", q, re.ASCII)
+    sentences = [s for s in re.split(r"[。；！？\n]", d) if s.strip()]
+    candidates = []
+    for title, row, topic, terms in _CATALOGUE:
+        if redis and not mysql and title.startswith(("MySQL", "InnoDB", "PostgreSQL")):
+            continue
+        if mysql and not redis and title.startswith("Redis"):
+            continue
+        if mysql and title.startswith("PostgreSQL") and "postgres" not in q:
+            continue
+        in_question = bool(topic.search(q))
+        hits = {i for i, s in enumerate(sentences) if topic.search(s)}
+        if not in_question and not hits:
+            continue
+        # A rare term helps rank related pages but never admits a page by itself.
+        q_score = sum(_WEIGHT[t] for t in sorted(terms & q_terms))
+        d_score = sum(_WEIGHT[t] for t in sorted(terms & d_terms))
+        score = 40 * in_question + 8 * bool(hits) + min(10, q_score) + min(10, d_score / 2)
+        candidates.append((score, row, hits))
+    result, covered = [], set()
+    while candidates and len(result) < 4:
+        best = max(candidates, key=lambda item: item[0] + 4 * min(2, len(item[2] - covered)))
+        candidates.remove(best)
+        result.append(best[1])
+        covered.update(best[2])
+    return result
