@@ -70,7 +70,7 @@ public class GraphCheck {
                 stream ? (type, value) -> {if ("delta".equals(type)) visible.append(value);} : null,
                 event -> usage.add(event.path("usage").path("total_tokens").asLong()));
         check(usage.equals(List.of(35L, 15L)));
-        check("仅在相应条件成立时适用，不能作普遍推论。".equals(reply));
+        check("这个结论通常会在运行时成立。".equals(reply));
         check(!stream || reply.contentEquals(visible));
     }
 

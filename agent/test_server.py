@@ -25,9 +25,9 @@ async def fixture(req: Request):
                     usage=dict(prompt_tokens=10, completion_tokens=1, total_tokens=11))
     if req.headers["authorization"] == "Bearer fixture-review":
         if not data.get("tools"):
-            assert json.loads(messages[1]["content"])["draft"] == {"1":"所有情况都一定成立。"}
+            assert json.loads(messages[1]["content"])["draft"] == {"1":"这个结论一定会在运行时成立。"}
             assert data["response_format"] == {"type": "json_object"}
-            correction = json.dumps({"issue":"scope","edits":{"1":"仅在相应条件成立时适用，不能作普遍推论。"}})
+            correction = json.dumps({"checks":{"1":"scope"},"edits":{"1":"这个结论通常会在运行时成立。"}})
             return dict(id="review", object="chat.completion", model=data["model"], created=1,
                         choices=[dict(index=0, message={"role":"assistant","content":correction}, finish_reason="stop")],
                         usage=dict(prompt_tokens=25, completion_tokens=10, total_tokens=35))
@@ -86,7 +86,7 @@ async def fixture(req: Request):
         msg = {"role": "assistant", "content": "" if calls or empty else "回答" + prompt,
                "reasoning_content": "fixture-only", "tool_calls": calls}
         if prompt == "review":
-            msg["content"] = "所有情况都一定成立。"
+            msg["content"] = "这个结论一定会在运行时成立。"
         if prompt == "markup" and final:
             msg["content"] = "<｜｜DSML｜｜ calls>do not show"
         return dict(**common, object="chat.completion", usage=usage,
@@ -108,7 +108,7 @@ async def fixture(req: Request):
             if prompt != "invalid":
                 yield frame({"tool_calls": [dict(index=i, function=dict(arguments=args[5:]))]})
         if prompt == "review":
-            yield frame({"content":"所有情况都一定成立。"})
+            yield frame({"content":"这个结论一定会在运行时成立。"})
         elif not calls and not empty:
             yield frame({"content": "回答"})
             yield frame({"content": prompt})

@@ -3,16 +3,19 @@ import json
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock
-from fact_check import verify, needs_review
+from fact_check import verify, needs_review, claims, decision
+from authority import review_references
 
-DRAFT = "所有设置都一定会产生相同的效果[1]。"
-FIXED = "默认设置下通常如此，具体结果取决于运行时配置[1]。"
+DRAFT = "这些设置一定会产生相同的效果[1]。"
+FIXED = "这些设置通常会产生相同的效果[1]。"
 
 
-def response(issue="scope", text=FIXED, finish="stop", edits=None):
+def response(issue="scope", text=FIXED, finish="stop", edits=None, checks=None):
     if edits is None:
         edits = {} if issue == "none" else {"1": text}
-    return SimpleNamespace(text=json.dumps({"issue": issue, "edits": edits}),
+    if checks is None:
+        checks = {"1": "ok", **{key: issue for key in edits}}
+    return SimpleNamespace(text=json.dumps({"checks": checks, "edits": edits}),
                            response_metadata={"finish_reason": finish}, tool_calls=[], invalid_tool_calls=[],
                            usage_metadata={"input_tokens": 40, "output_tokens": 12, "total_tokens": 52})
 
@@ -30,14 +33,14 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
             model.ainvoke.return_value = response(text=change)
             text, report = await verify(model, "怎么做？", DRAFT, None)
             self.assertEqual((text, report["action"]), (DRAFT,"fallback"))
-            self.assertEqual(report["usage"]["total_tokens"],52)
+            self.assertEqual(report["usage"]["total_tokens"],104)
 
     async def test_keep_justified_scope_and_remove_overclaim(self):
         model = AsyncMock()
-        fixed = "容量达到 64 时可以尝试转换，并非必须转换。"
-        model.ainvoke.return_value = response(text=fixed)
-        text, report = await verify(model, "容量达到 64 呢？", DRAFT, None)
-        self.assertEqual((text, report["action"]), (fixed,"scope"))
+        fixed = "容量达到 64 时可以尝试转换。"
+        model.ainvoke.return_value = response("P1", text=fixed)
+        text, report = await verify(model, "HashMap 容量达到 64 呢？", "容量达到 64 时转换。", None)
+        self.assertEqual((text, report["action"]), (fixed,"fact"))
 
     async def test_optional_sentence_can_only_be_removed_whole(self):
         first = "初次加载通常不会触发这项操作[1]。"
@@ -46,7 +49,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
         for candidate, action in [({"2": ""}, "extra"), ({"1": first.replace("不", "")}, "fallback"),
                                   ({"3": ""}, "fallback"), ({"2": first+"这是追加说明。"}, "fallback")]:
             model = AsyncMock()
-            model.ainvoke.return_value = response("extra", edits=candidate)
+            model.ainvoke.return_value = response("drop", edits=candidate, checks={"1":"ok","2":"drop"})
             text, meta = await verify(model,"如何加载？",first+tail,None)
             self.assertEqual(meta["action"],action)
             self.assertEqual(text,first if action=="extra" else first+tail)
@@ -57,7 +60,7 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
         for edit, expected in [(FIXED, first+FIXED),
                                (FIXED.replace("[1]", "[2]"), first+DRAFT),
                                ("可以改写。还可以添加评论。", first+DRAFT)]:
-            model.ainvoke.return_value = response(edits={"3": edit})
+            model.ainvoke.return_value = response(edits={"2": edit}, checks={"1":"ok","2":"scope"})
             answer, meta = await verify(model, "为什么？", first+DRAFT, None)
             self.assertEqual(answer, expected)
 
@@ -67,11 +70,11 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
         docs = SimpleNamespace(texts={"1":["允许修改配置"], "2":["无关私人信息"]})
         answer, meta = await verify(model, "为什么？", DRAFT, docs)
         self.assertEqual(answer, FIXED)
-        self.assertEqual(meta["usage"]["total_tokens"], 52)
+        self.assertEqual(meta["usage"]["total_tokens"], 52*meta["attempts"])
         self.assertEqual(meta["action"], "scope")
         args, kw = model.ainvoke.call_args
         self.assertNotIn("tools", kw)
-        self.assertEqual(json.loads(args[0][1][1])["excerpts"], {"1":["允许修改配置"]})
+        self.assertEqual(json.loads(args[0][1][1])["evidence"], {"N1":"允许修改配置"})
         model.ainvoke.assert_awaited_once()
 
     async def test_keep_verbatim(self):
@@ -88,15 +91,15 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
             model.ainvoke.return_value = msg
             answer, meta = await verify(model, "示例", DRAFT, None)
             self.assertEqual((answer,meta["action"]), (DRAFT,"fallback"))
-            self.assertEqual(meta["usage"]["total_tokens"], 52)
+            self.assertEqual(meta["usage"]["total_tokens"], 52*meta["attempts"])
 
     async def test_remove_unsupported_citation_without_editor_note(self):
         model = AsyncMock()
-        model.ainvoke.return_value = response("citation", "按记录的耗时分析各步骤。（已去掉引用 [1]）")
+        model.ainvoke.return_value = response("ref", "按记录的耗时分析各步骤。（已去掉引用 [1]）")
         answer, meta = await verify(model, "示例", DRAFT, None)
         self.assertEqual((answer, meta["action"]), (DRAFT, "fallback"))
-        clean = "按记录的耗时分析各步骤。"
-        model.ainvoke.return_value = response("citation", clean)
+        clean = DRAFT.replace("[1]", "")
+        model.ainvoke.return_value = response("ref", clean)
         answer, meta = await verify(model, "示例", DRAFT, None)
         self.assertEqual((answer, meta["action"]), (clean, "citation"))
 
@@ -114,3 +117,60 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
         for draft in ["~~~py\nprint(42)\n~~~", "文字"*1000]:
             self.assertEqual(await verify(model, "示例", draft, None), (draft, None))
         model.ainvoke.assert_not_awaited()
+
+    def test_compound_assertion_and_coverage(self):
+        text = "先读取版本，随后写入（含时间，版本号）；检查 `f(x，y)`。"
+        parts = claims(text)
+        self.assertEqual(len(parts), 3)
+        self.assertEqual("".join(parts.values()), text)
+        with self.assertRaises(ValueError):
+            decision(response("none"), text, {})
+        self.assertTrue(needs_review("怎样操作", text, None))
+
+    def test_limits_and_claims_cannot_be_removed_as_extras(self):
+        for tail in ["锁的有效期需要覆盖任务周期。", "这里讨论的是可重复读隔离级别。",
+                     "但需确认调用者权限。", "默认配置下适用。"]:
+            with self.assertRaises(ValueError):
+                decision(response("drop", edits={"2":""}), "通常这样处理任务即可。"+tail, {})
+
+    def test_no_unlicensed_exceptions_or_unrelated_evidence(self):
+        draft = "对象需要支持序列化[1]。"
+        for key, new in [("P1", "对象需要支持序列化（除非共享引用）[1]"),
+                         ("P1", "对象仅需要设置缓存容量[1]"),
+                         ("N2", "对象支持自定义序列化[1]"),
+                         ("scope", "对象只需共享引用[1]")]:
+            with self.assertRaises(ValueError):
+                decision(response(key, new), draft, {"P1":"对象需要支持序列化", "N2":"自定义序列化"})
+        refs = review_references("Redis 有序集合", "避免全表扫描")
+        self.assertTrue(any("紧凑" in r for r in refs))
+        self.assertFalse(any("MySQL" in r for r in refs))
+
+    async def test_repair_coverage_once_and_count_both_calls(self):
+        model = AsyncMock()
+        model.ainvoke.side_effect = [response("none"), response(checks={"1":"scope","2":"ok"})]
+        tail = "必须先取得访问权限。"
+        answer, meta = await verify(model, "问题", DRAFT+tail, None)
+        self.assertEqual(answer, FIXED+tail)
+        self.assertEqual(meta["claims"], 2)
+        self.assertEqual(meta["attempts"], 2)
+        self.assertEqual(meta["usage"], dict(prompt_tokens=80, completion_tokens=24, total_tokens=104))
+        self.assertIn("repair", model.ainvoke.call_args.args[0][1][1])
+
+    async def test_http_errors_not_retried(self):
+        model = AsyncMock()
+        model.ainvoke.side_effect = RuntimeError("fixture")
+        answer, report = await verify(model, "问题", DRAFT, None)
+        self.assertEqual((answer, report["attempts"]), (DRAFT,1))
+        model.ainvoke.assert_awaited_once()
+
+    def test_scope_cannot_strengthen_uncertainty(self):
+        with self.assertRaises(ValueError):
+            decision(response(text="系统会在提交之后更新缓存。"), "系统可能会在提交之后更新缓存。", {})
+
+    async def test_rejected_repairs_are_bounded(self):
+        model = AsyncMock()
+        model.ainvoke.return_value = response("P99", "未知引用[1]")
+        answer, meta = await verify(model, "问题", DRAFT, None)
+        self.assertEqual((answer, meta["action"]), (DRAFT, "fallback"))
+        self.assertEqual(model.ainvoke.await_count, 2)
+        self.assertEqual(meta["usage"]["total_tokens"], 104)

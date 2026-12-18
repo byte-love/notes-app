@@ -1,4 +1,4 @@
-"""Reviewed public documentation extracts (2026-12-17). Match locally, never send queries out."""
+"""Reviewed public documentation extracts (2026-12-18). Match locally, never send queries out."""
 import re
 
 # Topic, scope, independently paraphrased constraint, traceable public source.
@@ -69,3 +69,52 @@ SOURCES = (
 def references(text):
     return [f"{scope}　{note}" for pattern, scope, note, _ in SOURCES
             if re.search(pattern, text, re.I)][:3]
+
+
+# Additional constraints for the verifier only. Keep the initial answer prompt
+# stable so the review can be measured independently of generation.
+REVIEW_SOURCES = (
+    (r"分布式锁|锁租约|锁过期|锁续期", "Redis 锁",
+     "互斥只在锁有效期内成立，任务超时要安全续期或停止。释放时校验持有者，不能单凭加锁保证恰好执行一次。",
+     "https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/"),
+    (r"回表|覆盖索引|二级索引|聚[集簇]索引", "MySQL 索引覆盖",
+     "覆盖索引需要包含查询所需的全部列，包括过滤条件和返回列。覆盖时可直接从索引取值。",
+     "https://dev.mysql.com/doc/refman/8.4/en/mysql-indexes.html"),
+    (r"二级索引|聚[集簇]索引|主键索引", "InnoDB 索引",
+     "聚簇索引保存行数据，二级索引记录包含二级索引列和主键列。",
+     "https://dev.mysql.com/doc/refman/8.4/en/innodb-index-types.html"),
+    (r"线程池|核心线程|工作线程", "Java 21 线程池",
+     "默认仅非核心线程会因空闲超时退出，也可以配置 allowCoreThreadTimeOut 让核心线程超时退出。",
+     "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ThreadPoolExecutor.html"),
+    (r"反射|setAccessible|getDeclaredMethod|私有方法", "Java 21 反射",
+     "调用者已有权限时不需要强制开放访问。跨模块访问私有成员受模块开放限制，setAccessible 可能失败。",
+     "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/AccessibleObject.html"),
+    (r"Serializable|ObjectOutputStream|Java.{0,10}序列化|transient", "Java 21 序列化",
+     "默认序列化要求参与写入的引用对象也可序列化。共享引用只保留对象身份，不能豁免此限制。可用 transient 或自定义序列化。",
+     "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/ObjectOutputStream.html"),
+    (r"熔断|CircuitBreaker", "Resilience4j 断路器",
+     "打开时拒绝调用，冷却后半开试探。兜底返回值是可选的降级策略。",
+     "https://resilience4j.readme.io/docs/circuitbreaker"),
+    (r"心跳|健康检查|就绪探测|readiness", "Kubernetes 探测",
+     "存活不代表业务已就绪。就绪检查判断实例能否接收流量，存活检查和就绪检查用途不同。",
+     "https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/"),
+    (r"跨域|同源策略|\bCORS\b", "浏览器 CORS",
+     "简单请求可能已发出但脚本无法读取响应。需要预检时先发 OPTIONS，预检失败则不发实际请求。",
+     "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS"),
+)
+
+
+def review_references(question, draft):
+    # Prefer the subject of the question over incidental terms in a draft.
+    found = []
+    for text in (question, draft):
+        for pattern, scope, note, _ in REVIEW_SOURCES + SOURCES:
+            if not re.search(pattern, text, re.I):
+                continue
+            if (scope.startswith("MySQL") and re.search(r"redis|有序集合", question, re.I)
+                    and not re.search(r"mysql|innodb|sql", question, re.I)):
+                continue
+            item = f"{scope}　{note}"
+            if item not in found:
+                found.append(item)
+    return found[:4]

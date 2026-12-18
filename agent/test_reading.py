@@ -98,5 +98,5 @@ class ReadingTest(unittest.IsolatedAsyncioTestCase):
         model.ainvoke.side_effect = TimeoutError
         self.assertEqual((await verify(model,"问题","关于混淆矩阵的说法",None))[0],"关于混淆矩阵的说法")
         args, kw = model.ainvoke.call_args
-        self.assertIn("真实类别",json.loads(args[0][1][1])["publicFacts"][0])
+        self.assertIn("真实类别",json.loads(args[0][1][1])["evidence"]["P1"])
         self.assertEqual(kw["extra_body"]["thinking"]["type"], "disabled")
