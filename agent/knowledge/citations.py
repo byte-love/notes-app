@@ -3,6 +3,8 @@ import json
 import re
 import unicodedata
 
+from note_facts import problem, SENTENCE
+
 
 def compact(text):
     return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", text).casefold())
@@ -37,27 +39,17 @@ def locator(phrase):
     return f"{len(chars)}-{a:08x}{b:08x}"
 
 
-QUANTITY = re.compile(r"(?<![\d.])([+-]?\d+(?:\.\d+)?)(毫秒|秒钟?|分钟|小时|天|次|%|ms\b|[gmk]b\b)")
-
-
-def conflict(clause, quote):
-    # Reject only a direct, single measured value contradicted by the quote.
-    # A comparison, negated claim or list can legitimately contain both values.
-    stated = QUANTITY.findall(literal(clause))
-    original = QUANTITY.findall(literal(quote))
-    if len(stated) != 1 or len(original) != 1 or re.search(r"不|没|而非|误|对比|相比|假设|[?？]",clause):
-        return False
-    return stated[0][1] == original[0][1] and float(stated[0][0]) != float(original[0][0])
-
-
 class Citations:
-    def __init__(self, evidence, *, brief=False, personal=False):
+    def __init__(self, evidence, *, brief=False, personal=False, strict=False):
         self.brief = brief
         self.personal = personal
         self.slugs = {row["slug"] for row in evidence if row.get("slug")}
         self.anchors = {}
         self.pending = ""
-        self.contradicted = False
+        self.strict = strict
+        self.support = []
+        self.blocked = 0
+        self.fence = ""
         self.texts = {}
         # Literal matching can ignore punctuation. Factual review must retain
         # operators and scope, and see the actual passage the citation matched.
@@ -122,10 +114,23 @@ class Citations:
         if pattern:
             matches = [m for m in matches if any(pattern.search(literal(s)) for s in self.originals[ref, m])]
         if matches:
-            if self.personal and quote and conflict(re.split(r"[。！？\n]",self.previous)[-1],quote):
-                self.rejected += 1
-                self.contradicted = True
-                return ""
+            if self.personal:
+                # The short quoted words can omit a negation, environment or limit.
+                # Compare against the original sentence, scoped to that same source.
+                lines = []
+                for m in matches:
+                    for raw in self.originals[ref,m]:
+                        for line in SENTENCE.split(raw):
+                            if key in compact(line) and (not pattern or pattern.search(literal(line))):
+                                if line not in lines:
+                                    lines.append(line)
+                            if len(lines) >= 8:
+                                break
+                        if len(lines) >= 8:
+                            break
+                    if len(lines) >= 8:
+                        break
+                self.support.append((ref,lines or [quote or key]))
             anchor = locator(quote or key)
             if anchor and not all((ref, text) in self.images for text in matches):
                 self.anchors.setdefault(ref, anchor)
@@ -157,26 +162,62 @@ class Citations:
         self.rejected += 1
         return ""
 
+    def _sentence(self, part, final):
+        # Commit locators and matching evidence only for text that will be
+        # delivered. A rejected sentence must not become a future source.
+        old = (self.anchors.copy(), {k:v[:] for k,v in self.matched.items()}, self.image_cited)
+        failures = self.rejected
+        self.support = []
+        verified = self._feed(part, final)
+        reason = problem(verified, self.support, self.rejected > failures, self.strict)
+        if not reason:
+            return verified
+        self.anchors, self.matched, self.image_cited = old
+        self.last_ref = ""
+        self.blocked += 1
+        self.rejected += len(self.support)
+        text = ("这处数值与引用的原文不一致，暂时无法确认。" if reason == "value" else
+                "这处说法缺少足够的原文依据，暂时无法确认。")
+        return text + ("\n" if part.endswith("\n") else "")
+
     def feed(self, chunk, final=False):
         if not self.personal:
             return self._feed(chunk, final)
-        # Keep at most one short sentence pending so a contradictory quantity
-        # is never streamed to the browser before its source can be checked.
+        # Keep a short sentence pending. Do not split a marker or send a false
+        # claim first and a correction later. Keep the previous stream bound.
         self.pending += chunk
         out = []
         while self.pending:
-            boundary = re.search(r"[。！？\n]", self.pending)
+            fence = re.match(r"[ \t]*(```|~~~)", self.pending)
+            if fence or self.fence:
+                br = self.pending.find("\n")
+                if br < 0 and not final and len(self.pending) < 4096:
+                    break
+                end = br+1 if br >= 0 else len(self.pending)
+                out.append(self.pending[:end])
+                self.pending = self.pending[end:]
+                if fence:
+                    self.fence = "" if self.fence == fence[1] else fence[1]
+                continue
+            boundary = next((m for m in re.finditer(
+                r"〔[^〕\n]{0,78}(?:〕|$)|[。！？；\n]|(?<=[〕\]])[，,]",self.pending)
+                if not m[0].startswith("〔")), None)
             if not boundary and not final and len(self.pending) < 768:
                 break
             end = boundary.end() if boundary else len(self.pending)
+            if boundary and boundary[0] in "。！？；":
+                # Some answers put the marker immediately after punctuation.
+                # Wait for just enough look-ahead to attach it to that sentence.
+                tail = self.pending[end:]
+                link = re.match(r"[ \t]*(?:〔[1-9][^〕\n]{0,78}〕|\[\d{1,3}\])",tail)
+                if link:
+                    end += link.end()
+                elif not final and len(tail) < 80 and re.fullmatch(r"[ \t]*(?:[〔\[][^〕\]\n]*)?",tail):
+                    break
             part, self.pending = self.pending[:end], self.pending[end:]
-            self.contradicted = False
-            verified = self._feed(part, final and not self.pending)
-            if self.contradicted:
-                verified = "这处数值与引用的原文不一致，暂时无法确认。" + ("\n" if part.endswith("\n") else "")
-            out.append(verified)
+            out.append(self._sentence(part, final and not self.pending))
         if final and self.buffer:
-            out.append(self._feed("", True))
+            out.append(self._sentence("", True))
         return "".join(out)
 
     def _feed(self, chunk, final=False):

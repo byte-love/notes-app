@@ -1,0 +1,110 @@
+"""Small hand-written checks, independent of the private benchmark and its mutations."""
+import json
+import unittest
+from pathlib import Path
+
+from citations import Citations
+from note_facts import extract
+
+
+class Notes(unittest.TestCase):
+    def check(self, source, reply, rejects=1, strict=True):
+        texts = [source] if isinstance(source,str) else source
+        evidence = [dict(source=str(i+1),text=s) for i,s in enumerate(texts)]
+        outputs = set()
+        for n in (1,7,1000):
+            c = Citations(evidence, personal=True, strict=strict)
+            out = "".join(c.feed(reply[i:i+n]) for i in range(0,len(reply),n)) + c.feed("",True)
+            self.assertEqual(c.blocked,rejects,out)
+            outputs.add(out)
+        self.assertEqual(len(outputs),1)
+        return out,c
+
+    def test_extract_with_scope_and_number(self):
+        hints = extract("模型使用三次采样。压测环境中，如果连接失败，最多重试 3 次。","连接重试")
+        self.assertEqual(len(hints),1)
+        self.assertIn("压测",hints[0]["适用范围"])
+        self.assertIn("如果连接失败",hints[0]["适用范围"])
+        self.assertIn("最多",hints[0]["限定词"])
+        self.assertIn("3",hints[0]["量值"][0])
+        self.assertFalse(extract("## 生产环境最多重试 5 次\n![结果](https://example.org)", "重试"))
+        self.assertFalse(extract("无关项目的其他设置", "线程池"))
+
+    def test_scope_cannot_be_transferred(self):
+        for source in ("在压测环境中，缓存有效期设为30分钟。正式环境尚未确定。",
+                       "压测时缓存有效期设为30分钟，线上配置还未确定。"):
+            text,c = self.check(source, "生产环境缓存有效期设为30分钟〔1|缓存有效期〕。")
+            self.assertNotIn("30分钟",text)
+            self.assertFalse(c.anchors or c.matched)
+            self.check(source,"压测时缓存有效期是30分钟〔1|缓存有效期〕。线上配置尚未确定。",0)
+
+    def test_retain_correct_sibling_and_only_its_citation(self):
+        out,c = self.check(["开发环境排队时长为3秒","生产环境使用独立的连接池"],
+                    "生产环境排队时长为3秒〔1|排队时长〕。生产环境使用独立的连接池〔2|使用独立的连接池〕。")
+        self.assertNotIn("3秒",out)
+        self.assertIn("使用独立的连接池[2]",out)
+        self.assertEqual(set(c.matched),{"2"})
+        self.assertEqual(set(c.anchors),{"2"})
+
+    def test_not_all_units_and_inequalities_are_equivalent(self):
+        source = "默认最多重试3次，超时设置为500毫秒。"
+        for claim in ("至少重试3次","重试次数<3次","超时为500秒","最多重试4次","超时设置为-500毫秒"):
+            self.check(source,claim+"〔1|默认最多重试〕。")
+        for claim in ("最多重试 3 次","重试次数≤3次","超时时间是0.5秒","超时为500ms"):
+            self.check(source,claim+"〔1|默认最多重试〕。",0)
+
+    def test_different_scopes_and_polarities(self):
+        for source, claim in (("只有命中索引才会返回","只要命中索引才会返回"),
+                              ("连接断开后不会触发自动重试","连接断开后会触发自动重试"),
+                              ("任务超时可能导致重复执行","任务超时必然导致重复执行"),
+                              ("查询失败会产生错误日志","查询失败不会产生错误日志"),
+                              ("资源不足导致任务阻塞","任务阻塞导致资源不足"),
+                              ("默认只有空闲连接会被回收","所有连接始终都会被回收")):
+            self.check(source,claim+"〔1|"+source+"〕。")
+        self.check("任务超时可能导致重复执行","发生超时后有可能重复执行〔1|任务超时可能〕。",0)
+
+    def test_cross_note_conflict(self):
+        rows = ["每次操作最多重试3次","每次操作最多重试5次"]
+        self.check(rows,"两份记录都要求最多重试3次〔1|每次操作〕〔2|每次操作〕。")
+        self.check(rows,"甲最多重试3次〔1|每次操作〕，乙最多重试5次〔2|每次操作〕。",0)
+
+    def test_unverified_project_setting_and_general_example(self):
+        self.check("缓存方案仅作讨论","我的项目生产环境设置为60秒。",strict=False)
+        self.check("缓存方案仅作讨论","例如，可以设为60秒。实际的时长无法确认。",0,strict=False)
+        self.check("配置允许延迟提交","官方文档规定允许延迟提交〔1|配置允许延迟提交〕。")
+        self.check("配置允许延迟提交","原文提到允许延迟提交〔1|配置允许延迟提交〕。",0)
+
+    def test_reference_syntax_and_literal_code(self):
+        self.check("测试环境等待30秒","测试环境等待60秒[1]。")
+        self.check("测试环境等待30秒","测试环境等待30秒。〔1|测试环境等待〕",0)
+        self.check("测试环境等待30秒","```txt\n默认时长=50ms\n```\n",0)
+        self.check("测试环境等待30秒","测试环境等待30秒〔1|测试环境等待〕。",0)
+
+    def test_dropped_premise_and_swapped_numbers(self):
+        src = "如果缓存命中，接口会直接返回结果"
+        self.check(src,"接口会直接返回结果〔1|直接返回结果〕。")
+        self.check(src,"缓存命中时，接口会直接返回结果〔1|直接返回结果〕。",0)
+        src = "连接超时设置为5秒，请求超时设置为30秒"
+        self.check(src,"连接超时设置为30秒〔1|连接超时〕。")
+        self.check(src,"请求超时设置为30秒〔1|请求超时〕。",0)
+        self.check(src,"我的项目正式环境采用同步提交。",strict=False)
+
+    def test_nearby_sentence_does_not_override_specific_source(self):
+        src = "订单处理失败不会触发自动重试。消息发送失败会触发自动重试。"
+        self.check(src,"订单处理失败会触发自动重试〔1|触发自动重试〕。")
+        self.check(src,"消息发送失败会触发自动重试〔1|触发自动重试〕。",0)
+
+    def test_tool_source(self):
+        c = Citations([],personal=True)
+        c.include_tools([dict(content=json.dumps(dict(source={"path":"/notes/x","id":"2"},
+                                                      body="开发环境最多重试3次。")))])
+        self.assertNotIn("5次", c.feed("开发环境最多重试5次〔2|开发环境〕。",True))
+        self.assertFalse(c.anchors)
+
+    def test_benchmark_structure(self):
+        from check_answer import SIZES
+        from collections import Counter
+        data = Path(__file__).with_name("verification_set.tsv").read_text().splitlines()
+        self.assertEqual([int(s.split("\t")[0]) for s in data],list(range(1,101)))
+        self.assertEqual(Counter(s.split("\t")[1] for s in data),SIZES)
+        self.assertEqual(len({s.split("\t")[3] for s in data}),100)

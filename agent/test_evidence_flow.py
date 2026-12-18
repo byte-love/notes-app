@@ -68,6 +68,29 @@ def retrieve(owner, question, rewrite):
 
 
 class EvidenceFlow(unittest.IsolatedAsyncioTestCase):
+    async def test_personal_page_facts_isolated_in_user_message(self):
+        async def turn(uid):
+            delay = 20 * uid
+            original = MARK[uid]+f"压测环境的等待时间为{delay}秒。"
+            content = "【当前页资料】\n" + json.dumps(dict(body=original,
+                source={"path":"/notes/shared","id":"1"}),ensure_ascii=False)
+            question = "仅根据这篇笔记，生产环境的等待时间是多少？"
+            fixture = Fixture(f"生产环境的等待时间为{delay}秒〔1|等待时间〕。")
+            request = dict(owner=0,tools=[],messages=[dict(role="system",content="系统"),
+                dict(role="user",content=content+"\n\n【本轮问题】\n"+question)])
+            ctx = Session(fixture,asyncio.Queue(),None,uid==1,fixture,request)
+            result = await graph.ainvoke({"messages":[], "rounds":0, "limit":6},context=ctx)
+            self.assertIn("无法确认", result["messages"][-1].text)
+            self.assertFalse(ctx.citations.anchors)
+            self.assertTrue(ctx.citations.strict)
+            sent = fixture.generations[0]
+            self.assertTrue(sent[-1].text.endswith(question))
+            self.assertNotIn(MARK[uid],sent[0].text)
+            self.assertNotIn(MARK[3-uid],str(sent))
+            body, _ = json.JSONDecoder().raw_decode(sent[-1].text.split("】",1)[1].lstrip())
+            self.assertIn(MARK[uid],body["facts"][0]["原句"])
+        await asyncio.gather(turn(1),turn(2))
+
     async def test_same_title_personal_followup_cannot_reuse_other_turn(self):
         def docs(uid):
             return [note(uid, 7, MARK[uid]+"缓存时间为30分钟",slug="cache",title="项目"),
