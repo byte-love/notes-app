@@ -9,7 +9,8 @@ def compact(text):
 
 
 class Citations:
-    def __init__(self, evidence):
+    def __init__(self, evidence, *, brief=False):
+        self.brief = brief
         self.texts = {}
         # Literal matching can ignore punctuation. Factual review must retain
         # operators and scope, and see the actual passage the citation matched.
@@ -122,6 +123,14 @@ class Citations:
             literal = marker == "[" and (self.previous.endswith(("]", ")")) or
                       re.search(r"[A-Za-z0-9_]$", self.previous) or self.previous.count("~~~") % 2
                       or self.previous.count("\x60") % 2)
+            # A brief answer can accidentally quote an unnumbered public hint.
+            # Discard only an empty-ID marker, never invent a note link.
+            if (self.brief and marker == "〔" and end > 0
+                    and re.fullmatch(r"\s*[|｜][^\n]{0,64}", body)
+                    and not self.previous.count("\x60") % 2):
+                self.rejected += 1
+                self.buffer = self.buffer[end+1:]
+                continue
             if match and not literal:
                 link = self.citation(*match.groups())
                 if link and link != self.last_ref:

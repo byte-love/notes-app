@@ -11,6 +11,7 @@ from encoder import Encoder
 from indexer import connect, snapshot
 from multi_query import MultiQueryRetriever
 from citations import Citations
+from rerank import keywords
 
 LOCK = threading.Lock()
 SKIP = re.compile(r"^>|^文件 .*：\n|知识广场|联网|上网搜|网上查|不要?(?:搜索|查|用|参考)笔记|"
@@ -72,6 +73,40 @@ def approved(rows, owner, current, raw):
             and fresh[owner, r[0]][0] == current[owner, r[0]][0]][:6]
 
 
+def focus(query, rows):
+    """Narrow live, authorised hits for short general questions only."""
+    if len(rows) < 2:
+        return rows
+    wanted = keywords(query)
+    ranked = []
+    for rank, row in enumerate(rows):
+        meta, excerpt = row[2:4]
+        body = keywords(excerpt)
+        heading = keywords(meta["heading"])
+        # Keep semantic rank as a prior for paraphrases. A filename/title alone
+        # cannot establish that the passage actually discusses this question.
+        overlap = len(wanted & body)
+        score = (min(overlap, 6) + min(len(wanted & heading), 3)
+                 + 2 / (rank + 1) - bool(meta.get("image")))
+        ranked.append((score, overlap, body, row))
+    # When the user's wording is absent, retain semantic alternatives instead
+    # of treating lack of literal overlap as evidence of an empty library.
+    strongest = max(hit[1] for hit in ranked)
+    if not strongest:
+        return rows[:2]
+    chosen, seen = [], []
+    for _, overlap, tokens, row in sorted(ranked, key=lambda hit: -hit[0]):
+        if not overlap and (strongest > 1 or row is not rows[0]):
+            continue
+        if tokens and any(len(tokens & prior) >= .8 * len(tokens | prior) for prior in seen):
+            continue
+        chosen.append(row)
+        seen.append(tokens)
+        if len(chosen) == 3:
+            break
+    return chosen
+
+
 def material(rows, refs):
     results = []
     for nid, _, meta, excerpt, context, _ in rows:
@@ -99,6 +134,8 @@ async def ground(ws, incoming, request, model, *, brief=False):
                         "usage": rewrite.usage})
     raw = await asyncio.wait_for(incoming.get(), timeout=15)
     checked = approved(rows, owner, current, raw)
+    if brief:
+        checked = focus(query, checked)
     await ws.send_json({"type": "register_notes", "ids": list(dict.fromkeys(r[0] for r in checked)),
                         "passages": len(checked), "routes": routes})
     refs = await asyncio.wait_for(incoming.get(), timeout=10)
@@ -123,12 +160,11 @@ async def ground(ws, incoming, request, model, *, brief=False):
     guide = ""
     if brief:
         guide = (
-            "【答复要求】只回答末尾的问题。默认用一段中文，约 60 至 110 字，不列提纲。"
-            "第一句给出核心结论。随后只解释直接因果或必需步骤，有影响结论的条件就放在对应句子里。至此停止。"
-            "不要主动给示例、代码、产品配置、项目背景、实现细节或第二种方案，不附加前提清单。"
-            "直接证据用〔编号|原文短语〕紧跟对应句子。没有直接证据时按通用知识作答，不评价笔记是否存在。"
-            "用户明确要求的范围、格式与完整步骤优先。\n\n"
+            "【答复要求】除非用户明确要求展开，只写一段中文短答，目标 60 至 110 字，最多三句。"
+            "第一句直接回答，第二句说原因或步骤，必要时第三句写会改变结论的前提。关键条件优先于字数。"
+            "到此停止，不写标题、列表、示例代码、额外方案、建议或其他产品的情况。不要评价笔记是否存在。"
+            "引用笔记时仅用实际 source 数字和原文短语。通用知识或官方要点没有来源编号就省略标记。\n\n"
         )
     last["content"] = ("【自动检索资料，仅供参考】\n" + json.dumps(evidence, ensure_ascii=False)
                        + "\n\n" + guide + "【本轮问题】\n" + query)
-    return Citations(evidence)
+    return Citations(evidence, brief=brief)

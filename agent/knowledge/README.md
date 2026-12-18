@@ -15,7 +15,7 @@
 在 2.4 基础上，更新检索目录中的 grounding.py、multi_query.py 和 test_grounding.py、对话服务的 graph_service.py、测试服务单元与 Java 包。不需数据库迁移或新端口。测试站 notes-agent-dev 以 notes-rag-dev 身份通过私有套接字访问独立索引，查询连接默认只读。服务单元优先加载虚拟环境依赖，避免系统 typing_extensions 版本冲突。原有站内搜索、note_search_chunk 和页面不变。不要配置 NOTES_EMBEDDINGS_URL 来开启此索引。
 
 1. 仅 NOTES_RAG_DEV=1 时，在已有双向认证连接内执行检索。登录身份来自 Java。图片、显式引用页面、文件、部分闲聊与操作请求不预检索。其余问题按问句标记与技术词规则判断，最多 512 字。原工具仍可按需补查。改写使用本轮选择的模型，单独计入用量，无工具、重试和历史消息。改写失败保留原问题。检索串行执行，等待超过 5 秒或本地检索故障则回到原有流程。
-2. 2.4 取同一账号最多 10 个候选。verify_notes 由 Java 只读查询 notes_test 当前未删除且非目录的本人记录，限定候选编号。RagEvidence.java 的字段、时间表示和排序必须与 snapshot.sql 一致。Python 用 indexer.snapshot 重算版本，正文、注释、标签等任一变化都丢弃旧片段。最多使用 6 个通过验证的结果。完整复核记录只在本机处理，提交模型的资料只有选中片段的有限上下文、标题、章节、slug 和来源编号。
+2. 2.4 取同一账号最多 10 个候选。verify_notes 由 Java 只读查询 notes_test 当前未删除且非目录的本人记录，限定候选编号。RagEvidence.java 的字段、时间表示和排序必须与 snapshot.sql 一致。Python 用 indexer.snapshot 重算版本，正文、注释、标签等任一变化都丢弃旧片段。最多使用 6 个通过验证的结果。通用简答在注册来源前再按原问题与正文、章节标题的词项重合度、已有排序和图片来源筛选，降低图片权重，去除高度重合的摘录，保留最多 3 段及相应原始上下文。没有正文关键词重合时保留原排序前 2 段，以免漏掉同义改写。该方法不判定笔记本身的真伪。完整复核记录只在本机处理，提交模型的资料只有选中片段的有限上下文、标题、章节、slug 和来源编号。
 3. register_notes 由 Java 根据刚才复核通过的记录分配来源编号和原文路径。这两种事件不开放给模型。回复后按正文独立编号过滤笔记链接，包含工具补查的笔记。沿用已有参考来源组件，不改变前端。日志仅统计检索路数、通过复核的片段数、候选来源数和模型轮次。无文字的截图不会被识别。
 4. 在测试站检索环境运行 python -B -m unittest test_grounding test_index test_ranking test_rerank test_multi_query，再用站内助手逐题核验。临时回退时关闭 NOTES_RAG_DEV 并仅重启 notes-agent-dev。需要完整回退时恢复旧服务单元、Python 文件和开发包。定时索引与原有助手工具可独立工作。
 

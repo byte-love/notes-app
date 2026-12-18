@@ -245,18 +245,28 @@ def decision(reply, draft, evidence):
 
 
 RISK = re.compile(
-    r"必须|必需|必要条件|每次|前提|只需|仅需|都要|均需|补充|另外|否则|唯一|总是|一律|才能|就能|无法|"
-    r"一定|必然|绝对|只能|永远|始终|保证|只要|所有|全部|完全|不会|不可能|默认|至少|最多|阈值|版本|"
-    r"隔离|事务|并发|幂等|扣款|死锁|丢失|身份|令牌|安全|权限|过期时间|密钥|加密|一致性|"
-    r"\d+\s*(?:ms|秒|%|字节|个节点|MB|KB)|[<>≤≥]=?\s*\d|(?:JDK|Java|MySQL|Redis)\s*\d", re.I)
+    r"必须|必需|必要条件|每次|前提|只需|仅需|都要|均需|补充|另外|否则|唯一|总是|一律|才能|"
+    r"一定|必然|绝对|只能|永远|始终|保证|只要|所有|完全|不会|不可能|默认|至少|最多|阈值|版本|"
+    r"隔离|事务|并发|幂等|扣款|死锁|丢失|身份|令牌|安全|权限|授权|过期时间|密钥|加密|一致性|"
+    r"除非|例外|反之|取决于|仅当|仅限|只在|(?:仅|只)(?:有|保存|包含|能)|"
+    r"达到|超过|低于|兼容|回滚|失效|竞态|重试|超时|多线程|原子性|"
+    r"\d+\.\d+|\d+\s*(?:ms|秒|%|字节|个节点|MB|KB)|[<>≤≥]=?\s*\d|(?:JDK|Java|MySQL|Redis)\s*\d", re.I)
+CONDITIONAL = re.compile(r"当|若|如果|而且|但|则|除|条件|限制|例如|比如|情况下|先.{1,16}再|失败|成功")
+
+
+def review_reason(question, draft, citations):
+    if citations and (citations.rejected or citations.image_cited):
+        return "citation"
+    text = question + "\n" + REFERENCE.sub("", draft)
+    if RISK.search(text):
+        return "risk"
+    if len(CONDITIONAL.findall(text)) >= 2 or len(claims(draft)) >= 8 or len(draft) > 180:
+        return "complex"
+    return None
 
 
 def needs_review(question, draft, citations):
-    text = question + "\n" + draft
-    return bool(len(draft) > 100 or len(claims(draft)) >= 3
-                or re.search(r"例如|比如|举个|此外|反之|除非|例外|(?:仅|只)(?:有|保存|包含|能)|从而|就会|都能|均可|需要|应当", draft)
-                or RISK.search(text) or review_references(question, draft)
-                or (citations and (citations.rejected or citations.image_cited)))
+    return review_reason(question, draft, citations) is not None
 
 
 async def verify(model, question, draft, citations):

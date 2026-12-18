@@ -100,3 +100,21 @@ class ReadingTest(unittest.IsolatedAsyncioTestCase):
         args, kw = model.ainvoke.call_args
         self.assertIn("真实类别",json.loads(args[0][1][1])["evidence"]["P1"])
         self.assertEqual(kw["extra_body"]["thinking"]["type"], "disabled")
+
+    def test_simple_explanations_are_not_high_risk_just_for_length(self):
+        draft = "栈按后进先出读取，队列按先进先出读取，二者的访问顺序不同。"
+        self.assertFalse(needs_review("什么是栈和队列？",draft,None))
+        self.assertFalse(needs_review("ThreadLocal 是什么？","不同线程有各自的变量副本。",None))
+        for question, answer in [
+            ("处理需要满足两个条件，是否有例外？","有。"),
+            ("软件 3.2 兼容吗？","可以。"),
+            ("资源何时释放？","仅当计数达到 8 时释放。"),
+            ("恢复流程","先重放写入，随后写入（含时间，版本号）；检查状态。"),
+            ("如何撤销授权？","按设置操作。")]:
+            self.assertTrue(needs_review(question,answer,None),question)
+        self.assertTrue(needs_review("栈","后进先出",SimpleNamespace(rejected=0,image_cited=True)))
+
+    def test_generation_uses_only_matching_local_constraints(self):
+        self.assertTrue(any("有效期" in row for row in references("分布式锁的限制")))
+        self.assertFalse(any("MySQL" in row for row in references("Redis 有序集合全表扫描")))
+        self.assertFalse(references("今天天气怎样"))

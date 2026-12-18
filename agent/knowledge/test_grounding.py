@@ -51,3 +51,33 @@ class Grounding(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("【答复要求】", req["messages"][1]["content"])
         self.assertIn('"source": "1"', req["messages"][1]["content"])
         self.assertNotIn("owner_id", req["messages"][1]["content"])
+
+    def test_brief_ranks_direct_hits_and_preserves_context(self):
+        from grounding import focus
+        def row(i, heading, text, **meta):
+            return (i,0,dict(title="例子",slug=str(i),heading=heading,**meta),text,text+"。但只限默认配置。",1)
+        weak = row(1,"周报","下周开会")
+        direct = row(2,"连接池回收","连接池回收时检查空闲时间")
+        scan = row(3,"连接池回收","连接池回收时检查空闲时间",image="p.jpg")
+        other = row(4,"软件","常用快捷键")
+        rows = [weak,scan,other,direct]
+        chosen = focus("连接池怎么回收？",rows)
+        self.assertIs(chosen[0],direct)
+        self.assertNotIn(weak, chosen)
+        self.assertNotIn(scan, chosen)
+        self.assertNotIn(other, chosen)
+        self.assertIn("默认配置",material(chosen,{"2":"8"})[0]["text"])
+        self.assertEqual(len(rows),4)
+        self.assertEqual(focus("什么时候释放资源？", [weak]),[weak])
+        self.assertEqual(focus("空",[]),[])
+
+    async def test_filter_runs_after_owner_and_revision_check(self):
+        ws, incoming = AsyncMock(), Queue()
+        incoming.put_nowait([json.dumps(self.note),json.dumps(note(2, 4,"连接池的秘密"))])
+        incoming.put_nowait({"2":"1","4":"2"})
+        request = dict(owner=1,messages=[{"content":"系统"},{"content":"连接池是什么？"}])
+        foreign = (4,0,dict(title="连接池",slug="x",heading="连接池"),"连接池的秘密","",1)
+        with patch("grounding.retrieve",return_value=([foreign,self.row],source(self.note),3)):
+            await ground(ws,incoming,request,Mock(),brief=True)
+        self.assertEqual(ws.send_json.await_args.args[0]["ids"], [2])
+        self.assertNotIn("秘密",str(request))

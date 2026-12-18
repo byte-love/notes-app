@@ -67,12 +67,10 @@ SOURCES = (
 
 
 def references(text):
-    return [f"{scope}　{note}" for pattern, scope, note, _ in SOURCES
-            if re.search(pattern, text, re.I)][:3]
+    # Only the question may select public context before the first answer.
+    return review_references(text, "")[:3]
 
 
-# Additional constraints for the verifier only. Keep the initial answer prompt
-# stable so the review can be measured independently of generation.
 REVIEW_SOURCES = (
     (r"分布式锁|锁租约|锁过期|锁续期", "Redis 锁",
      "互斥只在锁有效期内成立，任务超时要安全续期或停止。释放时校验持有者，不能单凭加锁保证恰好执行一次。",
