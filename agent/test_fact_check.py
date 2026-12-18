@@ -489,3 +489,95 @@ class EvidenceAudit(unittest.IsolatedAsyncioTestCase):
         from fact_check import audit_units
         units = audit_units("查询余额[1]，支付结果[2]。",{"P1":"支付失败","N1":"余额","N2":"支付","P2":"网络带宽"})
         self.assertEqual([u[1] for u in units],[["P1","N1"],["P1","N2"]])
+
+
+class LocalCorrections(unittest.IsolatedAsyncioTestCase):
+    def test_indexed_facts_are_not_positional(self):
+        draft = "服务使用缓存[1]，写入队列[2]。"
+        sources = {"N1":"服务使用缓存", "N2":"写入队列"}
+        verdict = response("none", facts={"1.2":"+N2", "1.1":"+N1"})
+        self.assertEqual(decision(verdict, draft, sources), (draft, "keep"))
+        for facts in [{"1.2":"+N1", "1.1":"+N2"}, {"1.2":"?"}, {"1.1":"?", "1.3":"?"},
+                      {"1.1":"?", "1":["?","?"]}, {"1.1":"?", "1.2":"+P9"}]:
+            with self.assertRaises(ValueError):
+                decision(response("none", facts=facts), draft, sources)
+
+    def test_public_patch_preserves_context_and_citations(self):
+        draft = "扣款请求携带幂等键[1]，重复请求都可直接返回原结果。"
+        sources = {"P1":"幂等　重复请求遇到处理中状态不能当作已经完成。", "N1":"请求携带幂等键"}
+        marks = {"1.1":"+N1", "1.2":"-P1"}
+        patch = "重复请求若遇到处理中状态，不能当作已完成"
+        answer = decision(response("P1", {"2": patch}, facts=marks), draft, sources)
+        self.assertEqual(answer, ("扣款请求携带幂等键[1]，"+patch+"。", "fact"))
+        for bad in [{"1":patch}, {"2":patch+"[1]"}, {"2":"重复请求已完成 999 次"},
+                    {"2":"重复请求执行 discardPayment()"}, {"2":"重复请求若遇到处理中状态就退款"},
+                    {"2":"重复请求已完成。再执行重试。"}, {"2":" "}, {"2":["错误格式"]}]:
+            with self.assertRaises(ValueError):
+                decision(response("P1", bad, facts=marks), draft, sources)
+
+    def test_allow_public_connectives_but_not_new_facts(self):
+        draft = "反射调用私有方法必须调用 setAccessible。"
+        evidence = {"P1":"反射　调用者已有权限时不需要强制开放访问。"}
+        fixed = "反射调用私有方法时，调用者已有权限则不需要强制开放访问。"
+        self.assertEqual(decision(response("P1",fixed), draft, evidence), (fixed,"fact"))
+        with self.assertRaises(ValueError):
+            decision(response("P1", fixed+"另外可以绕过认证"), draft, evidence)
+
+    def test_private_patch_cannot_use_neighbouring_note(self):
+        draft = "甲系统缓存结果[1]，乙系统缓存消息[2]。"
+        sources = {"N1":"甲系统缓存结果", "N2":"乙系统暂存消息"}
+        marks = {"1.1":"+N1", "1.2":"-N2"}
+        for kind, patch in [("N2",{"1":"甲系统暂存消息[1]"}), ("N1",{"2":"乙系统暂存结果[2]"}),
+                            ("N2",{"2":"乙系统暂存消息[1]"})]:
+            with self.assertRaises(ValueError):
+                decision(response(kind, patch, facts=marks), draft, sources)
+
+    def test_whole_replacement_must_not_remove_separate_step(self):
+        draft = "先查询订单状态，重复请求都可直接返回原结果。"
+        fact = "重复请求遇到处理中状态不能当作已经完成。"
+        for status in ["?", "+P1"]:
+            with self.assertRaisesRegex(ValueError, "preserve explanation"):
+                decision(response("P1", fact, facts={"1.1":status,"1.2":"-P1"}), draft, {"P1":"幂等　"+fact})
+
+    def test_do_not_drop_alternative_or_leave_an_orphan(self):
+        for draft in ["可以采用互斥加载或逻辑过期。逻辑过期会返回旧值并异步重建缓存。",
+                      "归档可用本地文件或远程服务。远程服务可以接收加密文件。",
+                      "可以在提交之前预处理。预处理会压缩文件。这样可以节省空间。"]:
+            sources = {"P1":"文件归档　逻辑过期、预处理和远程服务。"}
+            facts = {k+".1":("-P1" if k=="2" else "?") for k in claims(draft,whole=True)}
+            checks = {k:("drop" if k=="2" else "ok") for k in claims(draft,whole=True)}
+            with self.assertRaises(ValueError):
+                decision(response(checks=checks, edits={"2":""}, facts=facts), draft, sources)
+
+    def test_trim_does_not_lose_supported_tail(self):
+        core = "服务可以按顺序处理提交的文件"
+        draft = core+"，此外也提供异步处理。"
+        with self.assertRaises(ValueError):
+            decision(response("trim",core,facts={"1.1":"?", "1.2":"+P1"}), draft,
+                     {"P1":"说明　也提供异步处理。"})
+
+    def test_unrelated_categorical_statement_does_not_block_condition(self):
+        draft = "任务允许失败重试。读取外部文件必须有访问权限。"
+        fact = "任务重试受执行期限限制。"
+        reply = response("add:P1", fact, checks={"1":"add:P1","2":"ok"})
+        self.assertEqual(decision(reply, draft, {"P1":"调度　"+fact})[0],
+                         "任务允许失败重试。"+fact+"读取外部文件必须有访问权限。")
+
+    async def test_retry_identifies_exact_problem_not_private_correct_parts(self):
+        draft = "首条专属说明[1]。消息允许失败重试，任务重试永远成功。"
+        source = "调度　任务重试受执行期限限制。"
+        facts = {"1.1":"+N1", "2.1":"?", "2.2":"-P1"}
+        model = AsyncMock()
+        model.ainvoke.side_effect = [
+            response(checks={"1":"ok","2":"P1"}, edits={"2":"任务重试受执行期限限制"}, facts=facts),
+            response(checks={"2":"P1"}, edits={"2":{"2":"任务重试受执行期限限制"}},
+                     facts={"2.1":"?", "2.2":"-P1"})]
+        with unittest.mock.patch("fact_check.review_references", return_value=[source]):
+            result, meta = await verify(model,"任务失败怎么办？",draft,
+                                        SimpleNamespace(texts={"1":["首条专属说明"]}))
+        self.assertEqual(result,"首条专属说明[1]。消息允许失败重试，任务重试受执行期限限制。")
+        retry = json.loads(model.ainvoke.call_args.args[0][1][1])
+        self.assertEqual(retry["recheck"], {"2.2":"-P1"})
+        self.assertIn("2.2",retry["focus"])
+        self.assertNotIn("首条专属",str(retry))
+        self.assertEqual((meta["attempts"],meta["unresolved"]),(2,0))
