@@ -61,8 +61,12 @@ class Citations:
         self.rejected = 0
         for row in evidence:
             # A bare heading or Markdown image URL cannot verify a claim.
-            text = re.sub(r"(?m)^#{1,6} .*|!\[.*?\]\(.*?\)", "", row["text"])
-            self.add(row["source"], text)
+            text = row["text"]
+            if not row.get("code"):  # A fenced comment can start with "# ".
+                text = re.sub(r"(?m)^#{1,6} .*|!\[.*?\]\(.*?\)", "", text)
+            # Non-adjacent sentences are independent proof, even with the same source id.
+            for part in (text.splitlines() if row.get("separate") else [text]):
+                self.add(row["source"], part)
             if row.get("image"):
                 self.images.add((str(row["source"]), compact(text)))
         self.buffer = ""

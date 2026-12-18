@@ -106,3 +106,61 @@ class Grounding(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("其他账号", str(req))
         links.include_tools([dict(content=json.dumps({"source":{"id":"2","path":"/notes/x"},"body":"已授权正文"}))])
         self.assertEqual(links.feed("引用〔2|已授权正文〕",final=True), "引用[2]")
+
+    async def test_scoped_supplements_are_request_local(self):
+        from asyncio import gather
+        from personal_notes import Scope
+
+        async def run(owner, stale=False, registered=True):
+            mark = "甲组" if owner == 1 else "乙组"
+            other = "乙组" if owner == 1 else "甲组"
+            text = "缓存基础介绍。" + "常规文字。" * 500 + f"{mark}缓存更新时间为30秒。"
+            item = note(owner,2,text,title="说明",slug="same")
+            foreign = note(3-owner,2,other+"缓存存在保密条件。",title="说明",slug="same")
+            live = dict(item,body="缓存已修改为60秒。") if stale else item
+            q = Queue()
+            q.put_nowait(list(map(json.dumps,[foreign,live])))
+            q.put_nowait({"2":"1"} if registered else {})
+            req = dict(owner=owner,messages=[{"content":"系统"},{"content":"第二篇中缓存时间呢？"}])
+            links = await ground(AsyncMock(),q,req,Mock(),plan=Scope("缓存",slugs=("same",),follow=True))
+            self.assertNotIn(other,str(req))
+            self.assertNotIn(mark,req["messages"][0]["content"])
+            if stale or not registered:
+                self.assertFalse(links.slugs)
+                self.assertNotIn(mark,str(req))
+            else:
+                self.assertIn(mark+"缓存更新时间为30秒",req["messages"][-1]["content"])
+                self.assertEqual(links.citation("1",mark+"缓存更新时间"),"[1]")
+                self.assertFalse(links.citation("1",other+"缓存更新时间"))
+
+        def retrieve(owner, query, rewrite, *, plan):
+            mark = "甲组" if owner == 1 else "乙组"
+            text = "缓存基础介绍。" + "常规文字。" * 500 + f"{mark}缓存更新时间为30秒。"
+            item = note(owner,2,text,title="说明",slug="same")
+            row = (2,0,dict(title="说明",slug="same",heading=""),text[:7],text[:7],1)
+            return [row], source(item), 1
+        with patch("grounding.retrieve",side_effect=retrieve):
+            await gather(run(1),run(2),run(1,stale=True),run(2,registered=False))
+
+    def test_scope_budget_and_nonmatching_identity(self):
+        from personal_notes import Scope
+        from grounding import complete_scoped
+        plan = Scope("线程",slugs=("same",))
+        body = "\n".join(f"线程池第{i}种策略，默认超时30秒。" for i in range(200))
+        item = note(1,2,body,title="标题",slug="same")
+        base = dict(source="1",text="线程介绍",slug="same",title="标题",image=None)
+        def run(doc=item, ref="1", rows=None):
+            return complete_scoped(rows or [base,base],{2:doc},{"2":ref},1,plan,"具体数值")
+        result = run()
+        self.assertEqual(len(result),2)
+        self.assertLessEqual(len(result[1]["text"]),1200)
+        self.assertLessEqual(len(result[1]["text"].splitlines()),24)
+        self.assertNotIn("第199种",str(result))
+        self.assertEqual(run(ref="2"),[base])
+        for changed in ({"owner_id":7},{"id":3},{"slug":"other"}):
+            self.assertEqual(run(dict(item,**changed)),[base])
+        rows = [dict(base,text=str(i)*1500) for i in range(6)]
+        self.assertEqual(run(rows=rows),rows)
+        ocr = dict(base,image="picture")
+        self.assertEqual(run(rows=[ocr]),[ocr])
+        self.assertEqual(complete_scoped([base],{2:item},{"2":"1"},1,Scope("线程"),"线程"),[base])

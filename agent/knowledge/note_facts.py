@@ -87,12 +87,13 @@ def measures(s):
 def extract(text, query, limit=1):
     """Short verbatim hints only, selected after authorisation, never for logging."""
     focus = set(terms(query[:320])) - IGNORED
+    one_char = len(query) == 1 and not query.isascii()
     ranked = []
     for raw in SENTENCE.split(text[:12000]):
         s = CLOSE.sub("",raw.strip())
         if not 6 <= len(s) <= 180 or s.startswith(("#","![","~~~","```")) or "://" in s:
             continue
-        relevant = len(focus & set(terms(s)))
+        relevant = int(query in s) if one_char else len(focus & set(terms(s)))
         if focus and not relevant:
             continue
         qualifiers = [m[0] for m in MODIFIER.finditer(s) if len(m[0]) >= 2]
@@ -276,3 +277,85 @@ def problem(clause, support, rejected, strict):
                 return "conflict"
     errors = [_issue(words,s) for _,lines in support for s in lines]
     return errors[0] if errors and all(errors) else ""
+
+
+# Only used for an explicitly scoped note that has already passed live checks.
+# Answering a short query in a long note can require evidence from several
+# sections, even when the highest ranked passages all mention the same topic.
+REQUEST_TERMS = IGNORED | set("引用 相关 有关 问题 分别 比较 对比 摘出 一下 总结 "
+                              "依据 描述 条件 参数 具体 场景 前提 限制 做法 内容".split())
+BREAK = re.compile(r"(?<=[。！？；])")
+NUMERIC_QUERY = re.compile(r"数值|数字|参数|量化|单位|多少|阈值|上限|下限|次数|时长|期限|指标")
+CONDITIONAL_QUERY = re.compile(r"限[制定]|前提|条件|适用|例外|场景|何时|情况下|对吗")
+
+
+SENSITIVE = re.compile(r"(?:access[_-]?key|api[_-]?key|secret|password|token|私钥|密码)\s*[=:：]|"
+                       r"-----BEGIN|\bBearer\s+|\bsk-[a-z0-9_-]{12,}", re.I)
+
+
+def _body_sentences(body):
+    fence = None
+    for line in body.splitlines():
+        line = line.strip()
+        if line.startswith(("```","~~~")):
+            if not fence:
+                fence = line[:3]
+            elif line.startswith(fence):
+                fence = None
+            continue
+        if (not fence and line.startswith(("#","![","<!--","|"))) or SENSITIVE.search(line):
+            continue
+        # Technical constraints often live in a comment or a code example.
+        # Keep the physical line intact and label it separately from prose.
+        parts = [line] if fence else BREAK.split(line)
+        for part in parts:
+            part = part.strip()
+            if 5 <= len(part) <= 320 and not re.search(r"!\[|://|<[^>]*>",part):
+                yield part, bool(fence)
+
+
+def extra_sentences(body, query, question, covered, budget):
+    """Find disjoint literal sentences. Never pull in a neighbouring note or rewrite a quote."""
+    phrase = normalize(query.strip())
+    if not phrase or budget < 5 or phrase in REQUEST_TERMS:
+        return []
+    literal = len(phrase) <= 48 and phrase in normalize(body)
+    if literal and phrase.isascii():
+        token = re.compile(r"(?<![a-z0-9])"+re.escape(phrase)+r"(?![a-z0-9])")
+        match = lambda text: bool(token.search(text))
+    elif literal:
+        match = lambda text: phrase in text
+    else:
+        # For a conversational question, require overlap with the question AND
+        # already selected evidence. Do not scan for uncorroborated new topics.
+        wanted = set(terms(query)) - REQUEST_TERMS
+        wanted.intersection_update(terms("\n".join(covered)))
+        if not wanted:
+            return []
+        match = lambda text: len(wanted.intersection(terms(text)))
+    numbers = NUMERIC_QUERY.search(question)
+    conditions = CONDITIONAL_QUERY.search(question)
+    best = 0
+    seen, ranked = set(), []
+    for pos,(line,code) in enumerate(_body_sentences(body)):
+        text = normalize(line)
+        score = int(match(text))
+        if not score:
+            continue
+        best = max(best,score)
+        if text in seen or any(line.rstrip("。！？；") in existing for existing in covered):
+            continue
+        seen.add(text)
+        priority = int(bool(numbers and VALUE.search(text))) + int(bool(
+            conditions and (CONDITION.search(text) or UNCERTAIN.search(text)
+                            or any(len(m[0]) > 1 for m in MODIFIER.finditer(text)))))
+        ranked.append((-score,-priority,pos,line,code))
+    chosen = []
+    for score,_,pos,line,code in sorted(ranked):
+        if -score < best or len(chosen) >= 24:
+            break
+        size = len(line) + (1 if chosen else 0)
+        if size <= budget:
+            chosen.append((pos,line,code))
+            budget -= size
+    return [(line,code) for _,line,code in sorted(chosen)]

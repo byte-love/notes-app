@@ -108,3 +108,50 @@ class Notes(unittest.TestCase):
         self.assertEqual([int(s.split("\t")[0]) for s in data],list(range(1,101)))
         self.assertEqual(Counter(s.split("\t")[1] for s in data),SIZES)
         self.assertEqual(len({s.split("\t")[3] for s in data}),100)
+
+    def test_extra_sentences_are_verbatim_unique_and_within_budget(self):
+        from note_facts import extra_sentences
+        from personal_notes import scope
+        plan = scope([dict(role="user",content="笔记《并发》中关于锁的记录是什么？")])
+        self.assertEqual(plan.query,"锁")
+        self.assertIn("互斥锁", scope([dict(role="user",content="笔记《并发》里互斥锁能重入，对吗？")]).query)
+        first = "锁的租约不会自动续期。"
+        line = "锁的租约默认只有10秒。"
+        ignored = "## 锁的配置\n~~~text\n示例代码语句。\n~~~\n![锁的图片](https://example.org)"
+        body = first + "\n" + ignored + "\n" + line + line
+        self.assertEqual(extra_sentences(body,plan.query,"几秒？",[first],len(line)),[(line,False)])
+        self.assertEqual(extra_sentences(body,plan.query,"几秒？",[first],len(line)-1),[])
+        self.assertFalse(extra_sentences(body,plan.query,"几秒？",[body],1000))
+
+    def test_latin_aliases_and_numbers(self):
+        from note_facts import extra_sentences
+        a = "Redis 采用手动清理策略。"
+        b = "redis 超时限制为20秒。"
+        c = "Redistribution 不应当作为命中。"
+        self.assertEqual(extra_sentences(a+b+c,"REDIS","具体数值",[],len(b)),[(b,False)])
+        self.assertEqual(extra_sentences(a+b+c,"Redis","简述",[],90),[(a,False),(b,False)])
+        self.assertFalse(extra_sentences(c,"Redis","简述",[],90))
+
+    def test_fragment_check_does_not_join_two_non_adjacent_quotes(self):
+        row = dict(source="1",text="缓存发生穿透。\n超时会返回错误。",separate=True)
+        c = Citations([row],personal=True)
+        self.assertFalse(c.citation("1","穿透超时"))
+        self.assertFalse(c.anchors)
+        self.assertEqual(c.citation("1","超时会返回错误"),"[1]")
+
+    def test_context_and_question_both_constrain_fallback(self):
+        from note_facts import extra_sentences
+        body = "日志索引定时刷新。缓存到期后失效。"
+        self.assertEqual(extra_sentences(body,"文档里的缓存怎么更新？","解释",["已有缓存策略"],200),
+                         [("缓存到期后失效。",False)])
+        self.assertFalse(extra_sentences(body,"之前的笔记怎么处理","解释",["已有缓存策略"],200))
+
+    def test_code_comments_are_distinguished_from_prose(self):
+        from note_facts import extra_sentences
+        body = "~~~java\n// 连接池超时设为30秒。\npassword=示例连接池口令\n~~~\n连接池超时由环境决定。"
+        self.assertEqual(extra_sentences(body,"连接池","配置",[],160),
+                         [("// 连接池超时设为30秒。",True),("连接池超时由环境决定。",False)])
+        comment = dict(source="1",text="# 连接池设置默认时长。",separate=True)
+        self.assertFalse(Citations([comment]).citation("1","连接池设置"))
+        self.assertEqual(Citations([dict(comment,code=True)]).citation("1","连接池设置"),"[1]")
+        self.assertEqual(extract("关于互斥锁的租约期限。","锁")[0]["原句"],"关于互斥锁的租约期限")
