@@ -147,14 +147,16 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_repair_coverage_once_and_count_both_calls(self):
         model = AsyncMock()
-        model.ainvoke.side_effect = [response("none"), response(checks={"1":"scope","2":"ok"})]
+        model.ainvoke.side_effect = [response("none", checks={"2":"ok"}), response()]
         tail = "必须先取得访问权限。"
         answer, meta = await verify(model, "问题", DRAFT+tail, None)
         self.assertEqual(answer, FIXED+tail)
         self.assertEqual(meta["claims"], 2)
         self.assertEqual(meta["attempts"], 2)
         self.assertEqual(meta["usage"], dict(prompt_tokens=80, completion_tokens=24, total_tokens=104))
-        self.assertIn("repair", model.ainvoke.call_args.args[0][1][1])
+        repair = json.loads(model.ainvoke.call_args.args[0][1][1])
+        self.assertEqual(repair["draft"], {"1":DRAFT})
+        self.assertEqual(list(repair["repair"]), ["1"])
 
     async def test_http_errors_not_retried(self):
         model = AsyncMock()
@@ -174,3 +176,70 @@ class ReviewTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((answer, meta["action"]), (DRAFT, "fallback"))
         self.assertEqual(model.ainvoke.await_count, 2)
         self.assertEqual(meta["usage"]["total_tokens"], 104)
+
+    async def test_selective_retry_keeps_valid_edit_and_filters_evidence(self):
+        model = AsyncMock()
+        tail = "这个任务必须每次启动[2]。"
+        fix = "这个任务通常每次启动[2]。"
+        model.ainvoke.side_effect = [
+            response(checks={"1":"scope","2":"N2"}, edits={"1":FIXED,"2":"执行 resetAll()。"}),
+            response(checks={"2":"scope"}, edits={"2":fix})]
+        docs = SimpleNamespace(texts={"1":["本句之外的资料"], "2":["只读资料"]})
+        result, meta = await verify(model, "问题", DRAFT+tail, docs)
+        retry = json.loads(model.ainvoke.call_args.args[0][1][1])
+        self.assertEqual(retry["draft"], {"2":tail})
+        self.assertEqual(retry["evidence"], {"N2":"只读资料"})
+        self.assertNotIn(FIXED, str(retry))
+        self.assertEqual(result, FIXED+fix)
+        self.assertEqual((meta["rechecked"], meta["unresolved"]), (1,0))
+        self.assertEqual(meta["usage"]["total_tokens"],104)
+
+    async def test_partial_survives_timeout_invalid_and_out_of_scope_repair(self):
+        tail = "第二条信息一定会生效。"
+        for retry in [asyncio.TimeoutError(), response("drop", ""), response("none"),
+                      response(checks={"1":"ok","2":"scope"}, edits={"2":tail+"额外 500 字节"})]:
+            model = AsyncMock()
+            model.ainvoke.side_effect = [response(), retry]
+            text, meta = await verify(model, "问题", DRAFT+tail, None)
+            self.assertEqual(text, FIXED+tail)
+            self.assertEqual((meta["action"], meta["unresolved"]), ("scope",1))
+            self.assertEqual(meta["usage"]["total_tokens"],52 if isinstance(retry,Exception) else 104)
+
+    async def test_missing_condition_prompt_and_grounded_fix(self):
+        model = AsyncMock()
+        draft = "缓存写入支持回滚。"
+        source = "存储引擎　仅当开启日志时缓存写入支持回滚。"
+        fixed = "仅当开启日志时缓存写入支持回滚。"
+        model.ainvoke.return_value = response("P1",fixed)
+        with unittest.mock.patch("fact_check.review_references",return_value=[source]):
+            result, meta = await verify(model,"缓存写入何时支持回滚？",draft,None)
+        self.assertEqual(result,fixed)
+        self.assertEqual(meta["action"],"fact")
+        self.assertEqual(json.loads(model.ainvoke.call_args.args[0][1][1])["constraints"],{"1":["P1"]})
+
+    async def test_bad_structure_cannot_change_accepted_claims(self):
+        model = AsyncMock()
+        tail = "只有达到标准时才允许提交。"
+        msg = response()
+        msg.text = '{"checks":{"1":"ok"},"edits":[]}'
+        model.ainvoke.side_effect = [response(),msg]
+        text, meta = await verify(model,"问题", DRAFT+tail, None)
+        self.assertEqual(text,FIXED+tail)
+        self.assertEqual(meta["unresolved"],1)
+
+    async def test_thin_hedge_on_threshold_needs_evidence(self):
+        model = AsyncMock()
+        draft = "数据达到 10 条时开始处理。"
+        fixed = "数据超过 10 条时开始处理。"
+        model.ainvoke.side_effect = [response("scope","通常"+draft), response("P1",fixed)]
+        with unittest.mock.patch("fact_check.review_references",return_value=["任务调度　"+fixed]):
+            text, meta = await verify(model, "数据何时开始处理？", draft, None)
+        self.assertEqual((text,meta["rechecked"]), (fixed,1))
+
+    async def test_scope_repair_cannot_rewrite_prior_ok(self):
+        model = AsyncMock()
+        tail = "第二句话只是用来测试。"
+        model.ainvoke.side_effect = [response("none"),response(checks={"1":"scope","2":"ok"})]
+        text, meta = await verify(model,"问题",DRAFT+tail,None)
+        self.assertEqual((text,meta["action"]), (DRAFT+tail,"keep"))
+        self.assertEqual(json.loads(model.ainvoke.call_args.args[0][1][1])["draft"], {"2":tail})
