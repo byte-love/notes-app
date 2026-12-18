@@ -73,11 +73,13 @@ def approved(rows, owner, current, raw):
             and fresh[owner, r[0]][0] == current[owner, r[0]][0]][:6]
 
 
-def focus(query, rows):
+def focus(query, rows, public_facts=()):
     """Narrow live, authorised hits for short general questions only."""
-    if len(rows) < 2:
+    if not rows or (len(rows) == 1 and not public_facts):
         return rows
     wanted = keywords(query)
+    platforms = {"java", "redis", "mysql", "innodb", "spring", "http", "rabbitmq", "kubernetes"}
+    related = keywords("\n".join(public_facts)) - platforms
     ranked = []
     for rank, row in enumerate(rows):
         meta, excerpt = row[2:4]
@@ -86,14 +88,16 @@ def focus(query, rows):
         # Keep semantic rank as a prior for paraphrases. A filename/title alone
         # cannot establish that the passage actually discusses this question.
         overlap = len(wanted & body)
+        if related and not ((wanted & body) - platforms) and len(body & related) < 2:
+            continue
         score = (min(overlap, 6) + min(len(wanted & heading), 3)
                  + 2 / (rank + 1) - bool(meta.get("image")))
         ranked.append((score, overlap, body, row))
     # When the user's wording is absent, retain semantic alternatives instead
     # of treating lack of literal overlap as evidence of an empty library.
-    strongest = max(hit[1] for hit in ranked)
+    strongest = max((hit[1] for hit in ranked), default=0)
     if not strongest:
-        return rows[:2]
+        return [hit[3] for hit in ranked[:2]]
     chosen, seen = [], []
     for _, overlap, tokens, row in sorted(ranked, key=lambda hit: -hit[0]):
         if not overlap and (strongest > 1 or row is not rows[0]):
@@ -117,7 +121,7 @@ def material(rows, refs):
     return results
 
 
-async def ground(ws, incoming, request, model, *, brief=False):
+async def ground(ws, incoming, request, model, *, brief=False, public_facts=()):
     owner = request["owner"]
     last = request["messages"][-1]
     query = last["content"]
@@ -135,13 +139,15 @@ async def ground(ws, incoming, request, model, *, brief=False):
     raw = await asyncio.wait_for(incoming.get(), timeout=15)
     checked = approved(rows, owner, current, raw)
     if brief:
-        checked = focus(query, checked)
+        checked = focus(query, checked, public_facts)
     await ws.send_json({"type": "register_notes", "ids": list(dict.fromkeys(r[0] for r in checked)),
                         "passages": len(checked), "routes": routes})
     refs = await asyncio.wait_for(incoming.get(), timeout=10)
     evidence = material(checked, refs)
     if not evidence:
-        return
+        # Public material has no note IDs. Only a later authorised tool result
+        # can supply one when the private search returned nothing.
+        return Citations([], brief=brief) if public_facts else None
     attribution = ("通用知识直接解释，不要求额外写一段补充，只在有直接证据时引用。" if brief else
                    "无依据时用‘补充’标出通用知识，不附无关引用。")
     request["messages"][0]["content"] += (
@@ -150,8 +156,8 @@ async def ground(ws, incoming, request, model, *, brief=False):
         "编号用该段 source 的数字，短语逐字摘自同一段 text，选能说明结论的连续4至24字。"
         "不要使用普通方括号标注、目录标题、无关类比或网址，不单列来源。只引用直接支持答案的内容。"
         "image 非空的是图中文字，可能识别有误。笔记也可能出错，不照搬错误。"
-        "先在心中独立核对机制、适用条件、顺序和例外，再结合证据作答。区分项目约定与通用规则。"
-        "简单知识问答只讲结论、关键机制和必要限制，用两到四句，通常不超过150字，不主动扩展其他考点或追问。"
+        "结合直接证据核对机制、适用条件、顺序和例外。区分项目约定与通用规则。"
+        "简单知识问答只讲结论、关键机制和必要限制，不主动扩展其他考点或追问。"
         "复杂问题或明确要求详解时按需展开。严禁凭空补全参数、阈值、API、项目事实。"
         "已有材料足够时直接答。通用知识提问无需补搜。" + attribution +
         "用户要求查找具体笔记或限定仅据笔记时，必要时读原文，仍无依据则说明缺失。")

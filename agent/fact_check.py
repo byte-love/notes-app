@@ -746,6 +746,43 @@ def needs_review(question, draft, citations):
     return high_risk(question, draft, citations)
 
 
+_EXTRA = re.compile(r"^(?:额外补充|补充(?:一句|一点|说明)?|顺便(?:说一下|一提)?|另外|此外|附带一提)[，,：:]\s*")
+_GUARANTEE = re.compile(r"一定|必然|绝对|总是|永远|一律|唯一|只能|必须|保证|全部|所有|每次都")
+
+
+def guard_supplements(question, text, public_facts):
+    """Omit only a detached, ungrounded extra in a complete public short answer.
+
+    No free-form rewrites. Require a grounded core, a separate final sentence
+    explicitly marked as an aside and a new literal or unsupported guarantee.
+    """
+    if (not public_facts or len(text) > 1200 or UNSAFE.search(text)
+            or re.search(r"[\n\x60#]|~~~|\*\*|^\s*\*", text)
+            or re.search(r"补充|另外|还有|顺便|举例|注意|建议", question)):
+        return text
+    parts = claims(text, whole=True)
+    if len(parts) < 2:
+        return text
+    key = str(len(parts))
+    last = parts[key]
+    prefix = _EXTRA.match(last.lstrip())
+    core = text[:-len(last)].rstrip()
+    if not prefix or not core.endswith("。") or len(core) < 10 or DANGLING.search(core):
+        return text
+    body = last.lstrip()[prefix.end():].rstrip("。 ")
+    if (not body or REFERENCE.search(last) or CONDITION.search(body) or essential(parts, key, body)
+            or re.search(r"不|未|非|无|但|除|可能|有时|通常|例如|比如|也可|也能|[，,：:？！]", body)):
+        return text
+    evidence = "\n".join(public_facts)
+    if len(terms(core) & terms(evidence)) < 2 or body in evidence:
+        return text
+    if len(terms(question) & terms(body)) >= 2:
+        return text
+    added = set(VALUE.findall(body)) - set(VALUE.findall(evidence + "\n" + question))
+    guarantee = _GUARANTEE.search(body) and len(terms(body) & terms(evidence)) < 2
+    return core if added or guarantee else text
+
+
 def repair_hint(error):
     """Tell the reviewer how to retry without sending the rejected output back."""
     if error in {"missing fact assessments", "invalid fact assessment"}:

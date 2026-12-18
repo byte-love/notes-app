@@ -81,3 +81,28 @@ class Grounding(unittest.IsolatedAsyncioTestCase):
             await ground(ws,incoming,request,Mock(),brief=True)
         self.assertEqual(ws.send_json.await_args.args[0]["ids"], [2])
         self.assertNotIn("秘密",str(request))
+
+    def test_public_facts_can_support_a_paraphrase_but_not_an_unrelated_excerpt(self):
+        from grounding import focus
+        facts = ["Kubernetes 探测　就绪检查判断实例能否接收流量。"]
+        query = "K8s 的 readinessProbe 是什么？"
+        other = (*self.row[:3], "猫咪吃饭了", "", 1)
+        synonym = (*self.row[:3], "判断服务是否就绪并接收流量", "", 1)
+        self.assertEqual(focus(query, [other], facts), [])
+        self.assertEqual(focus(query, [other, synonym], facts), [synonym])
+        self.assertEqual(focus(query, [other]), [other])
+        same_platform = (*self.row[:3], "Redis 集群配置", "", 1)
+        self.assertEqual(focus("Redis 事务是什么？", [same_platform], ["Redis 事务　命令入队"]), [])
+
+    async def test_empty_approved_list_cannot_invent_a_note_id(self):
+        ws, incoming = AsyncMock(), Queue()
+        incoming.put_nowait([json.dumps(note(2, 2, "其他账号"))])
+        incoming.put_nowait({"2": "1"})
+        req = dict(owner=1, messages=[{"content":"规则"}, {"content":"什么是 Redis 事务？"}])
+        with patch("grounding.retrieve",return_value=([self.row], source(self.note), 3)):
+            links = await ground(ws,incoming,req,Mock(),brief=True,public_facts=("Redis 事务",))
+        self.assertEqual(ws.send_json.await_args.args[0]["ids"], [])
+        self.assertEqual(links.feed("回答〔1|其他账号〕",final=True), "回答")
+        self.assertNotIn("其他账号", str(req))
+        links.include_tools([dict(content=json.dumps({"source":{"id":"2","path":"/notes/x"},"body":"已授权正文"}))])
+        self.assertEqual(links.feed("引用〔2|已授权正文〕",final=True), "引用[2]")

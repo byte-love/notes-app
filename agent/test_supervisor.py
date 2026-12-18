@@ -73,6 +73,24 @@ class SupervisorTest(unittest.IsolatedAsyncioTestCase):
         for name in PROMPTS.keys() - {"knowledge"}:
             self.assertEqual(specialist_prompt(name, "只查我的笔记"), PROMPTS[name])
 
+    def test_public_lookup_keeps_scope_separate_from_answer_length(self):
+        from supervisor import public_question
+        for expert in PROMPTS.keys() - {"knowledge"}:
+            self.assertFalse(public_question(expert, "Redis 的持久化？"))
+        page = "【当前页资料】仅本账号可见的 SQL\n【本轮问题】"
+        for text in ("根据我的笔记讲解 Redis 锁", "这个项目中 Redis 怎么用？",
+                     "只根据原文核实 Redis 这段是否正确？", page + "解释 Redis",
+                     "【当前页资料】Redis 过期", "文件 note.txt：\nRedis 过期对吗？",
+                     "> Redis 锁\n真的吗？", "只按资料解释 Java 反射", None, []):
+            self.assertFalse(public_question("knowledge", text))
+            self.assertFalse(concise_knowledge("knowledge", text))
+        for text in ("分别比较 Java 两种方法", "我的笔记说 Redis 锁永不失效，对吗？"):
+            self.assertEqual(public_question("knowledge", text), text)
+            self.assertFalse(concise_knowledge("knowledge", text))
+        query = "Redis 的过期键会立即删除，这个说法对吗？"
+        self.assertEqual(public_question("knowledge", page + query), query)
+        self.assertIn("分别说明原文", specialist_prompt("knowledge", page + query))
+
     def test_tool_boundary(self):
         self.assertFalse(TOOLS["site"] | TOOLS["general"])
         self.assertEqual({k for k,v in TOOLS.items() if MANAGE & v}, {"notes"})

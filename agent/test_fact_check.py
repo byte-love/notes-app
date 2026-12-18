@@ -438,10 +438,10 @@ class EvidenceAudit(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             decision(response("none",facts={"1":["+N2","+N1"]}),text,docs)
 
-    def test_catalogue_does_not_change_draft(self):
+    def test_generation_shares_review_catalogue_without_draft(self):
         from authority import references, CHECK_ONLY
         self.assertTrue(all(url.startswith("https://") for *_,url in CHECK_ONLY))
-        self.assertFalse(references("Redis 事务"))
+        self.assertEqual(references("Redis 事务"), review_references("Redis 事务",""))
         self.assertTrue(review_references("Redis 事务",""))
         self.assertFalse(review_references("Redis 事务","InnoDB 当前读")[1:])
 

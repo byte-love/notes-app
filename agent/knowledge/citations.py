@@ -8,6 +8,21 @@ def compact(text):
     return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", text).casefold())
 
 
+def literal(text):
+    text = unicodedata.normalize("NFKC", text).casefold()
+    return re.sub(r"\s+", "", text).replace("≤", "<=").replace("≥", ">=").replace("≠", "!=")
+
+
+def literal_pattern(quote):
+    # For numeric or comparative anchor text, punctuation can reverse a claim.
+    text = literal(quote)
+    if not re.search(r"[\d<>=!%+]", text):
+        return None
+    left = r"(?<![\d.+-])" if text[0].isdigit() else ""
+    right = r"(?!\d|\.\d|%)" if text[-1].isdigit() else ""
+    return re.compile(left + re.escape(text) + right)
+
+
 class Citations:
     def __init__(self, evidence, *, brief=False):
         self.brief = brief
@@ -61,6 +76,7 @@ class Citations:
         if quote is not None:
             key = compact(quote)
             matches = [text for text in texts if 4 <= len(key) <= 32 and key in text]
+            pattern = literal_pattern(quote)
         else:
             # Some models use the old [n] format. Require a shared literal phrase.
             clause = re.split(r"[。！？\n]", self.previous.rstrip(" 。！？\n"))[-1]
@@ -68,18 +84,26 @@ class Citations:
             matches = [text for text in texts if any(words[i:i+5] in text for i in range(len(words)-4))]
             key = next((words[i:i+5] for i in range(len(words)-5, -1, -1)
                         if any(words[i:i+5] in text for text in matches)), "")
+            pattern = None
+        if pattern:
+            matches = [m for m in matches if any(pattern.search(literal(s)) for s in self.originals[ref, m])]
         if matches:
             selected = self.matched.setdefault(ref, [])
             for match in matches:
                 if len(selected) >= 2:
                     break
                 for raw in self.originals[(ref, match)]:
+                    if pattern and not pattern.search(literal(raw)):
+                        continue
                     # A compact match may come late in a long paragraph. Map it
                     # back to the original character offsets without stripping signs.
                     start = 0
                     if len(raw) > 500:
-                        target = max(0, match.find(key))
-                        offsets = [pos for pos, char in enumerate(raw) for _ in compact(char)]
+                        # If the same words occur with opposite signs, locate the
+                        # verified occurrence, not the first punctuation-free hit.
+                        target = pattern.search(literal(raw)).start() if pattern else max(0, match.find(key))
+                        normalize = literal if pattern else compact
+                        offsets = [pos for pos, char in enumerate(raw) for _ in normalize(char)]
                         if offsets:
                             start = min(len(raw)-500, max(0, offsets[min(target,len(offsets)-1)]-220))
                     snippet = raw[start:start+500]

@@ -17,6 +17,36 @@ from fact_check import needs_review, verify
 
 
 class ReadingTest(unittest.IsolatedAsyncioTestCase):
+    def test_operator_and_decimal_are_part_of_the_quote(self):
+        rows = [{"source":"1", "text":"长度限制 >= 8 且重试率是 1.5%"},
+                {"source":"1", "text":"长度限制 <= 8 且重试率是 1.5%"}]
+        for step in (1, 3, 200):
+            checker = Citations(rows)
+            text = "限制〔1|长度限制≥8〕〔1|长度限制<8〕。比例〔1|重试率是15%〕〔1|重试率是1〕"
+            out = "".join(checker.feed(text[i:i+step]) for i in range(0,len(text),step))
+            self.assertEqual(out + checker.feed("", final=True), "限制[1]。比例")
+            self.assertEqual(checker.matched["1"], [rows[0]["text"]])
+            self.assertEqual(checker.rejected, 3)
+        checker = Citations([dict(source="1", text=rows[1]["text"] + "前文" * 600 + rows[0]["text"])])
+        self.assertEqual(checker.feed("条件〔1|长度限制>=8〕", final=True), "条件[1]")
+        self.assertIn(">= 8", checker.matched["1"][0])
+        self.assertNotIn("<= 8", checker.matched["1"][0])
+
+    def test_guard_keeps_necessary_steps_limits_and_requested_details(self):
+        from fact_check import guard_supplements
+        query = "分布式锁能防止重复吗？"
+        facts = references(query)
+        core = "互斥只在锁有效期内成立，释放前应校验持有者。"
+        for tail in ("另外，所有客户端都必须每20秒重启。", "补充：永远只能使用某厂商。"):
+            text = core + tail
+            self.assertEqual(guard_supplements(query, text, facts), core)
+            self.assertEqual(guard_supplements(query + "请补充建议", text, facts), text)
+            self.assertEqual(guard_supplements(query, text, []), text)
+        for tail in ("另外，任务超时必须安全续期或停止。", "此外，如果超时则必须停止。",
+                     "另外，必须执行第二步。", "此外，必须按照规范[2]。", "此外，保证有效期的例外如下。",
+                     "另外，先写日志再重试三次。", "补充：必须用 \x60lock()\x60。", "另外，风险不一定消失。"):
+            self.assertEqual(guard_supplements(query, core + tail, facts), core + tail)
+
     def test_matched_excerpt_preserves_conditions(self):
         passage = "仅当长度 >= 8 且 x != 0 时触发。"
         citations = Citations([{"source":"1","text":"同篇无关的段落"},

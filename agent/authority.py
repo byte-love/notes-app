@@ -1,4 +1,4 @@
-"""Reviewed public documentation extracts (2026-12-18). Match locally, never send queries out."""
+"""Public documentation extracts for generation and review. Local matching only."""
 from collections import Counter
 import math
 import re
@@ -70,16 +70,21 @@ SOURCES = (
 
 
 def references(text):
-    # Only the question may select public context before the first answer.
-    found = []
-    for pattern, scope, note, _ in REVIEW_SOURCES + SOURCES:
-        if not re.search(pattern, text, re.I):
-            continue
-        if (scope.startswith("MySQL") and re.search(r"redis|有序集合", text, re.I)
-                and not re.search(r"mysql|innodb|sql", text, re.I)):
-            continue
-        found.append(f"{scope}　{note}")
-    return found[:3]
+    # Never rank the first answer against history, private excerpts or a draft.
+    return review_references(text, "")[:3]
+
+
+def guidance(rows):
+    """Render complete, bounded catalogue entries. Never interpolate user material here."""
+    if not rows:
+        return ""
+    return (
+        "\n【本地公开资料】仅限标题所指的技术和版本，没有笔记编号，未实时联网。"
+        "先排除不适用的资料。按所问逐项找直接依据，连同适用条件、例外一起读。"
+        "先给结论，再解释必要机制和边界。不要把‘可以’写成‘只能’，也不要从‘默认不触发’推出相反结果必然发生。"
+        "不把举例当保证，不从相邻主题推断额外细节。资料不足的部分说清不确定性，不猜具体值或唯一做法。"
+        "不输出核对过程或内部标记。\n" + "\n".join(rows)
+    )
 
 
 REVIEW_SOURCES = (
@@ -113,8 +118,7 @@ REVIEW_SOURCES = (
 )
 
 
-# Additional scope and edge cases used only by the verifier. Do not feed these
-# into the first answer or use questions from an evaluation set as patterns.
+# Historical group names keep the source identifiers stable for offline reports.
 CHECK_ONLY = (
     (r"\baof\b|appendonly|持久化.{0,8}文件", "Redis 7+ AOF",
      "Redis 7 起 AOF 可由基础文件和多份增量文件组成，清单记录当前使用的文件。文件名和存放目录取决于配置。",
@@ -155,7 +159,7 @@ CHECK_ONLY = (
 )
 
 
-# Public facts for review only. Topic patterns are independent of the test bank.
+# Topic patterns are independent of the test bank.
 REVIEW_GUIDES = (
     (r"缓存穿透|缓存击穿|缓存雪崩|负缓存|回源|热[点门].{0,8}(?:键|缓存)|缓存.{0,15}(?:并发|过期|失效|不存在)|cache[ -]?(?:miss|stampede)|请求合并", "缓存回源与降载",
      "缓存大量失效或不可用时，回源流量可能压垮后端。热点键失效后可合并并发请求，只让一个请求加载，其余等待。不存在的结果可短暂缓存，注意区分无数据与后端故障。",
@@ -306,8 +310,7 @@ REVIEW_GUIDES = (
      "https://redis.io/docs/latest/develop/data-types/sorted-sets/"),
 )
 
-# A broad hint that helps initial generation may be a poor source for a
-# specific correction. Qualify overloaded terms before ranking review pages.
+# Qualify overloaded terms for both stages.
 REVIEW_PATTERNS = {
     "MySQL 索引覆盖": r"回表|覆盖索引|索引覆盖|covering.?index",
     "MySQL 8.4 类型转换": r"隐式转换|类型转换|字符串.{0,16}(?:数字|数值)|索引失效",
@@ -320,13 +323,15 @@ ALIASES = {
     "Redis 紧凑编码": r"sorted.?set|(?:zset|有序集合).{0,10}紧凑编码",
     "Redis 持久化": r"redis.{0,12}(?:备份|快照|落盘|重放)",
     "Redis 锁": r"锁有效期|分布式互斥|锁租约|多(?:个)?(?:实例|服务).{0,16}(?:互斥|执行一次)|redlock",
-    "MySQL 8.4 锁": r"范围.{0,10}插入|索引区间|gap.?lock|临键",
-    "MySQL 8.4 一致性读": r"read.?committed|repeatable.?read|普通查询.{0,10}快照",
+    "MySQL 8.4 锁": r"范围.{0,10}插入|索引区间|gap.?lock|临键|更新锁|唯一(?:键|索引).{0,16}锁|锁.{0,12}唯一(?:键|索引)",
+    "MySQL 8.4 一致性读": r"读已提交|read.?committed|repeatable.?read|普通查询.{0,10}快照",
     "InnoDB 索引": r"主键.{0,10}叶子|clustered.?index",
     "MySQL 8.4 慢查询日志": r"long_query_time|min_examined_row_limit|耗时.{0,12}\bsql\b",
     "Java 21 ThreadLocal": r"线程.{0,12}(?:自己的变量|独立副本|局部变量)|thread.?local",
     "Java 21 线程池": r"threadpoolexecutor|队列.{0,8}满",
-    "Java 21 装箱": r"基本类型.{0,10}包装|integer\.valueof|unboxing",
+    "Java 21 装箱": r"基本类型.{0,10}包装|integer\.valueof|unboxing|(?:\bnull\b.{0,12}integer|integer.{0,12}\bnull\b).{0,15}\bint\b",
+    "Java 21 反射": r"类名.{0,15}方法|method\.invoke|trysetaccessible",
+    "Spring 代理": r"自调用|自身调用|同类调用|本类.{0,12}(?:事务|requires_new)|代理模式",
     "Java 21 序列化": r"java.{0,12}字节流|对象流",
     "Java 21 内存模型": r"happens.before|先行发生",
     "Spring 声明式回滚": r"checked.?exception|runtimeexception",
@@ -334,7 +339,7 @@ ALIASES = {
     "RFC 8725": r"令牌.{0,10}(?:身份|登录)|json web token",
     "RFC 9293": r"半关闭|time_wait|syn.?.?ack",
     "浏览器 CORS": r"不同源|预检|跨源|access-control-allow-origin",
-    "Kubernetes 探测": r"服务.{0,12}(?:可用|正常处理)|liveness|就绪检查",
+    "Kubernetes 探测": r"服务.{0,12}(?:可用|正常处理)|liveness|(?:readiness|startup).?probe|(?:就绪|存活|启动)(?:检查|探测|探针)",
     "scikit-learn KFold": r"轮流.{0,6}(?:验证|评估)|k.?折|分折|交叉检验",
     "scikit-learn confusion_matrix": r"类别.{0,6}(?:错|误)|假阳性|假阴性",
 }
@@ -380,15 +385,49 @@ def review_references(question, draft):
     q_terms = _tokens(q)
     d_terms = _tokens(d)
     redis = re.search(r"redis|有序集合|\bzset\b", q, re.ASCII)
-    mysql = re.search(r"mysql|innodb|\bsql\b", q, re.ASCII)
+    mysql = re.search(r"mysql|innodb", q)
+    sql = mysql or re.search(r"\bsql\b", q, re.ASCII)
+    postgres = re.search(r"postgres|\bpgsql\b", q, re.ASCII)
+    spring = re.search(r"spring|transactional|rollbackfor|受检异常|requires_new", q)
+    # A familiar keyword in a different stack (e.g. JavaScript finally) is
+    # insufficient. Keep explicit cross-technology comparisons eligible.
+    other_runtime = (re.search(r"\b(?:python\d*|go|golang|ruby|rust|php|javascript|typescript|js|node\.js|swift|dotnet)\b|c\+\+|c#", q, re.ASCII)
+                     and not re.search(r"\b(?:java\d*|jvm|jdk\d*|openjdk|kotlin|scala)\b", q, re.ASCII) and not spring)
+    other_broker = re.search(r"kafka|rocketmq|pulsar|activemq|redis.?streams?", q) and "rabbitmq" not in q
+    rc_only = (re.search(r"读已提交|read.?committed|\brc\b", q, re.ASCII)
+               and not re.search(r"可重复读|repeatable.?read|\brr\b", q, re.ASCII))
+    redis_versions = {int(v) for v in re.findall(r"redis\s*(?:版本|v)?\s*(\d{1,2})(?!\d)", q)}
     sentences = [s for s in re.split(r"[。；！？\n]", d) if s.strip()]
     candidates = []
     for title, row, topic, terms in _CATALOGUE:
-        if redis and not mysql and title.startswith(("MySQL", "InnoDB", "PostgreSQL")):
+        if redis and not sql and not postgres and title.startswith(("MySQL", "InnoDB", "PostgreSQL")):
             continue
-        if mysql and not redis and title.startswith("Redis"):
+        if (sql or postgres) and not redis and title.startswith("Redis"):
             continue
-        if mysql and title.startswith("PostgreSQL") and "postgres" not in q:
+        if postgres and not mysql and title.startswith(("MySQL", "InnoDB")):
+            continue
+        if mysql and not postgres and title.startswith("PostgreSQL"):
+            continue
+        if (redis or sql or postgres) and not spring and title.startswith("Spring"):
+            continue
+        if other_runtime and title.startswith(("Java ", "JVM ", "OpenJDK ", "Spring ")):
+            continue
+        if other_broker and title.startswith("RabbitMQ"):
+            continue
+        # An RR-only example cannot establish RC behaviour. Comparisons keep both.
+        if rc_only and title in {"InnoDB 8.4 隔离", "MySQL 8.4 锁"}:
+            continue
+        if title == "Redis 7+ AOF" and redis_versions and max(redis_versions) < 7:
+            continue
+        if title == "Redis 紧凑编码" and re.search(r"同分|分[值数]相同|排名", q) and not re.search(
+                r"编码|listpack|ziplist|紧凑|内存", q + d):
+            continue
+        if title == "RabbitMQ 确认" and re.search(r"死信|dead.?letter|\bdlx\b", q, re.ASCII) and not re.search(
+                r"确认|ack|confirm", q + d):
+            continue
+        if title == "USACO 滑动窗口" and re.search(r"限流|请求速率|rate.?limit", q):
+            continue
+        if title == "Redis 过期机制" and re.search(r"锁.{0,6}过期|锁租约", q) and "过期键" not in q + d:
             continue
         in_question = bool(topic.search(q))
         hits = {i for i, s in enumerate(sentences) if topic.search(s)}
@@ -397,7 +436,8 @@ def review_references(question, draft):
         # A rare term helps rank related pages but never admits a page by itself.
         q_score = sum(_WEIGHT[t] for t in sorted(terms & q_terms))
         d_score = sum(_WEIGHT[t] for t in sorted(terms & d_terms))
-        score = 40 * in_question + 8 * bool(hits) + min(10, q_score) + min(10, d_score / 2)
+        # Smooth saturation keeps specific scope matches ahead of broad topic ties.
+        score = 40 * in_question + 8 * bool(hits) + 10 * q_score / (10 + q_score) + min(10, d_score / 2)
         candidates.append((score, row, hits))
     result, covered = [], set()
     while candidates and len(result) < 4:

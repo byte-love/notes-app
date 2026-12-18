@@ -1,0 +1,100 @@
+缓存穿透	Redis 布隆过滤器
+缓存雪崩	缓存回源与降载
+缓存击穿	缓存回源与降载
+分布式锁	Redis 锁
+跳表	Redis 有序集合
+持久化	Redis 持久化
+幻读	MySQL 8.4 一致性读
+脏读	InnoDB 未提交读
+间隙锁	MySQL 8.4 锁
+乐观锁	DynamoDB 乐观锁
+最左前缀	MySQL 复合索引
+覆盖索引	MySQL 索引覆盖
+聚簇索引	InnoDB 索引
+B+树	PostgreSQL B 树页
+索引失效	MySQL 访问路径成本
+慢查询	MySQL 8.4 慢查询日志
+读写分离	MySQL 异步复制
+分库分表	Azure 数据分区
+死锁	Java 死锁
+线程池	Java 21 ThreadPoolExecutor
+ThreadLocal	Java 21 ThreadLocal
+双亲委派	Java ClassLoader
+垃圾回收	Java 可达性
+多态	Java 动态派发
+泛型	Java 泛型检查
+反射	Java Class 方法查找
+装箱	Java 21 装箱
+序列化	Java 21 序列化
+红黑树	OpenJDK 21 HashMap
+依赖注入	Spring 依赖注入
+事务传播	Spring 事务传播
+幂等	AWS 幂等状态
+延迟队列	RabbitMQ 到期投递
+消息丢失	RabbitMQ 可靠性
+限流	AWS API 限流
+熔断	Azure 熔断策略
+负载均衡	NGINX 负载均衡
+链路追踪	OpenTelemetry 链路
+健康检查	Kubernetes 探测
+三次握手	RFC 9293
+四次挥手	RFC 9293
+DNS	DNS RFC 1034
+跨域	浏览器 CORS
+JWT	RFC 8725
+滑动窗口	USACO 滑动窗口
+二分查找	二分查找
+动态规划	动态规划
+交叉验证	scikit-learn KFold
+混淆矩阵	scikit-learn confusion_matrix
+多智能体	LangChain 多智能体
+Redis 过期	Redis 过期机制
+Redis 写入	Redis SET 过期与覆盖
+Redis 事务	Redis 事务
+NULL 比较	MySQL NULL 比较
+COUNT	MySQL COUNT
+外连接	MySQL 外连接
+唯一索引	MySQL 可空唯一索引
+Java 字符串	Java String.equals
+可见性	Java 21 内存模型
+集合键	Java Object 契约
+不可变列表	Java Arrays.asList
+异常清理	Java 21 异常控制流
+Spring 单例	Spring 单例作用域
+事务回滚	Spring 声明式回滚
+HTTP 缓存	HTTP RFC 9111 响应指令
+HTTP 条件请求	HTTP 304
+Cookie	Cookie HttpOnly
+队列顺序	Java Deque
+排序稳定性	Python 稳定排序
+模型评估	scikit-learn 数据泄漏
+锁过期	Redis 锁
+缓存过滤	Redis 布隆过滤器
+SET NX	Redis SET 过期与覆盖
+分值相同	Redis ZRANGE
+日志恢复	Redis 7+ AOF
+聚簇键选择	InnoDB 8.4 聚簇键
+读写隔离	MySQL 8.4 一致性读
+索引成本	MySQL 访问路径成本
+锁定范围	MySQL 8.4 锁
+覆盖查询	MySQL 索引覆盖
+代理调用	Spring 代理
+传播边界	Spring 事务传播
+Bean 范围	Spring 单例作用域
+反射继承	Java Class 方法查找
+反射异常	Java Method 调用
+线程池回收	Java 21 线程池
+内存可达性	Java 可达性
+装箱空值	Java 21 装箱
+并发计数	Java 原子计数
+队列双端	Java Deque
+消息确认	RabbitMQ 确认
+消息持久化	RabbitMQ 可靠性
+消息死信	RabbitMQ 死信
+并发幂等	AWS 幂等状态
+支付重试	Stripe 幂等请求
+服务就绪	Kubernetes 探测
+熔断恢复	Azure 熔断策略
+跨域预检	浏览器 CORS
+分折顺序	scikit-learn KFold
+有序查找	二分查找

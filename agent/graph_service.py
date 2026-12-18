@@ -15,10 +15,11 @@ from langchain_deepseek import ChatDeepSeek
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from openai import APIStatusError
-from fact_check import verify
-from authority import references
+from fact_check import guard_supplements, verify
+from authority import guidance, references
 from directory_text import enrich, batches
-from supervisor import DIRECTORY_MISS, expand_directory, PROMPTS, TOOLS, DRAFT, choose, check_draft_claim, specialist_prompt, concise_knowledge
+from supervisor import (DIRECTORY_MISS, expand_directory, PROMPTS, TOOLS, DRAFT, choose,
+                        check_draft_claim, specialist_prompt, concise_knowledge, public_question)
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 BASE = "https://api.deepseek.com"
@@ -61,6 +62,7 @@ class Session:
     needs_draft_check: bool = False
     draft_confirmed: bool = False
     review_question: str = ""
+    public_facts: tuple[str, ...] = ()
     directory_question: str = ""
     batch: dict | None = None
     empty_directory: str = ""
@@ -87,13 +89,12 @@ async def specialize(state: State, runtime: Runtime[Session]):
     question = request["messages"][-1]["content"]
     prompt = specialist_prompt(expert, question)
     # Decide before grounding appends private material to the user message.
-    if concise_knowledge(expert, question):
+    topic = "" if request.get("selection") else public_question(expert, question)
+    if topic:
+        ctx.public_facts = tuple(references(topic))
+        prompt += guidance(ctx.public_facts)
+    if topic and concise_knowledge(expert, question):
         ctx.review_question = question
-        facts = references(question)
-        if facts:
-            prompt += ("\n下列资料是本地保存的官方文档要点，限对应技术和版本。"
-                       "核对条件和例外，不为引用而添加无关细节，不冒充笔记或实时检索。\n"
-                       + "\n".join(facts))
     if expert == "directory":
         ctx.directory_question = question
     current = request.pop("currentImages", None)
@@ -128,7 +129,8 @@ async def specialize(state: State, runtime: Runtime[Session]):
             and os.environ.get("NOTES_RAG_DEV") == "1"):
         from grounding import ground
         brief = bool(ctx.review_question)
-        ctx.citations = await ground(ctx.socket, ctx.incoming, request, ctx.plain_model, brief=brief)
+        ctx.citations = await ground(ctx.socket, ctx.incoming, request, ctx.plain_model,
+                                     brief=brief, public_facts=ctx.public_facts)
     messages = request["messages"]
     messages[0]["content"] += "\n" + prompt
     return {"messages": convert_to_messages(messages)}
@@ -202,6 +204,9 @@ async def generate(state, ctx, *, final):
     async with asyncio.timeout(120):
         if ctx.streaming and not final:
             held = []
+            # Stream long answers immediately, but keep the same verified links
+            # in the completed graph message as in the text delivered to Java.
+            filtered = bool(ctx.public_facts and ctx.citations)
             chunks = []
             thinking = False
             async for chunk in model.astream(request_messages):
@@ -211,9 +216,9 @@ async def generate(state, ctx, *, final):
                 text = ctx.citations.feed(chunk.text) if ctx.citations and chunk.text else chunk.text
                 if text:
                     visible |= bool(text.strip())
-                    if hold or review:
+                    if hold or review or filtered:
                         held.append(text)
-                    else:
+                    if not (hold or review):
                         await ctx.socket.send_json({"type": "delta", "value": text})
                 chunks.append(chunk)
                 if len(chunks) == 128:
@@ -226,11 +231,11 @@ async def generate(state, ctx, *, final):
                 tail = ctx.citations.feed("", final=True)
                 if tail:
                     visible |= bool(tail.strip())
-                    if hold or review:
+                    if hold or review or filtered:
                         held.append(tail)
-                    else:
+                    if not (hold or review):
                         await ctx.socket.send_json({"type": "delta", "value": tail})
-            if hold or review:
+            if hold or review or (filtered and not answer.tool_calls):
                 content = "" if answer.tool_calls else "".join(held)
                 if hold:
                     content = check_draft_claim(content, False)
@@ -288,6 +293,7 @@ async def fact_check(state: State, runtime: Runtime[Session]):
     ctx = runtime.context
     draft = state["messages"][-1]
     text, report = await verify(ctx.plain_model, ctx.review_question, draft.text, ctx.citations)
+    text = guard_supplements(ctx.review_question, text, ctx.public_facts)
     if report is None:
         logging.getLogger("uvicorn.error").info("Fact check action=skip elapsed_ms=0")
     answer = draft.model_copy(update={"content": text})
