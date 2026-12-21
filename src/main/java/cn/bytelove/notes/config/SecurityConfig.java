@@ -26,7 +26,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // 技术广场、用户指南和更新记录对游客开放，写操作要登录
                         .requestMatchers(HttpMethod.POST, "/explore/copy/**").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/guide/practice/ai", "/guide/practice/plaza",
+                        .requestMatchers(HttpMethod.GET, "/notes.webmanifest", "/guide/practice/ai", "/guide/practice/plaza",
                                 "/guide/practice/quiz", "/guide/practice/sheet").permitAll()
                         .requestMatchers(HttpMethod.POST, "/guide/practice/check").permitAll()
                         .requestMatchers("/explore", "/explore/**", "/guide",

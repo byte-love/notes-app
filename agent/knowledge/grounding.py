@@ -222,7 +222,8 @@ def complete_scoped(evidence, verified, refs, owner, plan, question):
         if plan.titles and normalize(note["title"]) not in {normalize(t) for t in plan.titles}:
             continue
         lines = extra_sentences(note.get("body") or "", plan.query, question,
-                                [r["text"] for r in group], allowance)
+                                [r["text"] for r in group], allowance,
+                                named_comparison=len(plan.titles) > 1 and not plan.follow)
         for code in (False, True):
             parts = [s for s,example in lines if example == code]
             if parts:

@@ -9,6 +9,7 @@
     <meta th:if="${guideReader != true}" name="csrf-endpoint" th:content="@{/csrf}">
     <meta th:if="${guideReader != true}" name="user-name" th:content="${#authentication.name}">
     <title th:text="${item.title + ' · byte-love'}">试卷解析</title>
+    <th:block th:replace="~{fragments/layout :: webApp}"></th:block>
     <link th:replace="~{fragments/layout :: tabIcon}">
     <link rel="stylesheet" th:if="${guideReader != true}" th:href="${@uiAssets.url('css/app.css')}">
     <link rel="stylesheet" th:href="${@uiAssets.url('css/study-sheet.css')}">

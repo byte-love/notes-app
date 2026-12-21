@@ -334,7 +334,7 @@ def _literal_match(phrase):
     return lambda text: phrase in text
 
 
-def extra_sentences(body, query, question, covered, budget):
+def extra_sentences(body, query, question, covered, budget, *, named_comparison=False):
     """Find disjoint literal sentences. Never pull in a neighbouring note or rewrite a quote."""
     phrase = normalize(query.strip())
     if not phrase or budget < 5 or phrase in REQUEST_TERMS:
@@ -350,8 +350,10 @@ def extra_sentences(body, query, question, covered, budget):
         if topic in IGNORED or topic in {"引用", "依据", "各自", "分别", "它们"}:
             return []
         match = _literal_match(topic)
-        # Require independent support in this source, never in the other note.
-        if not any(match(normalize(text)) for text in covered):
+        # A verified, explicitly named comparison can prove the exact subject
+        # in this note's safe body lines even if the first excerpts missed it.
+        # Keep the excerpt gate for inferred scopes and follow-ups.
+        if not named_comparison and not any(match(normalize(text)) for text in covered):
             return []
     else:
         # For a conversational question, require overlap with the question AND

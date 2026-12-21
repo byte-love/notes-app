@@ -189,3 +189,26 @@ class Grounding(unittest.IsolatedAsyncioTestCase):
             self.assertIn(span,prompt)
             self.assertEqual(links.citation(ref,span),f"[{ref}]")
             self.assertFalse(links.citation(other,span))
+
+    def test_named_comparison_rechecks_each_authorized_body_for_literal_topic(self):
+        from grounding import complete_scoped
+        from personal_notes import scope
+        from citations import Citations
+        question = "比较笔记《甲》和《乙》，Redis 分别用来做什么？"
+        plan = scope([dict(role="user",content=question)])
+        initial = "Redistribution 负责分发。"
+        target = "本地 Redis 用于保存订单。"
+        body = initial + target + "\npassword=Redis 测试值\n# Redis 标题"
+        doc = note(1,2,body,title="乙",slug="second")
+        row = dict(source="4",text=initial,slug="second",title="乙",image=None)
+        def run(item=doc, refs=None):
+            return complete_scoped([row],{2:item},{"2":"4"} if refs is None else refs,
+                                   1,plan,question)
+        rows = run()
+        self.assertEqual([r["text"] for r in rows], [initial,target])
+        links = Citations(rows,personal=True)
+        self.assertEqual(links.citation("4","用于保存订单"),"[4]")
+        self.assertFalse(links.citation("3","用于保存订单"))
+        for changes in ({"owner_id":2},{"title":"丙"},{"body":body.replace(target,"")}):
+            self.assertEqual(run(dict(doc,**changes)),[row])
+        self.assertEqual(run(refs={}),[row])

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#588eff"/><stop offset=".66" stop-color="#2356e8"/><stop offset="1" stop-color="#163cbb"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2=".25" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#edf5ff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sea)" d="M0 0h512v512H0z"/>
+  <g transform="rotate(-7 256 256)">
+    <rect x="136" y="118" width="258" height="308" rx="42" fill="#113ba7" opacity=".47"/>
+    <rect x="131" y="100" width="258" height="309" rx="42" fill="#a8caff"/>
+    <rect x="131" y="94" width="258" height="300" rx="42" fill="url(#paper)"/>
+    <path stroke="#99bcfa" stroke-width="9" d="M175 95v298" opacity=".48"/>
+    <path stroke="#1548c8" stroke-linecap="round" stroke-width="20" d="M111 169h39m-39 76h39m-39 76h39"/>
+    <path fill="#295bf0" d="M281 245c-12-11-55-37-55-65 0-33 39-41 55-17 17-24 56-16 56 17 0 28-44 54-56 65Z"/>
+    <path stroke="#5181fa" stroke-linecap="round" stroke-width="18" d="M221 290h116m-116 40h73"/>
+  </g>
+</svg>
