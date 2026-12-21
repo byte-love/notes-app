@@ -314,17 +314,45 @@ def _body_sentences(body):
                 yield part, bool(fence)
 
 
+# A role question can score incidental words ("作用", "各自") above the
+# subject. Only take a self-contained subject followed by a generic predicate.
+ROLE_SUBJECT = re.compile(
+    r"(?:(?:请)?(?:按|对比|比较|只看)?(?:我的)?(?:笔记)?\s*(?:与|和|、)?\s*"
+    r"(?:两篇笔记|两篇|笔记)?(?:里|中|回答)?[,;:]\s*)?"
+    r"([a-z][a-z0-9.#+_/-]{0,47}|[\u3400-\u9fff]{2,16}?)\s*"
+    r"(?:在(?:各自|不同|两篇|各篇)(?:的)?(?:场景|笔记|环境)?(?:中|下|里)?\s*)?"
+    r"(?:分别|各自|都)?(?:起什么作用|有什么作用|有何作用|负责什么|用来做什么|"
+    r"有哪些用途|有什么用途|扮演什么角色|承担什么职责)\s*[?,;。!]?\s*"
+    r"(?:请?(?:分开|分别|逐篇)?(?:引用|给出|列出|注明)(?:各自的)?(?:依据|出处|原文)?[。!]?)?"
+)
+
+
+def _literal_match(phrase):
+    if phrase.isascii():
+        token = re.compile(r"(?<![a-z0-9])"+re.escape(phrase)+r"(?![a-z0-9])")
+        return lambda text: bool(token.search(text))
+    return lambda text: phrase in text
+
+
 def extra_sentences(body, query, question, covered, budget):
     """Find disjoint literal sentences. Never pull in a neighbouring note or rewrite a quote."""
     phrase = normalize(query.strip())
     if not phrase or budget < 5 or phrase in REQUEST_TERMS:
         return []
     literal = len(phrase) <= 48 and phrase in normalize(body)
-    if literal and phrase.isascii():
-        token = re.compile(r"(?<![a-z0-9])"+re.escape(phrase)+r"(?![a-z0-9])")
-        match = lambda text: bool(token.search(text))
-    elif literal:
-        match = lambda text: phrase in text
+    subject = ROLE_SUBJECT.fullmatch(phrase) if not literal else None
+    if literal:
+        match = _literal_match(phrase)
+    elif subject:
+        # Generic request terms such as 参数 can be the explicit subject here.
+        # Keep ignoring the framing words used to refer to a note or source.
+        topic = subject[1]
+        if topic in IGNORED or topic in {"引用", "依据", "各自", "分别", "它们"}:
+            return []
+        match = _literal_match(topic)
+        # Require independent support in this source, never in the other note.
+        if not any(match(normalize(text)) for text in covered):
+            return []
     else:
         # For a conversational question, require overlap with the question AND
         # already selected evidence. Do not scan for uncorroborated new topics.

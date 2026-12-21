@@ -155,3 +155,66 @@ class Notes(unittest.TestCase):
         self.assertFalse(Citations([comment]).citation("1","连接池设置"))
         self.assertEqual(Citations([dict(comment,code=True)]).citation("1","连接池设置"),"[1]")
         self.assertEqual(extract("关于互斥锁的租约期限。","锁")[0]["原句"],"关于互斥锁的租约期限")
+
+    def test_pair_subject_survives_incidental_overlap_in_covered_line(self):
+        from note_facts import extra_sentences
+        from personal_notes import scope
+        q = "笔记《甲》与《乙》里，HTTP在各自的场景起什么作用？分开引用。"
+        plan = scope([dict(role="user",content=q)])
+        self.assertTrue(plan.multiple)
+        intro = "HTTP 的作用是传输消息。"
+        target = "回调经由 HTTP 送达客户端。"
+        background = "队列在各自的场景起什么作用？HTTPS 的作用不同。"
+        body = intro + background + target
+        self.assertEqual(extra_sentences(body,plan.query,q,[intro],1200), [(target,False)])
+        self.assertFalse(extra_sentences(body,plan.query,q,["HTTPS 的作用不同。"],1200))
+        self.assertFalse(extra_sentences(body,plan.query,q,[intro],len(target)-1))
+
+    def test_pair_subject_keeps_term_boundaries_and_ignores_titles(self):
+        from note_facts import extra_sentences
+        from personal_notes import scope
+        for topic, near in [("Redis","Redistribution"), ("Java","JavaScript"),
+                            ("C++","C#"), ("连接池","连接"), ("HTTP/2","HTTP/20")]:
+            q = f"对比笔记《{near}》和《乙》，{topic} 分别用来做什么？"
+            plan = scope([dict(role="user", content=q)])
+            first = f"{topic} 用来做演示。"
+            other = f"{near} 用来做演示。"
+            target = f"部署时需要检查 {topic} 的版本。"
+            body = first + other + target
+            with self.subTest(topic=topic):
+                self.assertEqual(extra_sentences(body,plan.query,q,[first],200),[(target,False)])
+                self.assertFalse(extra_sentences(body,plan.query,q,[other],200))
+
+    def test_pair_subject_cannot_drop_a_qualifier_or_second_subject(self):
+        from note_facts import extra_sentences
+        for text in ("HTTP 在生产环境的作用是什么？", "HTTP 和 TCP 分别用来做什么？"):
+            q = "笔记 与 里，" + text
+            first = "HTTP 和 TCP 在生产环境的作用包括传输消息。"
+            self.assertFalse(extra_sentences(first+"HTTP 可以本地调试。", q, q, [first], 200))
+
+    def test_role_question_distinguishes_subject_from_request_words(self):
+        from note_facts import extra_sentences
+        from personal_notes import scope
+        first = "请求参数用来做数据校验。"
+        target = "查询参数决定分页偏移量。"
+        irrelevant = "引用链接显示来源。"
+        body = first + target + irrelevant
+
+        def find(q):
+            plan = scope([dict(role="user", content=q)])
+            return extra_sentences(body,plan.query if plan else q,q,[first,irrelevant],200)
+        self.assertEqual(find("笔记《甲》与《乙》中，参数分别负责什么？"),[(target,False)])
+        self.assertFalse(find("参数"))
+        self.assertFalse(find("笔记《甲》与《乙》中，笔记分别负责什么？"))
+        self.assertFalse(find("笔记《甲》与《乙》中，Redis 分别负责什么？"))
+        self.assertFalse(find("笔记《甲》与《乙》中，参数和缓存分别负责什么？"))
+
+    def test_multiple_clauses_do_not_promote_the_last_unqualified_topic(self):
+        from note_facts import extra_sentences
+        intro = "生产环境的 HTTP 负责转发消息。"
+        target = "HTTP 用于本地调试。"
+        query = "笔记 与 中，只看生产环境，HTTP 负责什么？"
+        self.assertFalse(extra_sentences(intro+target,query,query,[intro],200))
+        query = "笔记 与 中，HTTP 负责什么？还要比较 TCP 的作用。"
+        intro = "HTTP 和 TCP 的作用包括传输消息。"
+        self.assertFalse(extra_sentences(intro+target,query,query,[intro],200))

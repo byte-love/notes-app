@@ -164,3 +164,28 @@ class Grounding(unittest.IsolatedAsyncioTestCase):
         ocr = dict(base,image="picture")
         self.assertEqual(run(rows=[ocr]),[ocr])
         self.assertEqual(complete_scoped([base],{2:item},{"2":"1"},1,Scope("线程"),"线程"),[base])
+
+    async def test_two_registered_notes_keep_distinct_topic_sentences(self):
+        from personal_notes import scope
+        question = "笔记《甲》与《乙》里，HTTP在各自的场景起什么作用？分开引用。"
+        request = dict(owner=1, messages=[dict(role="system",content="规则"),
+                                          dict(role="user",content=question)])
+        plan = scope(request["messages"])
+        rows, items = [], []
+        for nid,title,target in [(1,"甲","客户端通过 HTTP 读取订单状态。"),
+                                 (2,"乙","服务端通过 HTTP 推送物流变更。")]:
+            intro = f"HTTP 的作用是连接{title}模块。"
+            body = intro + "HTTPS 的作用另见附录。" + target
+            items.append(note(1,nid,body,title=title,slug=str(nid)))
+            rows.append((nid,0,dict(title=title,slug=str(nid),heading=""),intro,intro,1))
+        queue = Queue()
+        queue.put_nowait(list(map(json.dumps,items)))
+        queue.put_nowait({"1":"3","2":"4"})
+        with patch("grounding.retrieve",return_value=(rows,source(*items),2)):
+            links = await ground(AsyncMock(),queue,request,Mock(),plan=plan)
+        prompt = request["messages"][-1]["content"]
+        self.assertNotIn("另见附录",prompt)
+        for ref,other,span in [("3","4","读取订单状态"),("4","3","推送物流变更")]:
+            self.assertIn(span,prompt)
+            self.assertEqual(links.citation(ref,span),f"[{ref}]")
+            self.assertFalse(links.citation(other,span))
