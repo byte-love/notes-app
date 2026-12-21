@@ -926,6 +926,20 @@
         return { x: r.left, y: r.top, w: r.width, h: r.height };
     };
 
+    // 手机输入法会同时缩小和平移可视区域。固定定位坐标仍相对布局视口。
+    let keyboardRaised = false;
+    function fitKeyboard() {
+        if (panel.hidden || !narrow.matches) return;
+        const view = window.visualViewport;
+        const raised = view && view.scale === 1 && innerHeight - view.height > 72;
+        keyboardRaised = raised;
+        panel.style.top = raised ? (view.offsetTop + 6) + 'px' : '';
+        panel.style.height = raised ? (view.height - 12) + 'px' : '';
+        panel.style.bottom = raised ? 'auto' : '';
+    }
+    window.visualViewport?.addEventListener('resize', fitKeyboard);
+    window.visualViewport?.addEventListener('scroll', fitKeyboard);
+
     const applyGeo = () => {
         if (narrow.matches) {
             panel.style.left = '';
@@ -934,6 +948,7 @@
             panel.style.height = '';
             panel.style.right = '';
             panel.style.bottom = '';
+            fitKeyboard();
             return;
         }
         const g = loadJson(GEO);
@@ -2166,17 +2181,48 @@
         msgs.scrollTo({ top: msgs.scrollHeight, behavior: 'smooth' });
     });
 
+    // 优先交给系统关闭请求，输入法先收起，面板关闭不留下额外历史记录。
+    let chatWatcher;
+    let backEntry = false;
+    function watchBack() {
+        if (!narrow.matches || panel.hidden || chatWatcher || backEntry) return;
+        if (window.CloseWatcher) {
+            chatWatcher = new CloseWatcher();
+            chatWatcher.addEventListener('close', () => {
+                chatWatcher = null;
+                // 部分安卓输入法收起和系统关闭请求同帧到达，resize 还没派发。
+                if (narrow.matches && keyboardRaised) {
+                    if (panel.contains(document.activeElement)) document.activeElement.blur();
+                    fitKeyboard();
+                    watchBack();
+                    return;
+                }
+                close();
+            });
+        } else {
+            history.pushState({ ...history.state, assistantPanel: true }, '');
+            backEntry = true;
+        }
+    }
+    window.addEventListener('popstate', () => {
+        if (!backEntry) return;
+        backEntry = false;
+        close();
+    });
+
     const open = async () => {
         if (!await AssistantName.open()) return;
         renderName();
         await refreshKey();
         panel.hidden = false;
+        watchBack();
         fab.setAttribute('aria-expanded', 'true');
         renderLook();
         applyGeo();
         applySide();
         renderKey();
         await hydrate(chat);
+        if (panel.hidden) return;
         if (!sending) renderAll();
         resumePhoto();
         if (!hasKey()) {
@@ -2192,6 +2238,12 @@
     };
 
     const close = () => {
+        chatWatcher?.destroy();
+        chatWatcher = null;
+        if (backEntry) {
+            backEntry = false;
+            if (history.state?.assistantPanel) history.back();
+        }
         voice?.reset();
         keyInput.value = '';
         keyOpen = false;
@@ -2296,6 +2348,7 @@
     applySide();
     // 打开面板时 open() 会载入本机会话和图片，阅读笔记时无需提前渲染聊天记录。
     narrow.addEventListener('change', () => {
+        watchBack();
         sideOpen = !narrow.matches;
         sizes = loadJson(splitKey()) || {};
         applySide();

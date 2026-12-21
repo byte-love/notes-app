@@ -10022,3 +10022,28 @@ html:is([data-theme="ink"],[data-theme="apricot"],[data-theme="iris"]) .read-ban
     .site-header .tabs:has(.ops-tab) {min-width:0;overflow-x:auto;white-space:nowrap}
     .site-header .tabs:has(.ops-tab) .tab {flex-shrink:0}
 }
+
+@media (max-width: 560px) {
+    .reader-tools details[open]:has(> .tree-pane)::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: 80;
+        background: #17254238;
+        touch-action: none;
+    }
+    .reader-tools details[open] > .tree-pane {
+        position: fixed;
+        inset: auto 0 0;
+        margin: 0;
+        z-index: 81;
+        width: 100%;
+        box-sizing: border-box;
+        max-height: 70vh;
+        max-height: 70dvh;
+        overscroll-behavior: contain;
+        border-radius: 14px 14px 0 0;
+        padding-bottom: calc(.8rem + env(safe-area-inset-bottom));
+    }
+    .reader-tools .desk-outline a { overflow-wrap: anywhere; }
+}

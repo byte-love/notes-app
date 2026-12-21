@@ -136,10 +136,54 @@
     const attach = (el, id, onOpen, addSettings) => {
         const dragOnly = !onOpen;
         if (isHidden(id)) el.hidden = true;
-        restorePos(el, id);
+        const phone = id === 'assistant' && matchMedia('(max-width: 560px)');
+        const edgeKey = posKey(id) + ':mobile';
+        let edge, scheduled = false, drag = null;
+        // 拖动保存靠边位置。滚动时只临时避让，不把自动偏移写回用户偏好。
+        function placeEdge() {
+            scheduled = false;
+            if (!phone?.matches || drag || el.hidden || anchor === el) return;
+            const {width, height} = el.getBoundingClientRect();
+            const x = edge?.left ? 14 : innerWidth - width - 14;
+            const limit = Math.max(8, innerHeight - height - 8);
+            const preferred = Math.max(8, Math.min(limit, edge?.y ?? limit - 6));
+            const obstacles = [...document.querySelectorAll('.lib-meta button, .study-fab')]
+                .map(btn => btn.getBoundingClientRect())
+                .filter(r => r.width && r.right > x && r.left < x + width && r.bottom > 0 && r.top < innerHeight);
+            const choices = [preferred, ...obstacles.flatMap(r => [r.top - height - 6, r.bottom + 6])];
+            const y = choices.filter(top => top >= 8 && top <= limit &&
+                obstacles.every(r => top + height <= r.top || top >= r.bottom))
+                .sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred))[0] ?? preferred;
+            Object.assign(el.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' });
+        }
+        function schedule() {
+            if (!scheduled && phone.matches) {
+                scheduled = true;
+                requestAnimationFrame(placeEdge);
+            }
+        }
+        function restore() {
+            if (!phone?.matches) return restorePos(el, id);
+            try {
+                edge = JSON.parse(read(edgeKey));
+                const old = JSON.parse(read(posKey(id)));
+                if (!edge && old) edge = {left: old.x + el.offsetWidth / 2 < innerWidth / 2, y: old.y};
+            } catch (e) {}
+            schedule();
+        }
+        if (phone) {
+            phone.addEventListener('change', () => {
+                Object.assign(el.style, { left: '', top: '', right: '', bottom: '' });
+                restore();
+            });
+            window.addEventListener('scroll', schedule, { passive: true });
+            window.addEventListener('pageshow', schedule);
+            if (window.ResizeObserver) new ResizeObserver(schedule).observe(document.body);
+        }
+        restore();
         window.addEventListener('resize', () => {
             // 窄屏临时把助手挤到边缘，恢复宽屏时以用户保存的位置为准。
-            if (id === 'assistant' && !drag && !el.hidden) restorePos(el, id);
+            if (id === 'assistant' && !drag && !el.hidden) restore();
             else clamp(el);
             if (anchor === el) placeMenu();
         });
@@ -148,7 +192,7 @@
             if (e.detail.id === id) {
                 el.hidden = e.detail.hidden;
                 if (el.hidden && anchor === el) closeMenu();
-                if (!e.detail.hidden) restorePos(el, id);
+                if (!e.detail.hidden) restore();
             }
         });
         window.addEventListener('storage', e => {
@@ -160,7 +204,6 @@
 
         let press = 0;
         let longFired = false;
-        let drag = null;
         let suppress = false;
         const showActions = () => {
             if (anchor !== el) showMenu(el, id, onOpen, addSettings);
@@ -219,6 +262,15 @@
             if (!moved) return;
             suppress = true;
             clamp(el);
+            if (phone?.matches) {
+                if (save) {
+                    const r = el.getBoundingClientRect();
+                    edge = { left: r.left + r.width / 2 < innerWidth / 2, y: r.top };
+                    write(edgeKey, JSON.stringify(edge));
+                }
+                placeEdge();
+                return;
+            }
             if (save) {
                 write(posKey(id), JSON.stringify({
                     x: parseFloat(el.style.left),

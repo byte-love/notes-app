@@ -229,7 +229,10 @@
     let activeLink;
     function revealActive() {
         if (dropdown.open && activeLink) {
-            activeLink.scrollIntoView({ block: 'nearest' });
+            // 手机阅读先展示本篇章节，异步加载的整站目录不要抢走滚动位置。
+            if (!matchMedia('(max-width: 560px)').matches || !dropdown.querySelector('.desk-outline')) {
+                activeLink.scrollIntoView({ block: 'nearest' });
+            }
             activeLink = null;
         }
     }

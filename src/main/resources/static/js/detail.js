@@ -1,3 +1,33 @@
+// 手机目录仍使用原有树和锚点，关闭抽屉时不改变阅读位置。
+(() => {
+    const pane = document.querySelector('.reader-tools details > .tree-pane');
+    if (!pane) return;
+    const details = pane.parentElement;
+    const phone = matchMedia('(max-width: 560px)');
+    let watcher;
+    const dismiss = () => { details.open = false; };
+    function sync() {
+        watcher?.destroy();
+        watcher = null;
+        if (!phone.matches || !details.open) return;
+        pane.scrollTop = 0;
+        if (window.CloseWatcher) {
+            watcher = new CloseWatcher();
+            watcher.addEventListener('close', dismiss);
+        }
+    }
+    details.addEventListener('toggle', sync);
+    phone.addEventListener('change', sync);
+    details.addEventListener('click', e => {
+        if (!phone.matches || !details.open) return;
+        if (e.target === details || e.target.closest('a[href]')) dismiss();
+    });
+    document.addEventListener('keydown', e => {
+        if (phone.matches && details.open && e.key === 'Escape' && !e.defaultPrevented) dismiss();
+    });
+    window.addEventListener('pagehide', () => { if (phone.matches) dismiss(); });
+})();
+
 // 详情页的交互脚本：本页目录高亮、树折叠、书签、三栏拖拽
 // 从 detail.html 的内联脚本抽出来，好让浏览器缓存（内联的话每次翻页都要重传）
     (() => {
