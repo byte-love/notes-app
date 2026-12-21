@@ -46,6 +46,7 @@ public class VoiceController {
     }
 
     public boolean isEnabled() { return enabled; }
+    public String getOriginalVoices() { return speech.originalVoices(); }
     public int getSpeechLimit() { return SPEECH_LIMIT; }
     private static LocalDate today() { return LocalDate.now(ZoneId.of("Asia/Shanghai")); }
 
@@ -113,7 +114,7 @@ public class VoiceController {
     @PostMapping(value="/speech",consumes=MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<?> speech(Authentication auth, @RequestBody SpeechRequest request) {
         long user=owner(auth);
-        if (!QwenSpeech.valid(request.voice(),request.text()))
+        if (!speech.valid(request.voice(),request.text()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"请核对音色和朗读文字。");
         if (!speech.configured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"云端语音尚未配置。");
         if (!speaking.add(user)) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"上一段仍在合成，请稍后重试。");

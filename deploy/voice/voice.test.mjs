@@ -28,7 +28,7 @@ for (const sampleRate of [16000,44100,48000]) {
     });
 }
 
-function fixture({permission=true,configured=true,connection=true,local=true,saved=null}={}) {
+function fixture({permission=true,configured=true,connection=true,local=true,saved=null,originalVoices=""}={}) {
     const widgets={}, calls=[],spoken=[],listeners={};
     const el=(name)=>widgets[name]??={
         value:'',parentElement:{},dataset:{},checked:false,disabled:false,readOnly:false,
@@ -57,7 +57,7 @@ function fixture({permission=true,configured=true,connection=true,local=true,sav
     const api={
         App:{root:'/app',csrf:()=> 'test',post:async url=>calls.push(url)},
         innerWidth:360,innerHeight:720,localStorage:{getItem:()=>saved,setItem:(_,value)=>{saved=value;}},
-        document:{currentScript:{dataset:{speechLimit:'10000'}},createElement:tag=>el(tag+(++count)),addEventListener:(name,cb)=>listeners[name]=cb},
+        document:{currentScript:{dataset:{speechLimit:'10000',originalVoices}},createElement:tag=>el(tag+(++count)),addEventListener:(name,cb)=>listeners[name]=cb},
         addEventListener(){},isSecureContext:true,AudioContext,AudioWorkletNode,
         AbortController,DOMException,setTimeout,clearTimeout,setInterval,clearInterval,performance:{now:()=>time},
         SpeechSynthesisUtterance:class {constructor(text){this.text=text;}},
@@ -187,7 +187,13 @@ test('menu fits narrow width, arrows and Escape preserve the choice, click saves
 });
 
 test('every cloud voice previews a bundled clip without synthesizing the reply',async()=>{
-    const f=fixture();
+    const names=['Paopao','Xiaoman','Nuomi','Boji','Haiyan','Xiaoju'];
+    const originalVoices=names.join(',');
+    for (const saved of names) {
+        assert.equal(fixture({saved,originalVoices}).widgets['.voice-trigger'].value,saved);
+        assert.equal(fixture({saved}).widgets['.voice-trigger'].value,'Maia');
+    }
+    const f=fixture({originalVoices:originalVoices+',Unlisted'});
     await f.open();
     let url,stopped=false;
     f.api.Audio=class {
@@ -196,7 +202,7 @@ test('every cloud voice previews a bundled clip without synthesizing the reply',
         pause(){stopped=true;}
     };
     const choices=f.widgets.items.map(item=>item.value).filter(Boolean);
-    assert.deepEqual(choices,['Stella','Nini','Momo','Maia','Ethan']);
+    assert.deepEqual(choices,['Stella','Nini','Momo','Maia','Ethan',...names]);
     for(const id of choices){
         stopped=false;
         f.widgets['option-'+id].onclick();

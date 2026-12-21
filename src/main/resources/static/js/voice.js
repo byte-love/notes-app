@@ -36,13 +36,23 @@
         if (id) App.post(path+'/'+id+'/cancel',{}, {keepalive:true}).catch(()=>{});
     }
 
-    const voices = new Map([
+    const enabled = new Set((document.currentScript.dataset.originalVoices || '').split(','));
+    const originals = [
+        ['Paopao','泡泡 · 甜萌'],
+        ['Xiaoman','小满 · 元气'],
+        ['Nuomi','糯米 · 软糯'],
+        ['Boji','啵叽 · 俏皮'],
+        ['Haiyan','海盐 · 清爽'],
+        ['Xiaoju','小橘 · 灵动']
+    ].filter(([id])=>enabled.has(id));
+    const classic = [
         ['Stella','少女阿月 · 元气'],
         ['Nini','邻家妹妹 · 软糯'],
         ['Momo','茉兔 · 轻甜'],
         ['Maia','四月 · 温柔'],
         ['Ethan','晨煦 · 清朗男声']
-    ]);
+    ];
+    const voices = new Map([...classic,...originals]);
     function voiceOption(id,label) {
         const [name,style]=label.split(' · ');
         return `<button type="button" role="menuitemradio" tabindex="-1" value="${id}" aria-checked="false">
@@ -156,7 +166,10 @@
             voiceOption('','本机语音')+
             '<div class="voice-group" role="group" aria-label="云端音色，朗读文字发送至阿里云百炼">'+
             '<div class="voice-caption">朗读文字将发送至阿里云百炼</div>'+
-            Array.from(voices, ([id,label])=>voiceOption(id,label)).join('')+'</div></div>'+
+            classic.map(([id,label])=>voiceOption(id,label)).join('')+'</div>'+
+            (originals.length ? '<div class="voice-group" role="group" aria-label="大肥鱼专属音色，朗读文字发送至阿里云百炼">'+
+                '<div class="voice-caption">大肥鱼专属音色 · 云端</div>'+
+                originals.map(([id,label])=>voiceOption(id,label)).join('')+'</div>' : '')+'</div>'+
             '<button class="voice-preview" type="button">试听</button></div>'+
             '<label><input type="checkbox">自动朗读语音提问的回答</label>'+
             '<button class="voice-read" type="button">朗读回答</button></div>'+

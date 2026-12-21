@@ -7,17 +7,26 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 public class SpeechCheck {
     public static void main(String[] args) throws Exception {
-        var tts = new QwenSpeech(new ObjectMapper(), "", "");
+        var tts = new QwenSpeech(new ObjectMapper(), "", "", "");
         assert !tts.configured();
         for (String id : new String[]{"Chelsie","Bunny","Bella","Vivian"}) {
-            assert !QwenSpeech.valid(id,"测试");
+            assert !tts.valid(id,"测试");
         }
         for (String id : new String[]{"Stella","Nini","Momo","Maia","Ethan"}) {
-            assert QwenSpeech.valid(id, "测试");
-            assert !QwenSpeech.valid(id, " ");
-            assert !QwenSpeech.valid(id, "字".repeat(201));
+            assert tts.valid(id, "测试");
+            assert !tts.valid(id, " ");
+            assert !tts.valid(id, "字".repeat(201));
         }
-        assert !QwenSpeech.valid("unsupported", "测试");
+        assert !tts.valid("unsupported", "测试");
+        assert !tts.valid("Paopao","测试");
+        String mock = "cosyvoice-v3.5-plus-vd-mock-placeholder";
+        var mixed = new QwenSpeech(new ObjectMapper(), "mock", "fixture",
+                "Paopao="+mock+",Unknown="+mock+",Boji=wrong");
+        assert mixed.originalVoices().equals("Paopao");
+        assert mixed.valid("Paopao","测试") && !mixed.valid("Paopao","字".repeat(201));
+        assert !mixed.valid(mock,"测试") && !mixed.valid("Unknown","测试") && !mixed.valid("Boji","测试");
+        assert mixed.request("Paopao","测试").uri().getPath().equals("/api/v1/services/audio/tts/SpeechSynthesizer");
+        assert mixed.request("Maia","测试").uri().getPath().equals("/api/v1/services/aigc/multimodal-generation/generation");
         String pieces = """
             event:result
             data:{"output":{"audio":{"data":"AQI="}}}
