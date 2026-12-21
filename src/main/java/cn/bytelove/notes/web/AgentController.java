@@ -403,7 +403,8 @@ public class AgentController {
 
     @PostMapping("/api/agent/chat/stream")
     public void stream(@RequestHeader(name = "X-Agent-Key", required = false) String key,
-                       Authentication auth, @RequestBody ChatIn in, HttpServletResponse response) throws Exception {
+                       Authentication auth, @RequestBody ChatIn in, HttpServletResponse response,
+                       jakarta.servlet.http.HttpServletRequest request) throws Exception {
         long owner = requireUser(auth);
         var local = directHelp(in);
         if (local == null) key = keys.resolve(owner, key);
@@ -417,12 +418,14 @@ public class AgentController {
         if (local != null) {
             frame(out, "delta", local.get("reply"));
             frame(out, "done", local);
+            request.setAttribute("activity.done", true);
             return;
         }
         frame(out, "status", "正在等待模型回复…");
         try {
             var result = answer(key, owner, in, (type, value) -> frame(out, type, value));
             frame(out, "done", result);
+            request.setAttribute("activity.done", true);
         } catch (Exception e) {
             String error = e instanceof ResponseStatusException status ? status.getReason() : "回复中断，请重新生成。";
             frame(out, "error", error == null ? "请求失败" : error);

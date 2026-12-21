@@ -5,6 +5,17 @@
     if (!meta) return;
     const user = meta.getAttribute('content') || '';
 
+    // Foreground interaction only. Never send a URL, input, selection or key.
+    let lastVisit = Date.now();
+    const touch = event => {
+        if (!event.isTrusted || document.visibilityState !== 'visible' || Date.now()-lastVisit < 60000) return;
+        lastVisit = Date.now();
+        App.post('/app/activity/pulse', {account:user}).catch(() => {});
+    };
+    for (const name of ['pointerdown','keydown','wheel','touchstart','visibilitychange'])
+        document.addEventListener(name, touch, {passive:true});
+    window.addEventListener('pageshow', e => { if (e.persisted) touch(e); });
+
     const PREF_KEY = 'pomodoro:' + user;
     const LEADER_KEY = 'study-leader:' + user;
     const STATE_KEY = 'pomo-state:' + user;
@@ -33,8 +44,12 @@
         ['/app/interview', 'interview'],
     ];
     const hit = ROUTES.find(([p]) => path === p || path.startsWith(p + '/'));
-    if (!hit) return;
-    const category = hit[1];
+    // The category slug is user-defined. The server renders the real content kind.
+    const area = document.querySelector('.with-tree[data-area], .project-wrap[data-area], .quest-level[data-area]')?.dataset.area;
+    const section = /\/app\/(c|library)(\/|$)/.test(path) || !!document.querySelector('.quest-level[data-area]');
+    const category = hit?.[1] || (section && ({note:'notes',project:'project',bagu:'bagu',
+        interview:'interview',algo:'algo'}[area] || 'notes'));
+    if (!category) return;
 
     const pomodoroOn = () => {
         try {
@@ -51,17 +66,6 @@
     let onBreak = false;
     let breakEnd = 0;
     let reminding = false;
-    let hiddenAt = 0;
-    let hiddenLeader = false;
-
-    const otherLeaderActive = () => {
-        try {
-            const cur = JSON.parse(localStorage.getItem(LEADER_KEY) || 'null');
-            return !!cur && cur.id !== tabId && Date.now() - cur.ts < 7000;
-        } catch (e) {
-            return false;
-        }
-    };
 
     const saveSeconds = () => {
         try {
@@ -95,15 +99,14 @@
         Object.keys(buffer).forEach((cat) => {
             const sec = buffer[cat];
             if (!sec || sec <= 0) return;
-            if (beacon) {
-                const body = new URLSearchParams({ category: cat, seconds: String(sec), _csrf: App.csrf() });
-                navigator.sendBeacon('/app/api/study/tick', body);
-                buffer[cat] = 0;
-                return;
-            }
-            App.post('/app/api/study/tick', { category: cat, seconds: sec }).then((res) => {
-                if (res.ok) buffer[cat] = Math.max(0, buffer[cat] - sec);
-            }).catch(() => {});
+            const data = { account: user, category: cat, seconds: sec };
+            // Reserve this batch before sending so pagehide cannot send it again.
+            buffer[cat] = 0;
+            if (beacon && navigator.sendBeacon?.('/app/api/study/tick',
+                    new URLSearchParams({ ...data, _csrf: App.csrf() }))) return;
+            App.post('/app/api/study/tick', data, {keepalive: true}).then(res => {
+                if (!res.ok && res.status >= 500) buffer[cat] += sec;
+            }).catch(() => { buffer[cat] += sec; });
         });
     };
 
@@ -113,32 +116,29 @@
 
     setInterval(() => flush(false), 30000);
 
-    document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') {
-            flush(true);
-            saveSeconds();
-            hiddenAt = Date.now();
-            hiddenLeader = leader;
-            releaseLeader();
-            leader = false;
-        } else {
-            if (hiddenAt && hiddenLeader && !otherLeaderActive()) {
-                const gap = (Date.now() - hiddenAt) / 1000;
-                // 切走 5 秒到 40 分钟：算在离开时所在的分区；超过 40 分钟视为离开，不补
-                if (gap >= 5 && gap <= 2400) {
-                    buffer[category] = (buffer[category] || 0) + Math.round(gap);
-                    flush(false);
-                }
-            }
-            hiddenAt = 0;
-            hiddenLeader = false;
-            leader = isLeader();
-        }
-    });
-    window.addEventListener('pagehide', () => {
+    const activate = () => { leader = document.visibilityState === 'visible' && isLeader(); };
+    const pause = () => {
         flush(true);
         saveSeconds();
+        releaseLeader();
+        leader = false;
+    };
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') activate();
+        else pause();
     });
+    window.addEventListener('pagehide', pause);
+    window.addEventListener('pageshow', activate);
+    activate();
+
+    // New routes collect time without adding a floating button to their layout.
+    if (!hit || document.getElementById('study-content')) {
+        setInterval(() => {
+            if (leader && document.visibilityState === 'visible')
+                buffer[category] = (buffer[category] || 0) + 1;
+        }, 1000);
+        return;
+    }
 
     /* ---------- 提醒卡片 ---------- */
     const mask = document.createElement('div');

@@ -1,6 +1,7 @@
 package cn.bytelove.notes.config;
 
 import cn.bytelove.notes.service.LoginAttemptService;
+import cn.bytelove.notes.service.ActivityService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Configuration;
@@ -20,7 +21,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, LoginAttemptService attempts) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, LoginAttemptService attempts, ActivityService activity) throws Exception {
         http
                 .authorizeHttpRequests(auth -> auth
                         // 技术广场、用户指南和更新记录对游客开放，写操作要登录
@@ -39,6 +40,9 @@ public class SecurityConfig {
                                 // /csrf 只回一份当前会话的 token，没有它前端没法在会话换掉后自愈
                                 "/recover", "/recover/send", "/recover/verify", "/login", "/register", "/interview-start", "/csrf", "/api/**", "/mcp", "/css/**", "/js/**", "/img/**",
                                 "/ui/css/**", "/ui/js/**", "/favicon.ico", "/error").permitAll()
+                        .requestMatchers("/admin/operations", "/admin/operations/**")
+                        .access((user, context) -> new org.springframework.security.authorization.AuthorizationDecision(
+                                activity.allowed(user.get())))
                         .requestMatchers("/admin/**").authenticated()
                         .requestMatchers("/star/**", "/rate/**", "/memo").authenticated()
                         .anyRequest().authenticated()
@@ -49,6 +53,7 @@ public class SecurityConfig {
                         .loginPage("/login")
                         .successHandler((request, response, authentication) -> {
                             attempts.loginSucceeded(authentication.getName());
+                            activity.record(authentication, ActivityService.Event.LOGIN);
                             if ("true".equals(request.getParameter("interviewStart"))) {
                                 response.sendRedirect(request.getContextPath() + "/interview-start");
                                 return;

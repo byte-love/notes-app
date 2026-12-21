@@ -4,7 +4,7 @@
 <body>
 <header th:replace="~{fragments/layout :: nav}"></header>
 
-<main class="wrap quest-level" th:attr="data-mode=${deck.mode()},data-starter-exercise=${starterExercise},data-check=${lesson == 'quiz'} ? @{/guide/practice/check} : @{/quest/{s}/check(s=${item.slug})}">
+<main class="wrap quest-level" th:attr="data-area=${lesson == 'quiz' ? null : #strings.toLowerCase(item.kind.name())},data-mode=${deck.mode()},data-starter-exercise=${starterExercise},data-check=${lesson == 'quiz'} ? @{/guide/practice/check} : @{/quest/{s}/check(s=${item.slug})}">
     <a class="back-link" th:if="${interviewStarter}" th:href="@{/bagu/{s}(s=${item.slug})}">返回笔记</a>
     <a class="back-link" th:unless="${interviewStarter}" th:href="${chapterSlug != null} ? @{/quest(chapter=${chapterSlug})} : @{/quest(tab='chapters')}">返回</a>
 

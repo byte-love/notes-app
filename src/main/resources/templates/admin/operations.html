@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('运营数据 · byte-love')}"></head>
+<body class="ops-page">
+<link rel="stylesheet" th:href="${@uiAssets.url('css/operations.css')}">
+<header th:replace="~{fragments/layout :: nav}"></header>
+<main class="ops" th:object="${report}">
+    <header class="ops-heading">
+        <div><h1>运营数据</h1><p>普通账号 · 北京时间 <time th:text="*{asOf}"></time></p></div>
+        <nav class="ops-period" aria-label="统计周期">
+            <a th:each="n : ${periods}" th:href="@{/admin/operations(days=${n})}"
+               th:attr="aria-current=${report.span == n ? 'page' : null}" th:text="|近 ${n} 天|"></a>
+        </nav>
+    </header>
+    <section class="ops-summary" aria-label="网站概览">
+        <div th:each="m : *{totals}"><span th:text="${m.title}"></span><strong th:text="${m.value}"></strong></div>
+    </section>
+    <details class="ops-info">
+        <summary>统计口径 · 访问记录始于 <time th:text="*{since}"></time></summary>
+        <p>仅含已启用的普通账号。活跃按当天登录、访问或使用功能的账号去重。注册后自动登录也计入登录，保持登录状态时再次打开页面只更新访问。横线代表没有记录。</p>
+        <p>第 7 日留存取最近 30 个已满观察期的注册日，统计注册后第 7 天再次活跃的比例。本期<span th:text="*{retention}"></span>。</p>
+        <p>概览的自建笔记和累计学习为历史合计。笔记按现存篇数统计，排除文件夹、空白、补充和入门样例，广场副本单列。周期影响趋势、活跃天数和功能使用。</p>
+    </details>
+    <div class="ops-grid">
+        <section class="ops-panel ops-chart">
+            <h2>变化趋势</h2>
+            <div class="ops-modes">
+                <button type="button" data-key="active" aria-pressed="true">活跃用户</button>
+                <button type="button" data-key="signups" aria-pressed="false">新增注册</button>
+                <button type="button" data-key="notes" aria-pressed="false">新增笔记</button>
+                <button type="button" data-key="seconds" aria-pressed="false">学习时长</button>
+            </div>
+            <output id="ops-value" aria-live="polite"></output>
+            <svg id="ops-plot" tabindex="0" role="img" aria-label="每日趋势，按左右方向键切换日期"></svg>
+            <details><summary>每日数据</summary>
+                <div class="ops-scroll"><table><thead><tr><th>日期</th><th>活跃</th><th>注册</th><th>新笔记</th><th>学习秒数</th></tr></thead>
+                <tbody id="ops-days"><tr th:each="d : *{trend}">
+                    <td th:text="${d.date}"></td>
+                    <td th:text="${d.date.compareTo(report.since.substring(0,10)) < 0 ? '—' : d.active}"></td>
+                    <td th:text="${d.signups}"></td><td th:text="${d.notes}"></td><td th:text="${d.seconds}"></td>
+                </tr></tbody></table></div>
+            </details>
+        </section>
+        <section class="ops-panel ops-features">
+            <h2>功能使用 <small th:text="|近 *{span} 天|"></small></h2>
+            <table><thead><tr><th>功能</th><th>人数</th><th>篇 / 次</th></tr></thead>
+                <tbody><tr th:each="f : *{features}">
+                    <td th:text="${f.title}"></td><td th:text="${f.users}"></td><td th:text="${f.uses}"></td>
+                </tr></tbody>
+            </table>
+            <details><summary>如何计数</summary>
+                <p>前两项按留存篇数。其余四项自开始统计起，分别按完成的文字对话、语音转写、单篇导出或整包下载、学习中心页面打开次数计算。</p>
+            </details>
+        </section>
+    </div>
+    <section class="ops-panel">
+        <div class="ops-heading">
+            <h2>用户活跃明细 <small id="ops-count" th:text="|${#lists.size(report.people)} 人|"></small></h2>
+            <input id="ops-search" type="search" placeholder="搜索用户名" aria-label="搜索用户名" autocomplete="off">
+        </div>
+        <div class="ops-scroll"><table class="ops-people">
+            <thead><tr><th>用户</th><th>状态</th>
+                <th><button data-sort="2">注册时间</button></th>
+                <th><button data-sort="3">最近登录</button></th>
+                <th aria-sort="descending"><button data-sort="4">最近访问</button></th>
+                <th><button data-sort="5">最近阅读</button></th>
+                <th><button data-sort="6">活跃天数</button></th>
+                <th><button data-sort="7">自建笔记</button></th>
+            </tr></thead>
+            <tbody id="ops-users"><tr th:each="p : *{people}">
+                <td th:text="${p.name}"></td><td><span class="ops-status" th:classappend="${p.tone}" th:text="${p.status}"></span></td>
+                <td th:text="${p.joined}"></td><td th:text="${p.login}"></td><td th:text="${p.visit}"></td>
+                <td th:text="${p.reading}"></td><td th:text="${p.days}"></td><td th:text="${p.notes}"></td>
+            </tr></tbody>
+        </table></div>
+        <p hidden id="ops-empty">没有匹配的用户</p>
+        <div class="ops-pager"><button id="ops-prev">上一页</button><span id="ops-index"></span><button id="ops-next">下一页</button></div>
+    </section>
+</main>
+<script th:src="${@uiAssets.url('js/operations.js')}" defer></script>
+<script th:src="${@uiAssets.url('js/layout.js')}" defer></script>
+</body>
+</html>

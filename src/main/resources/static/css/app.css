@@ -10013,3 +10013,12 @@ html:is([data-theme="ink"],[data-theme="apricot"],[data-theme="iris"]) .read-ban
 .ai-free-help button {flex:none}
 .ai-free-help .ai-markdown {max-height:29vh; overflow:auto}
 .ai-free-help textarea {flex:1; min-width:0; padding:.5em; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); resize:vertical; font:inherit}
+
+/* Owner has one extra navigation item. Keep tools reachable at short heights. */
+@media(min-width:821px) {
+    .site-header .header-inner:has(.ops-tab) {overflow-y:auto}
+}
+@media(max-width:820px) {
+    .site-header .tabs:has(.ops-tab) {min-width:0;overflow-x:auto;white-space:nowrap}
+    .site-header .tabs:has(.ops-tab) .tab {flex-shrink:0}
+}

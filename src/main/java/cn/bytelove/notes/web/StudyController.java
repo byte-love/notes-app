@@ -94,7 +94,11 @@ public class StudyController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void tick(Authentication auth,
                      @RequestParam String category,
-                     @RequestParam int seconds) {
+                     @RequestParam int seconds,
+                     @RequestParam(required=false) String account) {
+        if (account != null && (auth == null || !account.equals(auth.getName()))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         try {
             study.record(userId(auth), category, seconds);
         } catch (IllegalArgumentException e) {
