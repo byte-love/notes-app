@@ -185,7 +185,11 @@ public class AgentController {
     }
 
     public record ChatIn(List<Msg> messages, String contextSlug, String model, String assistantName, boolean voice,
-                         AgentDirectory.Page directory) {
+                         AgentDirectory.Page directory, List<String> priorNotes) {
+        public ChatIn(List<Msg> messages, String contextSlug, String model, String assistantName, boolean voice,
+                      AgentDirectory.Page directory) {
+            this(messages,contextSlug,model,assistantName,voice,directory,null);
+        }
         public ChatIn(List<Msg> messages, String contextSlug, String model, String assistantName, boolean voice) {
             this(messages,contextSlug,model,assistantName,voice,null);
         }
@@ -235,7 +239,8 @@ public class AgentController {
 
     /** 上下文长度取最后一次请求；费用包含分流、格式重试和工具轮次。 */
     private static final class Usage {
-        private long prompt, completion;
+        private long prompt, completion, proReviewPrompt, proReviewCompletion;
+        private long flashReviewPrompt, flashReviewCompletion;
         private JsonNode last;
 
         void record(JsonNode response) {
@@ -244,6 +249,14 @@ public class AgentController {
             last = usage;
             prompt += usage.path("prompt_tokens").asLong();
             completion += usage.path("completion_tokens").asLong();
+            // Review usage is part of the raw totals. Keep each model separately for pricing.
+            if ("deepseek-v4-pro".equals(response.path("reviewModel").asText())) {
+                proReviewPrompt += usage.path("prompt_tokens").asLong();
+                proReviewCompletion += usage.path("completion_tokens").asLong();
+            } else if ("deepseek-flash".equals(response.path("reviewModel").asText())) {
+                flashReviewPrompt += usage.path("prompt_tokens").asLong();
+                flashReviewCompletion += usage.path("completion_tokens").asLong();
+            }
         }
 
         void includeIn(Map<String, Object> result) {
@@ -251,6 +264,12 @@ public class AgentController {
                 result.put("usage", last);
                 result.put("billedPrompt", prompt);
                 result.put("billedCompletion", completion);
+                if (flashReviewPrompt > 0 || flashReviewCompletion > 0) {
+                    result.put("flashReview", Map.of("prompt", flashReviewPrompt, "completion", flashReviewCompletion));
+                }
+                if (proReviewPrompt > 0 || proReviewCompletion > 0) {
+                    result.put("proReview", Map.of("prompt", proReviewPrompt, "completion", proReviewCompletion));
+                }
             }
         }
     }
@@ -384,7 +403,8 @@ public class AgentController {
 
     @PostMapping("/api/agent/chat/stream")
     public void stream(@RequestHeader(name = "X-Agent-Key", required = false) String key,
-                       Authentication auth, @RequestBody ChatIn in, HttpServletResponse response) throws Exception {
+                       Authentication auth, @RequestBody ChatIn in, HttpServletResponse response,
+                       jakarta.servlet.http.HttpServletRequest request) throws Exception {
         long owner = requireUser(auth);
         var local = directHelp(in);
         if (local == null) key = keys.resolve(owner, key);
@@ -398,12 +418,14 @@ public class AgentController {
         if (local != null) {
             frame(out, "delta", local.get("reply"));
             frame(out, "done", local);
+            request.setAttribute("activity.done", true);
             return;
         }
         frame(out, "status", "正在等待模型回复…");
         try {
             var result = answer(key, owner, in, (type, value) -> frame(out, type, value));
             frame(out, "done", result);
+            request.setAttribute("activity.done", true);
         } catch (Exception e) {
             String error = e instanceof ResponseStatusException status ? status.getReason() : "回复中断，请重新生成。";
             frame(out, "error", error == null ? "请求失败" : error);
@@ -435,6 +457,12 @@ public class AgentController {
     public Map<String, Boolean> cancelPhoto(Authentication auth, @PathVariable String id) {
         photoJobs.cancel(requireUser(auth), id);
         return Map.of("ok", true);
+    }
+
+    private Map<String,Object> selectionNotice(String reply, ChatStream.Progress progress) throws IOException {
+        if (progress != null) progress.emit("delta",reply);
+        return Map.of("engine","local","intent","directory","tools",List.of(),
+                "reply",reply,"sources",List.of(),"proposals",List.of());
     }
 
     private Map<String, Object> answer(String key, long userId, ChatIn in, ChatStream.Progress progress) throws Exception {
@@ -496,6 +524,22 @@ public class AgentController {
 
         List<Map<String, Object>> made = new ArrayList<>();
         List<String> toolsUsed = new ArrayList<>();
+        boolean selected = in.directory() != null && in.directory().selection()
+                && (in.contextSlug() == null || in.contextSlug().isBlank()) && lastContent.isTextual();
+        var batch = new AgentDirectory.Batch(in.directory(),lastContent.asText(""));
+        Map<String,Object> selection = new LinkedHashMap<>();
+        if (selected) {
+            var ids = in.directory().ids();
+            if (ids == null) return selectionNotice("没有可用的搜索结果。请先搜索，等结果加载完再问我。",progress);
+            if (ids.size() > 500) return selectionNotice("搜索结果超过 500 篇，请缩小范围后再试。",progress);
+            if (ids.isEmpty()) return selectionNotice("selection:search".equals(in.directory().scope())
+                    ? "这次搜索没有匹配的笔记。想在全部笔记里再找找的话，请告诉我关键词。"
+                    : "这份列表里没有这个序号，请核对后再试。",progress);
+            var found = directory.lookup(userId,in.directory(),"get_note_summaries",mapper.createObjectNode(),sources,batch);
+            if (found.containsKey("error")) return selectionNotice(found.get("error").toString(),progress);
+            selection.putAll(found);
+            toolsUsed.add("get_note_summaries");
+        }
         class TurnTools implements GraphClient.Tools {
             private String expert;
             @Override public void routed(String name) {
@@ -505,7 +549,7 @@ public class AgentController {
             }
             private boolean allowed(String name) {
                 if (DIRECTORY_TOOLS.contains(name)) return "directory".equals(expert) && current == null;
-                if ("directory".equals(expert)) return "list_categories".equals(name);
+                if ("directory".equals(expert)) return !selected && "list_categories".equals(name);
                 if (expert == null) return true; // Existing Java and photo paths
                 if ("search_site_help".equals(name)) return true;
                 if ("site".equals(expert) || "general".equals(expert)) return false;
@@ -518,20 +562,50 @@ public class AgentController {
                     default -> false;
                 };
             }
-            private AgentDirectory.Page targetPage;
-            private int directoryCalls;
+            private AgentDirectory.Page targetPage = selected ? in.directory() : null;
+            private int directoryCalls = selected ? 1 : 0;
+            @Override public Map<String,Object> selection() { return selection; }
             private boolean checkedRelated;
             private int searches;
             private final RagEvidence evidence = new RagEvidence();
             private final Map<Long,String> retrieved = new LinkedHashMap<>();
 
+            @Override public Map<String,Object> currentImages() {
+                if (current == null || !java.util.Objects.equals(current.getOwnerId(),userId)) return Map.of();
+                String refs = AgentDirectory.imageRefs(current.getBody());
+                return refs.isEmpty() ? Map.of() : Map.of("slug",current.getSlug(),
+                        "_ocr",Map.of("owner_id",userId,"id",current.getId(),"body",refs));
+            }
+
             @Override public long knowledgeOwner() {
-                return current == null && (in.contextSlug() == null || in.contextSlug().isBlank())
+                return !selected && current == null && (in.contextSlug() == null || in.contextSlug().isBlank())
                         && lastContent.isTextual() ? userId : 0;
             }
 
             @Override public List<String> verifyNotes(JsonNode ids) {
                 return evidence.verify(jdbc, graphDatabase, knowledgeOwner(), ids);
+            }
+
+            @Override public List<String> priorNotes() {
+                // Hints only. A slug is never permission to read a note.
+                var hints = in.priorNotes();
+                if (hints == null || hints.size() > 6 || in.messages().size() < 3
+                        || !"assistant".equals(in.messages().get(in.messages().size()-2).role())
+                        || hints.stream().anyMatch(s -> s == null || !s.matches("[A-Za-z0-9_.%-]{1,180}")))
+                    return List.of();
+                return List.copyOf(hints);
+            }
+
+            @Override public void locateNotes(JsonNode anchors) {
+                // Attach only opaque text locators to paths already issued in this turn.
+                sources.replaceAll((key, item) -> {
+                    String anchor = anchors.path(item.get("id")).asText("");
+                    if (!item.containsKey("path") || !anchor.matches("(?:[4-9]|[12][0-9]|3[0-2])-[a-f0-9]{16}"))
+                        return item;
+                    var located = new LinkedHashMap<>(item);
+                    located.put("anchor", anchor);
+                    return located;
+                });
             }
 
             @Override public Map<Long,String> registerNotes(JsonNode ids) {
@@ -576,7 +650,7 @@ public class AgentController {
                     } else if (DIRECTORY_TOOLS.contains(name)) {
                         if (directoryCalls == 0) targetPage = directory.target(userId,in.directory(),lastContent.asText());
                         result = ++directoryCalls <= 12
-                                ? directory.lookup(userId, targetPage, name, args, sources)
+                                ? directory.lookup(userId, targetPage, name, args, sources, batch)
                                 : Map.of("error","本轮已达读取上限，请说明已读取的范围。");
                     } else if (searchWeb) {
                         result = ++searches <= 3 ? webSearch(key, args.path("query").asText(""), sources)
@@ -605,6 +679,8 @@ public class AgentController {
                 && Set.of("deepseek-flash", "deepseek-v4-pro").contains(modelName)) {
             reply = graph.answer(key, modelName, apiMessages, toolDefs(current == null && (in.contextSlug() == null || in.contextSlug().isBlank())), MAX_ROUNDS, tools, progress, usage::record);
         }
+        if (reply == null && selected)
+            return selectionNotice("暂时无法读取指定的笔记，请稍后在纯文字对话中重试。",progress);
         if (reply == null) reply = javaAnswer(key, modelName, apiMessages, tools, progress, usage);
         if (reply.isBlank() && made.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "本次没有收到回答，请点「重新生成」或换个说法。");
@@ -618,6 +694,8 @@ public class AgentController {
         out.put("proposals", made);
         out.put("tools", toolsUsed);
         out.put("sources", sources.values());
+        batch.finish(out);
+        if (tools.directoryCalls > 0) out.put("directoryIds", AgentDirectory.displayedIds(reply,sources.values()));
         out.put("contextLimit", CONTEXT_LIMIT);
         out.put("model", modelName);
         usage.includeIn(out);

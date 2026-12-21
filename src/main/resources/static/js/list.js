@@ -174,10 +174,16 @@
     status.hidden = false;
     const index = anchors => Array.from(anchors, a => {
         const title = a.textContent.trim();
-        return { title, lower: (title + ' ' + (a.dataset.tags || '')).toLocaleLowerCase(), href: a.getAttribute('href') };
+        return { title, id:a.dataset.noteId, lower: (title + ' ' + (a.dataset.tags || '')).toLocaleLowerCase(), href: a.getAttribute('href') };
     });
     let fullIndex;
     let pending;
+    // Closing the popup to open chat must not discard the matches. Never export the search text.
+    App.noteSearchIds = () => {
+        const term = input.value.trim().toLocaleLowerCase();
+        if (!term || !fullIndex) return null;
+        return fullIndex.filter(item => item.id && item.lower.includes(term)).map(item => item.id);
+    };
     function render(entries, message = '') {
         const term = input.value.trim().toLocaleLowerCase();
         const nodes = document.createDocumentFragment();

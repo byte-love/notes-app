@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <body>
-<th:block th:fragment="titles"><a hidden th:each="i : ${items}" th:attr="data-tags=${itemTags != null and itemTags.get(i.id) != null ? #strings.listJoin(itemTags.get(i.id), ' ') : ''}" th:href="${lockedIds.contains(i.id)} ? @{/login} : ${shelfScope == null ? basePath + '/' + i.slug : categoryRoot + shelfSources.get(i.id).slug + '/' + i.slug}" th:text="${i.title}"></a></th:block>
+<th:block th:fragment="titles"><a hidden th:each="i : ${items}" th:attr="data-note-id=${lockedIds.contains(i.id) ? null : i.id},data-tags=${itemTags != null and itemTags.get(i.id) != null ? #strings.listJoin(itemTags.get(i.id), ' ') : ''}" th:href="${lockedIds.contains(i.id)} ? @{/login} : ${shelfScope == null ? basePath + '/' + i.slug : categoryRoot + shelfSources.get(i.id).slug + '/' + i.slug}" th:text="${i.title}"></a></th:block>
 
 <!-- 一张卡片；分类小节和二级小节共用 -->
 <th:block th:fragment="card(i, basePath)">
     <li>
         <div class="item-head">
             <div class="item-main">
-                <a th:unless="${lockedIds.contains(i.id)}" class="item-title"
+                <a th:unless="${lockedIds.contains(i.id)}" class="item-title" th:attr="data-note-id=${i.id}"
                    th:href="${basePath + '/' + i.slug}" th:text="${i.title}">标题</a>
                 <a th:if="${lockedIds.contains(i.id)}" class="item-title locked"
                    th:href="@{/login}" title="需要登录后查看">

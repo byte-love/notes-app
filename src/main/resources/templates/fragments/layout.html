@@ -11,6 +11,13 @@
     <!-- 术语解释的编辑入口：管理员才有，浮窗里点一下就能改 / 删 / 新增 -->
     <meta name="glossary-endpoint" th:if="${glossaryAdmin}" th:content="@{/glossary}">
     <title th:text="${pageTitle}">notes</title>
+    <th:block th:fragment="webApp">
+        <link rel="manifest" th:href="@{/notes.webmanifest}">
+        <link rel="apple-touch-icon" sizes="180x180" th:href="@{/img/pwa/notebook-180.png}">
+        <meta name="apple-mobile-web-app-title" content="byte-love">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="mobile-web-app-capable" content="yes">
+    </th:block>
     <link th:fragment="tabIcon" rel="icon" th:href="@{/img/assistant-looks/whale-tab.png(v=1)}" type="image/png" sizes="96x96">
     <script th:inline="javascript">
         (() => {
@@ -95,6 +102,11 @@
                 <svg th:fragment="journalIcon" class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <path d="M3.5 10a8.5 8.5 0 1 1 .5 6 M3.5 5.5V10H8 M12 7.5V12l3.5 2"/>
                 </svg>更新日志</a>
+            <a class="tab ops-tab" th:if="${@activityService.allowed(#authentication)}" th:href="@{/admin/operations}"
+               th:classappend="${tabActive == 'operations'} ? 'is-active'">
+                <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M3 3v17h18M7 15v-4m5 4V5m5 10V8"/>
+                </svg>运营数据</a>
         </nav>
         <div class="header-tools">
             <a th:href="@{/settings}">设置</a>
@@ -203,7 +215,7 @@
 <th:block sec:authorize="isAuthenticated()"><script th:replace="~{fragments/layout :: questionFields}"></script></th:block>
 <th:block sec:authorize="isAuthenticated()" th:if="${@voiceController.enabled}">
     <link rel="stylesheet" th:href="${@uiAssets.url('css/voice.css')}">
-    <script th:src="${@uiAssets.url('js/voice.js')}" th:attr="data-processor=${@uiAssets.url('js/voice-pcm.js')},data-speech-limit=${@voiceController.speechLimit}" defer></script>
+    <script th:src="${@uiAssets.url('js/voice.js')}" th:attr="data-processor=${@uiAssets.url('js/voice-pcm.js')},data-speech-limit=${@voiceController.speechLimit},data-original-voices=${@voiceController.originalVoices}" defer></script>
 </th:block>
 <script sec:authorize="isAuthenticated()" th:src="${@uiAssets.url('js/assistant.js')}" defer></script>
 <script th:src="${@uiAssets.url('js/csrf.js')}" defer></script>

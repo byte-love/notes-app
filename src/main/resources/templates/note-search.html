@@ -19,7 +19,7 @@
         <h2 id="note-semantic-results" th:text="|匹配的笔记（${#lists.size(hits)}）|">匹配的笔记</h2>
         <p th:if="${indexing == true}" class="note-semantic-message">还有笔记在等待建立索引。可再次搜索，让更多笔记参与匹配。</p>
         <p th:if="${#lists.isEmpty(hits)}" class="note-semantic-message">没有找到足够相关的笔记。可以换一种说法试试。</p>
-        <article th:each="hit : ${hits}" class="note-semantic-hit">
+        <article th:each="hit : ${hits}" class="note-semantic-hit" th:attr="data-note-id=${hit.noteId()}">
             <header>
                 <h3 th:text="${hit.title()}">笔记标题</h3>
                 <a th:href="@{${hit.path()}}" class="btn-quiet">打开原笔记 <span aria-hidden="true">↗</span></a>

@@ -35,6 +35,17 @@ class SupervisorTest(unittest.IsolatedAsyncioTestCase):
                    {"role":"assistant","content":"这里有多篇笔记"},{"role":"user","content":"继续"}]
         self.assertEqual(await choose(history, AsyncMock()), ("directory",None))
 
+    async def test_expand_only_after_offer(self):
+        from supervisor import DIRECTORY_MISS, expand_directory
+        msgs = [{"role":"system","content":""},{"role":"user","content":"这个目录里有线程池吗？"},
+                {"role":"assistant","content":DIRECTORY_MISS},{"role":"user","content":"好的"}]
+        self.assertEqual(await choose(msgs,AsyncMock()), ("directory",None))
+        msgs[-1]["content"] = "不用了"
+        self.assertFalse(expand_directory(msgs))
+        msgs[-2]["content"] = "需要更多解释吗？"
+        msgs[-1]["content"] = "可以"
+        self.assertFalse(expand_directory(msgs))
+
     def test_draft_claim(self):
         msg = "已经生成一份待确认的笔记草稿"
         self.assertIn("没有生成", check_draft_claim(msg, False))
@@ -52,7 +63,8 @@ class SupervisorTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("原文", specialist_prompt("knowledge", question))
             self.assertNotEqual(generic, specialist_prompt("knowledge", question))
         self.assertTrue(concise_knowledge("knowledge", "为什么要用连接池？"))
-        for expanded in ("请详细比较几种连接池并举例", "只根据我的笔记讲解", "继续讲上一个例子",
+        self.assertTrue(concise_knowledge("knowledge", "为什么第一行会被跳过？"))
+        for expanded in ("第一点讲原理，第二点讲用途", "请详细比较几种连接池并举例", "只根据我的笔记讲解", "继续讲上一个例子",
                          "【当前页资料】材料\n【本轮问题】怎么做？", "是什么？如何用？"):
             self.assertFalse(concise_knowledge("knowledge", expanded))
         self.assertFalse(concise_knowledge("study", "考我一道题"))
@@ -60,6 +72,24 @@ class SupervisorTest(unittest.IsolatedAsyncioTestCase):
     def test_other_experts_keep_prompts(self):
         for name in PROMPTS.keys() - {"knowledge"}:
             self.assertEqual(specialist_prompt(name, "只查我的笔记"), PROMPTS[name])
+
+    def test_public_lookup_keeps_scope_separate_from_answer_length(self):
+        from supervisor import public_question
+        for expert in PROMPTS.keys() - {"knowledge"}:
+            self.assertFalse(public_question(expert, "Redis 的持久化？"))
+        page = "【当前页资料】仅本账号可见的 SQL\n【本轮问题】"
+        for text in ("根据我的笔记讲解 Redis 锁", "这个项目中 Redis 怎么用？",
+                     "只根据原文核实 Redis 这段是否正确？", page + "解释 Redis",
+                     "【当前页资料】Redis 过期", "文件 note.txt：\nRedis 过期对吗？",
+                     "> Redis 锁\n真的吗？", "只按资料解释 Java 反射", None, []):
+            self.assertFalse(public_question("knowledge", text))
+            self.assertFalse(concise_knowledge("knowledge", text))
+        for text in ("分别比较 Java 两种方法", "我的笔记说 Redis 锁永不失效，对吗？"):
+            self.assertEqual(public_question("knowledge", text), text)
+            self.assertFalse(concise_knowledge("knowledge", text))
+        query = "Redis 的过期键会立即删除，这个说法对吗？"
+        self.assertEqual(public_question("knowledge", page + query), query)
+        self.assertIn("分别说明原文", specialist_prompt("knowledge", page + query))
 
     def test_tool_boundary(self):
         self.assertFalse(TOOLS["site"] | TOOLS["general"])

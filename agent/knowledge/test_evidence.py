@@ -37,6 +37,15 @@ class Evidence(unittest.TestCase):
             self.assertEqual(text + check.feed("", final=True), "答案[1]。x[1:10]")
             self.assertEqual(check.rejected, 2)
 
+    def test_empty_brief_anchor(self):
+        raw = "答复〔|没有编号〕〔1|支持该结论〕。保留〔注〕和 `〔|示例〕`"
+        for step in (1, 3, 128):
+            check = Citations([dict(source="1",text="支持该结论")],brief=True)
+            text = "".join(check.feed(raw[i:i+step]) for i in range(0,len(raw),step))
+            self.assertEqual(text+check.feed("", final=True), "答复[1]。保留〔注〕和 `〔|示例〕`")
+            self.assertEqual(check.rejected,1)
+        self.assertEqual(Citations([]).feed("〔|原样〕",final=True),"〔|原样〕")
+
     def test_tool_evidence(self):
         check = Citations([])
         check.include_tools([dict(content=json.dumps({"results": [

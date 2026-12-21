@@ -5,6 +5,7 @@ import cn.bytelove.notes.domain.AppUser;
 import cn.bytelove.notes.domain.Role;
 import cn.bytelove.notes.repo.AppUserRepository;
 import cn.bytelove.notes.service.InterviewOnboarding;
+import cn.bytelove.notes.service.ActivityService;
 import cn.bytelove.notes.service.RegisterRateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.dao.DataAccessException;
@@ -36,9 +37,11 @@ public class AuthController {
     private final PasswordEncoder encoder;
     private final RegisterRateLimiter limiter;
     private final InterviewOnboarding onboarding;
+    private final ActivityService activity;
 
     public AuthController(AppProperties props, AppUserRepository users, PasswordEncoder encoder,
-                          RegisterRateLimiter limiter, InterviewOnboarding onboarding) {
+                          RegisterRateLimiter limiter, InterviewOnboarding onboarding, ActivityService activity) {
+        this.activity = activity;
         this.props = props;
         this.users = users;
         this.encoder = encoder;
@@ -127,6 +130,7 @@ public class AuthController {
         request.getSession().setAttribute(
                 HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
 
+        activity.record(token, ActivityService.Event.LOGIN);
         return "redirect:" + destination;
     }
 

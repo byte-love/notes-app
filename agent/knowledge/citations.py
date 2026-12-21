@@ -3,22 +3,70 @@ import json
 import re
 import unicodedata
 
+from note_facts import problem, SENTENCE
+
 
 def compact(text):
     return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", text).casefold())
 
 
+def literal(text):
+    text = unicodedata.normalize("NFKC", text).casefold()
+    return re.sub(r"\s+", "", text).replace("≤", "<=").replace("≥", ">=").replace("≠", "!=")
+
+
+def literal_pattern(quote):
+    # For numeric or comparative anchor text, punctuation can reverse a claim.
+    text = literal(quote)
+    if not re.search(r"[\d<>=!%+]", text):
+        return None
+    left = r"(?<![\d.+-])" if text[0].isdigit() else ""
+    right = r"(?!\d|\.\d|%)" if text[-1].isdigit() else ""
+    return re.compile(left + re.escape(text) + right)
+
+
+def locator(phrase):
+    # Navigation hint only. Never expose the quoted words in the URL or grant
+    # access based on this value. Keep in sync with assistant.js.
+    chars = unicodedata.normalize("NFKC", phrase).lower()
+    chars = [c for c in chars if c.isalnum() or c in "<>!=+%.-"]
+    if not 4 <= len(chars) <= 32:
+        return None
+    a, b = 2166136261, 5381
+    for c in chars:
+        a = ((a ^ ord(c)) * 16777619) & 0xffffffff
+        b = ((b * 33) ^ ord(c)) & 0xffffffff
+    return f"{len(chars)}-{a:08x}{b:08x}"
+
+
 class Citations:
-    def __init__(self, evidence):
+    def __init__(self, evidence, *, brief=False, personal=False, strict=False):
+        self.brief = brief
+        self.personal = personal
+        self.slugs = {row["slug"] for row in evidence if row.get("slug")}
+        self.anchors = {}
+        self.pending = ""
+        self.strict = strict
+        self.support = []
+        self.blocked = 0
+        self.fence = ""
         self.texts = {}
+        # Literal matching can ignore punctuation. Factual review must retain
+        # operators and scope, and see the actual passage the citation matched.
+        self.originals = {}
+        self.matched = {}
         self.web = set()
         self.images = set()
         self.image_cited = False
         self.rejected = 0
         for row in evidence:
             # A bare heading or Markdown image URL cannot verify a claim.
-            text = re.sub(r"(?m)^#{1,6} .*|!\[.*?\]\(.*?\)", "", row["text"])
-            self.add(row["source"], text)
+            text = row["text"]
+            if not row.get("code"):  # A fenced comment can start with "# ".
+                text = re.sub(r"(?m)^#{1,6} .*|!\[.*?\]\(.*?\)", "", text)
+            # Non-adjacent sentences are independent proof, even with the same source id.
+            for part in (text.splitlines() if row.get("separate") else [text]):
+                self.add(row["source"], part)
             if row.get("image"):
                 self.images.add((str(row["source"]), compact(text)))
         self.buffer = ""
@@ -27,7 +75,9 @@ class Citations:
 
     def add(self, ref, text):
         if text:
-            self.texts.setdefault(str(ref), []).append(compact(text))
+            key = compact(text)
+            self.texts.setdefault(str(ref), []).append(key)
+            self.originals.setdefault((str(ref), key), []).append(text)
 
     def include_tools(self, results):
         for result in results:
@@ -39,6 +89,8 @@ class Citations:
                 if not isinstance(row, dict) or not isinstance(row.get("source"), dict):
                     continue
                 source = row["source"]
+                if not re.fullmatch(r"[1-9]\d{0,2}", str(source.get("id", ""))):
+                    continue
                 if source.get("url"):
                     self.web.add(source["id"])
                 if source.get("path"):
@@ -54,18 +106,125 @@ class Citations:
         if quote is not None:
             key = compact(quote)
             matches = [text for text in texts if 4 <= len(key) <= 32 and key in text]
+            pattern = literal_pattern(quote)
         else:
             # Some models use the old [n] format. Require a shared literal phrase.
             clause = re.split(r"[。！？\n]", self.previous.rstrip(" 。！？\n"))[-1]
             words = compact(clause[-128:])
             matches = [text for text in texts if any(words[i:i+5] in text for i in range(len(words)-4))]
+            key = next((words[i:i+5] for i in range(len(words)-5, -1, -1)
+                        if any(words[i:i+5] in text for text in matches)), "")
+            pattern = None
+        if pattern:
+            matches = [m for m in matches if any(pattern.search(literal(s)) for s in self.originals[ref, m])]
         if matches:
+            if self.personal:
+                # The short quoted words can omit a negation, environment or limit.
+                # Compare against the original sentence, scoped to that same source.
+                lines = []
+                for m in matches:
+                    for raw in self.originals[ref,m]:
+                        for line in SENTENCE.split(raw):
+                            if key in compact(line) and (not pattern or pattern.search(literal(line))):
+                                if line not in lines:
+                                    lines.append(line)
+                            if len(lines) >= 8:
+                                break
+                        if len(lines) >= 8:
+                            break
+                    if len(lines) >= 8:
+                        break
+                self.support.append((ref,lines or [quote or key]))
+            anchor = locator(quote or key)
+            if anchor and not all((ref, text) in self.images for text in matches):
+                self.anchors.setdefault(ref, anchor)
+            selected = self.matched.setdefault(ref, [])
+            for match in matches:
+                if len(selected) >= 2:
+                    break
+                for raw in self.originals[(ref, match)]:
+                    if pattern and not pattern.search(literal(raw)):
+                        continue
+                    # A compact match may come late in a long paragraph. Map it
+                    # back to the original character offsets without stripping signs.
+                    start = 0
+                    if len(raw) > 500:
+                        # If the same words occur with opposite signs, locate the
+                        # verified occurrence, not the first punctuation-free hit.
+                        target = pattern.search(literal(raw)).start() if pattern else max(0, match.find(key))
+                        normalize = literal if pattern else compact
+                        offsets = [pos for pos, char in enumerate(raw) for _ in normalize(char)]
+                        if offsets:
+                            start = min(len(raw)-500, max(0, offsets[min(target,len(offsets)-1)]-220))
+                    snippet = raw[start:start+500]
+                    if snippet not in selected:
+                        selected.append(snippet)
+                    if len(selected) >= 2:
+                        break
             self.image_cited |= all((ref, text) in self.images for text in matches)
             return "[" + ref + "]"
         self.rejected += 1
         return ""
 
+    def _sentence(self, part, final):
+        # Commit locators and matching evidence only for text that will be
+        # delivered. A rejected sentence must not become a future source.
+        old = (self.anchors.copy(), {k:v[:] for k,v in self.matched.items()}, self.image_cited)
+        failures = self.rejected
+        self.support = []
+        verified = self._feed(part, final)
+        reason = problem(verified, self.support, self.rejected > failures, self.strict)
+        if not reason:
+            return verified
+        self.anchors, self.matched, self.image_cited = old
+        self.last_ref = ""
+        self.blocked += 1
+        self.rejected += len(self.support)
+        text = ("这处数值与引用的原文不一致，暂时无法确认。" if reason == "value" else
+                "这处说法缺少足够的原文依据，暂时无法确认。")
+        return text + ("\n" if part.endswith("\n") else "")
+
     def feed(self, chunk, final=False):
+        if not self.personal:
+            return self._feed(chunk, final)
+        # Keep a short sentence pending. Do not split a marker or send a false
+        # claim first and a correction later. Keep the previous stream bound.
+        self.pending += chunk
+        out = []
+        while self.pending:
+            fence = re.match(r"[ \t]*(```|~~~)", self.pending)
+            if fence or self.fence:
+                br = self.pending.find("\n")
+                if br < 0 and not final and len(self.pending) < 4096:
+                    break
+                end = br+1 if br >= 0 else len(self.pending)
+                out.append(self.pending[:end])
+                self.pending = self.pending[end:]
+                if fence:
+                    self.fence = "" if self.fence == fence[1] else fence[1]
+                continue
+            boundary = next((m for m in re.finditer(
+                r"〔[^〕\n]{0,78}(?:〕|$)|[。！？；\n]|(?<=[〕\]])[，,]",self.pending)
+                if not m[0].startswith("〔")), None)
+            if not boundary and not final and len(self.pending) < 768:
+                break
+            end = boundary.end() if boundary else len(self.pending)
+            if boundary and boundary[0] in "。！？；":
+                # Some answers put the marker immediately after punctuation.
+                # Wait for just enough look-ahead to attach it to that sentence.
+                tail = self.pending[end:]
+                link = re.match(r"[ \t]*(?:〔[1-9][^〕\n]{0,78}〕|\[\d{1,3}\])",tail)
+                if link:
+                    end += link.end()
+                elif not final and len(tail) < 80 and re.fullmatch(r"[ \t]*(?:[〔\[][^〕\]\n]*)?",tail):
+                    break
+            part, self.pending = self.pending[:end], self.pending[end:]
+            out.append(self._sentence(part, final and not self.pending))
+        if final and self.buffer:
+            out.append(self._sentence("", True))
+        return "".join(out)
+
+    def _feed(self, chunk, final=False):
         self.buffer += chunk
         out = []
         while self.buffer:
@@ -96,6 +255,14 @@ class Citations:
             literal = marker == "[" and (self.previous.endswith(("]", ")")) or
                       re.search(r"[A-Za-z0-9_]$", self.previous) or self.previous.count("~~~") % 2
                       or self.previous.count("\x60") % 2)
+            # A brief answer can accidentally quote an unnumbered public hint.
+            # Discard only an empty-ID marker, never invent a note link.
+            if (self.brief and marker == "〔" and end > 0
+                    and re.fullmatch(r"\s*[|｜][^\n]{0,64}", body)
+                    and not self.previous.count("\x60") % 2):
+                self.rejected += 1
+                self.buffer = self.buffer[end+1:]
+                continue
             if match and not literal:
                 link = self.citation(*match.groups())
                 if link and link != self.last_ref:

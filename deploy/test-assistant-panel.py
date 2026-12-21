@@ -10,13 +10,19 @@ def check(page, mobile):
         <meta charset="UTF-8"><meta name="user-name" content="test">
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <body class="notes-index"><div class="with-tree" data-area="note" data-chat-view="ai"
-            data-chat-tag="推理" data-chat-rate="2"></div><script>
+            data-chat-tag="推理" data-chat-rate="2"></div>
+        <div><input id="note-query" data-lookup="/app/library/ai">
+          <div id="note-results" hidden><div class="note-matches"></div><span></span></div>
+        </div><script>
         window.setAssistantImage = (img, src) => { if (src) img.src = src; };
         window.App = {root:'/app', csrf:() => ''};
         window.AssistantName = {open:async () => true, get:() => '助手'};
         window.AgentKey = {state:{bound:true, enabled:true}, available:()=>true,
             refresh:async()=>{}, headers:async()=>({})};
         window.fetch = async (url, init) => {
+            if (url instanceof URL && url.searchParams.get('part') === 'titles') return new Response(
+                '<a data-note-id="42" data-tags="只在搜索框出现">甲</a><a data-note-id="14">乙</a>' +
+                '<a data-note-id="87" data-tags="只在搜索框出现">丙</a>');
             if (url.endsWith('/voice')) return Response.json({configured:true,used:0,limit:300,max:60});
             if (!url.endsWith('/chat/stream')) throw Error('Unexpected request');
             window.lastPayload = JSON.parse(init.body);
@@ -24,10 +30,18 @@ def check(page, mobile):
                 const emit = (type,value) => stream.enqueue(new TextEncoder().encode(
                     JSON.stringify({type,value})+'\\n'));
                 emit('status','正在思考…');
-                window.reply = () => {
+                window.reply = (proReview,flashReview,model) => {
+                    if (window.noteReply) {
+                        const result = window.noteReply;
+                        window.noteReply = null;
+                        emit('delta', result.reply);
+                        emit('done', result);
+                        stream.close();
+                        return;
+                    }
                     emit('delta','答案');
-                    emit('done',{reply:'答案', usage:{prompt_tokens:8100,completion_tokens:400},
-                        billedPrompt:20000,billedCompletion:500,contextLimit:1000000});
+                    emit('done',{reply:'答案',directoryIds:['55','83','91'], directoryNext:['35','16'], usage:{prompt_tokens:8100,completion_tokens:400},
+                        billedPrompt:20000,billedCompletion:500,proReview,flashReview,model,contextLimit:1000000});
                     stream.close();
                 };
                 init.signal.addEventListener('abort',()=>stream.error(init.signal.reason));
@@ -41,7 +55,10 @@ def check(page, mobile):
                         (assets / 'js/voice.js').read_text())
     page.add_script_tag(path=assets / 'js/vendor/chat/syntax.js')
     page.add_script_tag(path=assets / 'js/chat-markdown.js')
+    page.add_script_tag(path=assets / 'js/list.js')
     page.add_script_tag(path=assets / 'js/assistant.js')
+    page.locator('#note-query').fill('只在搜索框出现')
+    expect(page.locator('.note-matches a:not(.lib-lookup)')).to_have_count(2)
 
     def ui(name):
         return page.locator('.ai-' + name)
@@ -92,10 +109,41 @@ def check(page, mobile):
     expect(ui('thinking')).to_contain_text('1 秒')
     assert page.evaluate('window.lastPayload.directory') == {'scope':'view:ai','rate':'2','tag':'推理'}
     assert page.evaluate('window.lastPayload.contextSlug') is None
-    page.evaluate('window.reply()')
+    page.evaluate('window.reply({prompt: 1000, completion: 100})')
     expect(ui('thinking')).to_have_count(0)
     expect(ui('usage-label')).to_have_text('上下文 8.5k / 1M · 0.85%')
+    expect(ui('price')).to_have_text('≈$0.0079')
     assert ui('main').evaluate('e => e.scrollWidth <= e.clientWidth + 1')
+    # A Pro draft followed by Flash verification must keep its original context size.
+    text.fill('测试复核费用')
+    ui('send').click()
+    page.wait_for_function("window.lastPayload.messages.at(-1).content === '测试复核费用'")
+    page.evaluate("window.reply(null,{prompt: 1000, completion: 100},'deepseek-v4-pro')")
+    expect(ui('thinking')).to_have_count(0)
+    expect(ui('price')).to_have_text('≈$0.0271')
+    expect(ui('usage-label')).to_have_text('上下文 8.5k / 1M · 0.85%')
+    def ask(q,scope,ids):
+        text.fill(q)
+        ui('send').click()
+        page.wait_for_function("q=>window.lastPayload.messages.at(-1).content === q",arg=q)
+        payload = page.evaluate('window.lastPayload')
+        assert '只在搜索框出现' not in str(payload)
+        assert payload['directory'] == {'scope':scope, 'ids':ids}, payload['directory']
+        page.evaluate('window.reply()')
+        expect(ui('thinking')).to_have_count(0)
+        expect(ui('price')).to_have_text('≈$0.0066')
+    page.evaluate("document.querySelector('.with-tree').dataset.chatView='stars'")
+    ask('继续','selection:batch',['35','16'])
+    ask('刚才第三篇讲了什么？','selection:ordinal',['91'])
+    ask('那第二篇呢？','selection:ordinal',['83'])
+    ask('总结刚才搜索出来的这几篇','selection:search',['42','87'])
+    ask('搜索结果第2篇','selection:ordinal',['87'])
+    ask('搜索结果第八篇','selection:ordinal',[])
+    page.locator('#note-query').fill('绝无匹配')
+    ask('搜索结果都讲了什么？','selection:search',[])
+    page.evaluate("""document.body.insertAdjacentHTML('beforeend',
+        '<section class="note-semantic-results"><article class="note-semantic-hit" data-note-id="9"></article></section>')""")
+    ask('逐篇概括语义搜索结果','selection:search',['9'])
     # Real message element. Never let raw model HTML or remote images become DOM.
     bubble = ui('msg.assistant').last
     source = """## 操作指南
@@ -126,11 +174,65 @@ print("你好 {{note:2}}")
         ui('side-toggle').click()
     ui('new').click()
     expect(ui('usage-label')).to_have_text('上下文 0 / 1M · 0%')
+    text.fill('先列出当前目录')
+    ui('send').click()
+    page.wait_for_function("lastPayload.messages.at(-1).content === '先列出当前目录'")
+    page.evaluate("window.reply()")
+    expect(ui('thinking')).to_have_count(0)
+    text.fill('对比两篇笔记')
+    ui('send').click()
+    page.wait_for_function("lastPayload.messages.at(-1).content === '对比两篇笔记'")
+    page.evaluate("""window.noteReply={reply:'资料乙[2]，资料甲[1]', sources:[
+        {id:'1',title:'甲',path:'/notes/a',anchor:'9-bd52c265a627e507'},
+        {id:'2',title:'乙',path:'/notes/b',anchor:'bad#fragment'}]}; window.reply()""")
+    expect(ui('thinking')).to_have_count(0)
+    links = page.locator('.ai-web-sources a')
+    expect(links.first).to_have_attribute('href','https://assistant.invalid/app/notes/a#ai-ref-9-bd52c265a627e507')
+    expect(links.last).to_have_attribute('href','/app/notes/b')
+    text.fill('那第二篇呢？')
+    ui('send').click()
+    page.wait_for_function("lastPayload.messages.at(-1).content === '那第二篇呢？'")
+    assert page.evaluate('lastPayload.priorNotes') == ['b','a']
+    assert page.evaluate('lastPayload.directory?.scope') != 'selection:ordinal'
+    page.evaluate("window.reply()")
+    expect(ui('thinking')).to_have_count(0)
+    if mobile:
+        ui('side-toggle').click()
+    ui('new').click()
     text.fill('停止测试')
     ui('send').click()
     expect(ui('thinking')).to_be_visible()
+    assert page.evaluate('lastPayload.priorNotes') is None
     ui('send').click()
     expect(ui('thinking')).to_have_count(0)
+
+    # Verify the locator on an editable, folded note and leave its text untouched.
+    page.evaluate("""() => {
+        document.body.insertAdjacentHTML('beforeend',
+          '<article class="markdown" data-slug="a" contenteditable="true"><h2 id="start">开头</h2>' +
+          '<p style="height:1800px">第一段</p><h2 id="more">更多</h2>' +
+          '<p id="hit">本项目缓存<strong>时长</strong>为 30 分钟</p><p style="height:1400px">结尾</p></article>');
+        localStorage.setItem('fold:a','["more"]');
+    }""")
+    page.add_script_tag(path=assets / 'js/detail.js')
+    expect(page.locator('#hit')).to_be_hidden()
+    page.evaluate("location.hash='ai-ref-9-bd52c265a627e507'")
+    expect(page.locator('#hit')).to_be_in_viewport()
+    assert page.locator('#hit').inner_html() == '本项目缓存<strong>时长</strong>为 30 分钟'
+    assert page.evaluate("""async () => {
+        let jumps = 0;
+        const hit = document.querySelector('#hit');
+        Element.prototype.scrollIntoView = () => ++jumps;
+        const duplicate = hit.cloneNode(true);
+        hit.after(duplicate);
+        window.dispatchEvent(new Event('hashchange'));
+        await new Promise(requestAnimationFrame);
+        duplicate.remove();
+        hit.textContent = '时长已经修改为 45 分钟';
+        window.dispatchEvent(new Event('hashchange'));
+        await new Promise(requestAnimationFrame);
+        return jumps;
+    }""") == 0
 
 
 if __name__ == '__main__':

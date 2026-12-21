@@ -4,6 +4,57 @@
     const user = document.body.dataset.practice === 'ai' ? 'guide-demo' : meta('user-name');
     if (!user) return;
 
+    // Keep quotes out of URLs. Only scroll on a unique match in this already
+    // authorised document. Never insert marks into the editable Markdown.
+    const notePath = /^\/(?:notes|projects|bagu|interview|algo)\/([a-z0-9_%.-]+)$/i;
+    const locator = /^(?:[4-9]|[12]\d|3[0-2])-[a-f0-9]{16}$/;
+    function revealCitation() {
+        const hash = location.hash;
+        const token = hash.slice('#ai-ref-'.length);
+        if (!hash.startsWith('#ai-ref-') || !locator.test(token)) return;
+        const root = document.querySelector('.markdown[data-slug], article.project');
+        if (!root) return;
+        const [width, digest] = token.split('-');
+        const size = Number(width);
+        const first = parseInt(digest.slice(0, 8), 16);
+        const second = parseInt(digest.slice(8), 16);
+        // Same per-code-point fingerprint as citations.py, for navigation only.
+        const blocks = 'p,li,pre,td,dd,blockquote';
+        let target;
+        for (const block of root.querySelectorAll(blocks)) {
+            if (block.querySelector(blocks)) continue;
+            const codes = Array.from(block.textContent.normalize('NFKC').toLowerCase()
+                .replace(/[^\p{L}\p{N}<>!=+%.-]/gu, ''), c => c.codePointAt(0));
+            for (let i = 0; i + size <= codes.length; i++) {
+                let a = 2166136261, b = 5381;
+                for (let j = i; j < i + size; j++) {
+                    a = Math.imul(a ^ codes[j], 16777619);
+                    b = Math.imul(b, 33) ^ codes[j];
+                }
+                if ((a >>> 0) !== first || (b >>> 0) !== second) continue;
+                if (target) return;
+                target = block;
+                break;
+            }
+        }
+        if (!target) return;
+        const hidden = target.closest('.sec-hidden');
+        if (hidden) {
+            let head = hidden.previousElementSibling;
+            while (head && !head.matches('h1,h2')) head = head.previousElementSibling;
+            head?.querySelector('.head-fold.collapsed')?.click();
+        }
+        for (let node = target.parentElement; node && node !== root; node = node.parentElement) {
+            if (node.tagName === 'DETAILS') node.open = true;
+        }
+        requestAnimationFrame(() => {
+            if (location.hash === hash) target.scrollIntoView({block:'center'});
+        });
+    }
+    if (document.readyState === 'complete') revealCitation();
+    else window.addEventListener('load', revealCitation, {once:true});
+    window.addEventListener('hashchange', revealCitation);
+
     const CHATS = 'agent-chats:' + user;
     const ACTIVE = 'agent-active:' + user;
     const GEO = 'agent-geo:' + user;
@@ -809,7 +860,49 @@
     } : null;
     let selectedReference = currentPage;
 
-    function directoryContext() {
+    function ordinal(question) {
+        const parts = [...question.matchAll(/第([一二两三四五六七八九十百零〇\d]+)(?:篇|条|个笔记|个结果)/g)];
+        if (parts.length !== 1 || /第.+[和与、到至].{0,4}[篇条]/.test(question)) return null;
+        const digits = parts[0][1].replace(/两/g,'二').replace(/〇/g,'零');
+        if (/^\d+$/.test(digits)) return Number(digits);
+        let value = 0, unit = 0;
+        for (const ch of digits) {
+            if (ch === '十' || ch === '百') {
+                value += (unit || 1) * (ch === '百' ? 100 : 10);
+                unit = 0;
+            } else unit = '零一二三四五六七八九'.indexOf(ch);
+        }
+        return value + unit;
+    }
+
+    function directoryContext(text) {
+        const q = text.replace(/\s/g, '');
+        const last = chat.messages.at(-1);
+        if (last?.role === 'assistant' && last.directoryNext?.length &&
+            /^(?:请)?(?:继续(?:总结|概括|读|下一批)?|下一批|接着讲)[吧。！!？?]*$/.test(q)) {
+            return {scope:'selection:batch', ids:last.directoryNext};
+        }
+        const position = ordinal(q);
+        const wantsResults = /(?:搜索|检索|查询)(?:的)?结果|(?:搜索?|查|检索)(?:出来|到)的|刚才搜的/.test(q)
+            && !/联网|网上|网页|搜索引擎|如何搜索|怎么搜索|知识广场|算法|数据库查询|搜索结果页/.test(q);
+        const panel = document.querySelector('.note-semantic-results');
+        const search = wantsResults && (panel || document.querySelector('#note-query'))
+            && /刚才|刚刚|当前|这[些次几]|帮我|总结|概括|笔记|第|讲|列出|有哪些|多少篇|几篇/.test(q);
+        const prior = chat.messages.findLast(m => m.role === 'assistant' && (Array.isArray(m.directoryIds)
+            || (Array.isArray(m.sources) && m.sources.some(s => notePath.test(s.path || '')))));
+        const previous = !/当前页|当前目录|这个目录|这个分类|这里的|重新搜|全部笔记/.test(q)
+            && (position !== null || /(?:刚才|上一轮|上次|上面|之前|你列出|你列的).{0,10}(?:篇|条|笔记|清单|列表)|^(?:这些笔记|这几篇|那几篇|它们分别|每篇分别)/.test(q));
+        if ((search || (previous && prior?.directoryIds?.length)) &&
+            !/创建|新建|删除|重命名|移到|移动到|写入|保存为|做成笔记|出题|考考我|联网查/.test(q)) {
+            const ids = search ? (panel ? Array.from(panel.querySelectorAll('.note-semantic-hit'), el => el.dataset.noteId)
+                    : App.noteSearchIds?.() ?? null) : prior.directoryIds;
+            // Select before any filtering. A missing item must never shift the next result into its place.
+            if (ids && position !== null && ids.length) {
+                return {scope:'selection:ordinal', ids:position > 0 && position <= ids.length ? [ids[position - 1]] : []};
+            }
+            return {scope:search ? 'selection:search' : 'selection:previous',
+                ids:ids && ids.length > 500 ? ids.slice(0, 501) : ids};
+        }
         const shelf = document.querySelector('body.notes-index .with-tree[data-area]');
         if (!shelf) return null;
         const {chatView, chatCategory, chatRate, chatTag, area} = shelf.dataset;
@@ -833,6 +926,20 @@
         return { x: r.left, y: r.top, w: r.width, h: r.height };
     };
 
+    // 手机输入法会同时缩小和平移可视区域。固定定位坐标仍相对布局视口。
+    let keyboardRaised = false;
+    function fitKeyboard() {
+        if (panel.hidden || !narrow.matches) return;
+        const view = window.visualViewport;
+        const raised = view && view.scale === 1 && innerHeight - view.height > 72;
+        keyboardRaised = raised;
+        panel.style.top = raised ? (view.offsetTop + 6) + 'px' : '';
+        panel.style.height = raised ? (view.height - 12) + 'px' : '';
+        panel.style.bottom = raised ? 'auto' : '';
+    }
+    window.visualViewport?.addEventListener('resize', fitKeyboard);
+    window.visualViewport?.addEventListener('scroll', fitKeyboard);
+
     const applyGeo = () => {
         if (narrow.matches) {
             panel.style.left = '';
@@ -841,6 +948,7 @@
             panel.style.height = '';
             panel.style.right = '';
             panel.style.bottom = '';
+            fitKeyboard();
             return;
         }
         const g = loadJson(GEO);
@@ -1038,9 +1146,15 @@
 
     const fmtCost = (model, usage) => {
         const m = MODELS[model] || MODELS['deepseek-flash'];
-        const cost = ((usage.billedPrompt ?? usage.prompt ?? 0) * m.inPrice
-            + (usage.billedCompletion ?? usage.completion ?? 0) * m.outPrice) / 1_000_000;
-        return '$' + cost.toFixed(4);
+        let cost = (usage.billedPrompt ?? usage.prompt ?? 0) * m.inPrice
+            + (usage.billedCompletion ?? usage.completion ?? 0) * m.outPrice;
+        // These tokens are already in the totals. Adjust only the price difference.
+        for (const [part, rate] of [[usage.flashReview, MODELS['deepseek-flash']],
+                                    [usage.proReview, MODELS['deepseek-v4-pro']]]) {
+            if (part) cost += (part.prompt || 0) * (rate.inPrice - m.inPrice)
+                + (part.completion || 0) * (rate.outPrice - m.outPrice);
+        }
+        return '$' + (cost / 1_000_000).toFixed(4);
     };
 
     const renderUsage = () => {
@@ -1266,10 +1380,11 @@
         summary.textContent = (sources.some(source => source.path) ? '参考来源' : '网页来源') + '（' + sources.length + '）';
         section.append(summary);
         for (const source of sources) {
-            const note = /^\/(?:notes|projects|bagu|interview|algo)\/[a-z0-9_%.-]+$/i.test(source.path || '');
+            const note = notePath.test(source.path || '');
             if (!note && !/^https?:\/\//i.test(source.url || '')) continue;
             const link = document.createElement('a');
             link.href = note ? App.root + source.path : source.url;
+            if (note && locator.test(source.anchor || '')) link.hash = 'ai-ref-' + source.anchor;
             link.target = '_blank';
             link.rel = 'noopener noreferrer';
             link.textContent = '[' + source.id + '] ' + source.title;
@@ -1718,6 +1833,16 @@
                 model:modelSel.value};
             // Regeneration uses the shelf at send time. An explicit note takes priority.
             if (!photo && !payload.contextSlug && lastMessage.directory) payload.directory = lastMessage.directory;
+            const previous = target.messages.at(-2);
+            if (!photo && !payload.contextSlug && previous?.role === 'assistant'
+                    && Array.isArray(previous.sources) && !previous.directoryIds) {
+                // Only the previous answer of this chat. No quotes, titles or foreign links.
+                const refs = previous.sources.filter(s => notePath.test(s.path || ''));
+                const order = s => String(previous.content).indexOf('[' + s.id + ']');
+                const hints = refs.filter(s => order(s) >= 0).sort((a, b) => order(a) - order(b))
+                    .slice(0, 6).map(s => notePath.exec(s.path)[1]);
+                if (hints.length) payload.priorNotes = hints;
+            }
             if (spoken) payload.voice = true;
             let data;
             if (photo) {
@@ -1754,7 +1879,9 @@
             if (!reply.trim() && !data.proposals?.length) {
                 throw new Error('本次没有收到回答，请点「重新生成」或换个说法。');
             }
-            target.messages.push({ role: 'assistant', content: reply, sources: data.sources });
+            target.messages.push({ role: 'assistant', content: reply, sources: data.sources,
+                directoryNext:data.directoryNext,
+                directoryIds:lastMessage.directory?.scope === 'selection:ordinal' ? null : data.directoryIds });
             const follow = msgs.scrollHeight - msgs.clientHeight - msgs.scrollTop < 64;
             if (bubble) renderReply(bubble, reply);
             else if (reply) bubble = append('assistant', reply);
@@ -1772,6 +1899,8 @@
                     completion: data.usage.completion_tokens || 0,
                     billedPrompt: data.billedPrompt,
                     billedCompletion: data.billedCompletion,
+                    proReview: data.proReview,
+                    flashReview: data.flashReview,
                     total: data.usage.total_tokens,
                     limit: data.contextLimit || 1_000_000,
                     model: data.model,
@@ -1845,7 +1974,7 @@
         if (greet) greet.remove();
         msgs.querySelectorAll('.ai-regen').forEach((el) => el.remove());
         const reference = selectedReference;
-        chat.messages.push({ role: 'user', content, reference, directory:reference ? null : directoryContext() });
+        chat.messages.push({ role: 'user', content, reference, directory:reference ? null : directoryContext(typeof content === 'string' ? content : '') });
         if (!chat.title) {
             chat.title = text ? text.slice(0, 24) : (blocks.find((b) => b.type === 'file') || {}).name || '图片';
         }
@@ -2052,17 +2181,48 @@
         msgs.scrollTo({ top: msgs.scrollHeight, behavior: 'smooth' });
     });
 
+    // 优先交给系统关闭请求，输入法先收起，面板关闭不留下额外历史记录。
+    let chatWatcher;
+    let backEntry = false;
+    function watchBack() {
+        if (!narrow.matches || panel.hidden || chatWatcher || backEntry) return;
+        if (window.CloseWatcher) {
+            chatWatcher = new CloseWatcher();
+            chatWatcher.addEventListener('close', () => {
+                chatWatcher = null;
+                // 部分安卓输入法收起和系统关闭请求同帧到达，resize 还没派发。
+                if (narrow.matches && keyboardRaised) {
+                    if (panel.contains(document.activeElement)) document.activeElement.blur();
+                    fitKeyboard();
+                    watchBack();
+                    return;
+                }
+                close();
+            });
+        } else {
+            history.pushState({ ...history.state, assistantPanel: true }, '');
+            backEntry = true;
+        }
+    }
+    window.addEventListener('popstate', () => {
+        if (!backEntry) return;
+        backEntry = false;
+        close();
+    });
+
     const open = async () => {
         if (!await AssistantName.open()) return;
         renderName();
         await refreshKey();
         panel.hidden = false;
+        watchBack();
         fab.setAttribute('aria-expanded', 'true');
         renderLook();
         applyGeo();
         applySide();
         renderKey();
         await hydrate(chat);
+        if (panel.hidden) return;
         if (!sending) renderAll();
         resumePhoto();
         if (!hasKey()) {
@@ -2078,6 +2238,12 @@
     };
 
     const close = () => {
+        chatWatcher?.destroy();
+        chatWatcher = null;
+        if (backEntry) {
+            backEntry = false;
+            if (history.state?.assistantPanel) history.back();
+        }
         voice?.reset();
         keyInput.value = '';
         keyOpen = false;
@@ -2182,6 +2348,7 @@
     applySide();
     // 打开面板时 open() 会载入本机会话和图片，阅读笔记时无需提前渲染聊天记录。
     narrow.addEventListener('change', () => {
+        watchBack();
         sideOpen = !narrow.matches;
         sizes = loadJson(splitKey()) || {};
         applySide();

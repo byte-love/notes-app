@@ -61,6 +61,29 @@ public class GraphCheck {
                     prompt.equals("error") && e.getReason().contains("401")));
         }
     }
+    static void review(GraphClient graph, boolean stream, String mode) throws Exception {
+        var usage = new ArrayList<Long>();
+        var visible = new StringBuilder();
+        boolean skip = mode.equals("skip");
+        String question = skip ? "栈的含义是什么？" : "Redis 事务会回滚吗？";
+        var reply = graph.answer("fixture-" + mode, mode.endsWith("pro") ? "deepseek-v4-pro" : "deepseek-flash",
+                List.of(Map.of("role","system","content","system"),Map.of("role","user","content",question)),
+                defs, 6, new GraphClient.Tools() {
+                    public long knowledgeOwner() { return 92L; }
+                    public List<Map<String,Object>> execute(com.fasterxml.jackson.databind.JsonNode calls) {
+                        throw new AssertionError();
+                    }
+                },
+                stream ? (type, value) -> {if ("delta".equals(type)) visible.append(value);} : null,
+                event -> {
+                    if (!skip && usage.isEmpty()) check("deepseek-flash".equals(event.path("reviewModel").asText()));
+                    usage.add(event.path("usage").path("total_tokens").asLong());
+                });
+        check(usage.equals(skip ? List.of(15L) : List.of(35L, 15L)));
+        check((skip ? "回答skip" : "这个结论通常会在运行时成立。").equals(reply));
+        check(!stream || reply.contentEquals(visible));
+    }
+
     static void controller(GraphClient graph, int port) throws Exception {
         ContentItem original = new ContentItem(7L, ContentKind.NOTE, "fixture", "标题", "", "测试资料", Visibility.PRIVATE) {
             @Override public Long getId() { return 17L; }
@@ -99,6 +122,30 @@ public class GraphCheck {
         var draft = result.path("proposals").path(0);
         check(draft.path("body").asText().equals("新草稿") && draft.path("oldBody").asText().equals(original.getBody()));
         check(original.getBody().equals("测试资料") && draft.path("action").asText().equals("update"));
+        var anchored = mapper.valueToTree(controller.chat("fixture-anchor", null, new AgentController.ChatIn(
+                List.of(new AgentController.Msg("user",mapper.valueToTree("原文 anchor"))),
+                "fixture","deepseek-flash",null)));
+        check(anchored.path("reply").asText().equals("依据[1]。"));
+        check(anchored.path("sources").size() == 1);
+        check(anchored.path("sources").get(0).path("anchor").asText().equals("4-5dea5bf68dc1b0e6"));
+        check(anchored.path("sources").get(0).path("path").asText().equals("/notes/fixture"));
+        var positions = new ArrayList<String>();
+        var visible = new StringBuilder();
+        var anchor = graph.answer("fixture-anchor","deepseek-flash", List.of(
+                Map.of("role","system","content","system"),
+                Map.of("role","user","content","【当前页资料】\n" +
+                        mapper.writeValueAsString(Map.of("body","测试资料","source",Map.of("id","1","path","/notes/fixture")))
+                        + "\n\n【本轮问题】\n原文 anchor")),defs,6,new GraphClient.Tools() {
+                    public void locateNotes(com.fasterxml.jackson.databind.JsonNode locations) {
+                        check(locations.size()==1);
+                        positions.add(locations.path("1").asText());
+                    }
+                    public List<Map<String,Object>> execute(com.fasterxml.jackson.databind.JsonNode calls) {
+                        throw new AssertionError();
+                    }
+                }, (type,value) -> {if (type.equals("delta")) visible.append(value);}, e -> {});
+        check(anchor.equals("依据[1]。") && anchor.contentEquals(visible));
+        check(positions.equals(List.of("4-5dea5bf68dc1b0e6")));
         verifyBlankResponses(controller);
         upstream.set(controller, "http://127.0.0.1:" + port + "/chat/completions");
         verifyBlankResponses(controller);
@@ -137,6 +184,10 @@ public class GraphCheck {
         run(graph, "blank", false, 2);
         run(graph, "invalid", true, -1);
         run(graph, "error", true, -1);
+        for (String mode : List.of("review", "review-pro", "skip")) {
+            review(graph, true, mode);
+            review(graph, false, mode);
+        }
         controller(graph, port);
         System.out.println("PASS Graph bridge + ChatDeepSeek + LangGraph, isolated local fixture");
     }
