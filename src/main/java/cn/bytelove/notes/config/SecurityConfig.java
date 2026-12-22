@@ -2,6 +2,7 @@ package cn.bytelove.notes.config;
 
 import cn.bytelove.notes.service.LoginAttemptService;
 import cn.bytelove.notes.service.ActivityService;
+import cn.bytelove.notes.service.LibraryService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Configuration;
@@ -71,9 +72,7 @@ public class SecurityConfig {
                                 response.sendRedirect(request.getContextPath() + "/" + next);
                                 return;
                             }
-                            boolean owner = authentication.getAuthorities().stream()
-                                    .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
-                            response.sendRedirect(request.getContextPath() + (owner ? "/admin" : "/notes"));
+                            response.sendRedirect(request.getContextPath() + LibraryService.ALL_PATH);
                         })
                         .failureHandler((request, response, exception) -> {
                             attempts.loginFailed(request.getParameter("username"));

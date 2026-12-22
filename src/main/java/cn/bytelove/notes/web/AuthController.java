@@ -6,6 +6,7 @@ import cn.bytelove.notes.domain.Role;
 import cn.bytelove.notes.repo.AppUserRepository;
 import cn.bytelove.notes.service.InterviewOnboarding;
 import cn.bytelove.notes.service.ActivityService;
+import cn.bytelove.notes.service.LibraryService;
 import cn.bytelove.notes.service.RegisterRateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.dao.DataAccessException;
@@ -99,7 +100,7 @@ public class AuthController {
         }
 
         AppUser user = new AppUser(name, encoder.encode(password), name, Role.USER);
-        String destination = "true".equals(request.getParameter("writeNote")) ? "/write?resume=true" : "/notes";
+        String destination = "true".equals(request.getParameter("writeNote")) ? "/write?resume=true" : LibraryService.ALL_PATH;
         String next = request.getParameter("next");
         if ("quest".equals(next) || "settings".equals(next)) destination = "/" + next;
         if ("true".equals(request.getParameter("assistant"))) destination = "/notes?assistant=open";

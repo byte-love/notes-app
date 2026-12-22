@@ -85,16 +85,6 @@ public class CategoryService {
         return id;
     }
 
-    /** 「我的笔记」该往哪走：第一个页签；一个分类都没有时退回老列表页。 */
-    public String homePath(Long ownerId) {
-        if (ownerId == null) {
-            return "/notes";
-        }
-        return categories.findFirstByOwnerIdOrderBySortOrderAscIdAsc(ownerId)
-                .map(c -> "/c/" + c.getSlug())
-                .orElse("/notes");
-    }
-
     /** 每个分类里有多少条（未分类记在 key = null 上）。 */
     public Map<Long, Long> counts(Long ownerId) {
         Map<Long, Long> out = new HashMap<>();

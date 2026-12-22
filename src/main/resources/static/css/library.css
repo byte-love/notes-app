@@ -19,7 +19,6 @@
 .lib-quick a {border-color:transparent}
 .lib-quick span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:9em}
 .lib-quick svg {color:var(--ui-accent)}
-.lib-quick a:first-of-type svg {color:#ce8220}
 .lib-quick a:last-of-type svg {color:#b97b20}
 .site-header .lib-quick {display:grid;margin-top:1.15rem;padding-top:.9rem;border-top:1px solid var(--line);gap:.25rem}
 .site-header .lib-quick small {display:block;font-size:.76rem;padding:0 .8rem;color:var(--fg-3)}

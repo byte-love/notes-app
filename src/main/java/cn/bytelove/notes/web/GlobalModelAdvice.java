@@ -1,13 +1,11 @@
 package cn.bytelove.notes.web;
 
 import cn.bytelove.notes.config.AppProperties;
-import cn.bytelove.notes.service.CategoryService;
+import cn.bytelove.notes.service.LibraryService;
 import cn.bytelove.notes.service.UserBadge;
-import cn.bytelove.notes.service.ViewerService;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.thymeleaf.context.LazyContextVariable;
 
 @ControllerAdvice
 public class GlobalModelAdvice {
@@ -17,13 +15,9 @@ public class GlobalModelAdvice {
     }
 
     private final AppProperties props;
-    private final ViewerService viewers;
-    private final CategoryService categories;
 
-    public GlobalModelAdvice(AppProperties props, ViewerService viewers, CategoryService categories) {
+    public GlobalModelAdvice(AppProperties props) {
         this.props = props;
-        this.viewers = viewers;
-        this.categories = categories;
     }
 
     @ModelAttribute("tabProjectsHref")
@@ -49,27 +43,21 @@ public class GlobalModelAdvice {
 
     @ModelAttribute("navUser")
     public NavUser navUser(Authentication auth) {
-        if (auth == null || !auth.isAuthenticated()
-                || "anonymousUser".equals(String.valueOf(auth.getPrincipal()))) {
+        if (!signedIn(auth)) {
             return null;
         }
         String name = auth.getName();
         return new NavUser(name, UserBadge.initial(name), UserBadge.hue(name));
     }
 
-    /**
-     * 顶栏「我的笔记」的落点：分类是自己排的，所以指向第一个页签；
-     * 一个分类都没有（新账号或全删了）才退回老列表页。
-     */
+    private static boolean signedIn(Authentication auth) {
+        return auth != null && auth.isAuthenticated()
+                && !"anonymousUser".equals(String.valueOf(auth.getPrincipal()));
+    }
+
     @ModelAttribute("mineHome")
-    public LazyContextVariable<String> mineHome(Authentication auth) {
-        // 只有渲染主菜单才查当前账号的首个分类，分片、收藏和自动保存都用不到。
-        return new LazyContextVariable<>() {
-            @Override
-            protected String loadValue() {
-                return categories.homePath(viewers.current(auth).userId());
-            }
-        };
+    public String mineHome(Authentication auth) {
+        return signedIn(auth) ? LibraryService.ALL_PATH : "/notes";
     }
 
     /** 术语解释可以在页面上的浮窗里直接改，只有管理员看得到入口。 */

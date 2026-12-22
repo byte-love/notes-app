@@ -16,6 +16,7 @@ public class LibraryService {
     private final TagService tags;
     private static final Pattern AI_TITLE = Pattern.compile(
             "(?i)人工智能|大模型|智能体|langchain|langgraph|deepseek|(?<![a-z])(AI|RAG|LLM|GPT)(?![a-z])");
+    public static final String ALL_PATH = "/library/all";
     public static final Map<String,String> VIEWS = Map.of(
             "all", "全部笔记", "ai", "人工智能", "code", "编程技术", "prep", "面试准备", "stars", "我的收藏",
             "math","数学", "other","综合", "review","待核对");

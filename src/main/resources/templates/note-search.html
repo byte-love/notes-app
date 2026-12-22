@@ -4,7 +4,7 @@
 <body>
 <header th:replace="~{fragments/layout :: nav}"></header>
 <main class="wrap note-semantic">
-    <a th:href="@{/notes}" class="back-link">返回我的笔记</a>
+    <a th:href="@{${mineHome}}" class="back-link">返回我的笔记</a>
     <header class="note-semantic-header">
         <h1>笔记语义搜索</h1>
         <p>描述你记得的内容，搜索自己的笔记，打开原文核对出处。</p>

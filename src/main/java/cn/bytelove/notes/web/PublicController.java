@@ -128,7 +128,7 @@ public class PublicController {
             }
             return "interview-welcome";
         }
-        return byKind(ContentKind.NOTE, "闪念", model, auth, null, false, null, null);
+        return "redirect:" + LibraryService.ALL_PATH;
     }
 
     @GetMapping("/notes")
@@ -439,7 +439,6 @@ public class PublicController {
         model.addAttribute("domainOptions",DomainRules.NAMES);
         var tabs = categories.tabs(viewer.userId(), categorySlug);
         model.addAttribute("mineTabs", tabs);
-        model.addAttribute("quickNote", tabs.stream().filter(t -> "/c/note".equals(t.href())).findFirst().orElse(null));
         model.addAttribute("domainTabs", tabs.stream().filter(t -> !smart || "/c/project".equals(t.href())).filter(t -> !List.of("/c/note", "/c/bagu", "/c/algo",
                 "/c/interview", "/c/uncategorized").contains(t.href()) && !t.name().equals("AI 应用开发")
                 && !t.name().equals("人工智能") && !t.name().equals("编程技术")).limit(3).toList());
