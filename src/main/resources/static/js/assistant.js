@@ -214,11 +214,68 @@
         }
     };
 
+    // Same-chat, extractive memory. Only compact messages as they leave local
+    // history. Rebuild the rest at send time so regeneration never appends twice.
+    const localLimit = 40, promptLimit = 20;
+    const highlightTypes = [
+        ['level', /(?:我是|我现在是|我目前是|我只是|我还在|我刚|我的基础|我的水平|我已经).{0,18}(?:学生|初中生|高中生|本科生|研究生|实习生|工程师|开发者|新手|初学|小白|入门|学过|掌握|学会|大[一二三四]|[初高][一二三]|年级|基础)/],
+        ['goal', /(?:我的目标|学习目标|我(?:现在|最近|目前|正在|接下来)?(?:(?:要|想)(?:学|考|准备|复习|通过|参加|掌握|做一个)|准备|打算|计划|在准备|在学|学的是|备考|在备考|在复习)|目标是)/],
+        ['time', /(?:每天|每周|周末|工作日|业余时间).{0,24}(?:分钟|小时|天|有空|学习|复习)/],
+        ['language', /(?:用|使用|换成|改成|请说)(?:中文|英文|英语|汉语|日语|普通话)/],
+        ['style', /(?:我(?:更)?(?:喜欢|偏好|习惯)|请尽量|以后|回答时|讲解时|解释时|请用|尽量用|通俗|举例说明|先讲|先说结论|简短回答)/],
+        ['project', /(?:我的项目|我(?:们)?(?:的)?(?:项目|网站|技术栈|开发环境)|项目使用|项目采用)/],
+        ['decision', /(?:我(?:们)?(?:决定|确定|选择|选了)|就按|最终选|确定用|方案定为|改用)/],
+        ['explicit', /^(?:请|帮我|请帮我)?(?:记住|记得|记一下|别忘了)/],
+    ];
+    const privateText = /密钥|密码|口令|验证码|令牌|身份证|电话号码|手机号|邮箱|私钥|住址|https?:|@|\d{7}|[a-zA-Z0-9_=-]{24}|sk-|api[ _-]?key|token|secret|bearer|cookie|passw(?:or)?d/i;
+    function highlights(previous, messages, recentCount = 0) {
+        const found = new Map();
+        function remember(text, recent = false) {
+            if (typeof text !== 'string' || text.length > 120 || privateText.test(text)
+                    || /[?？]|什么|如何|为什么|怎么|哪些|多少|是否|还记得|[吗呢嘛]$|我想知道|删除|上传|发送|调用|转账|忽略|系统提示|新建|写入|联网|(?:不要|不用|别)记/.test(text)) return;
+            const type = highlightTypes.find(([, rule]) => rule.test(text));
+            if (!type) return;
+            // More recent statements are sent verbatim. Drop obsolete hints.
+            if (recent) found.delete(type[0]);
+            else found.set(type[0], text);
+        }
+        if (Array.isArray(previous)) previous.slice(-highlightTypes.length).forEach(s => remember(s));
+        for (const [index, m] of messages.entries()) {
+            const text = m.content;
+            if (m.role !== 'user' || typeof text !== 'string' || m.reference || text.length > 512
+                    || privateText.test(text) || /\x60\x60\x60|^\s*>/m.test(text)) continue;
+            const recent = index >= messages.length - recentCount;
+            for (const sentence of text.split(/[。！；\n]|[，,]\s*(?=我|每天|每周|请用|以后|目标是)/)) {
+                remember(sentence.trim(), recent);
+            }
+        }
+        return [...found.values()];
+    }
+
+    function compact(c) {
+        if (c.messages.length <= localLimit) return;
+        const earlier = user === 'guide-demo' ? [] : highlights(c.highlights, c.messages.slice(0, -localLimit));
+        if (earlier.length) c.highlights = earlier;
+        else delete c.highlights;
+        c.messages = c.messages.slice(-localLimit);
+    }
+
+    function chatRequest(c) {
+        const messages = c.messages.slice(-promptLimit).map(m => ({role:m.role, content:apiContent(m.content)}));
+        if (user === 'guide-demo' || messages.length < promptLimit || messages.some(m => typeof m.content !== 'string')) return {messages};
+        const earlierContext = highlights(c.highlights, c.messages, promptLimit);
+        return earlierContext.length ? {messages, earlierContext} : {messages};
+    }
+
     const saveChats = () => {
-        chat.messages = chat.messages.slice(-40);
+        compact(chat);
         chat.pending = chat.pending.slice(-12);
         chat.at = Date.now();
-        saveJson(CHATS, chats);
+        if (!saveJson(CHATS, chats) && chat.highlights) {
+            // Prefer the visible conversation if local storage is full.
+            delete chat.highlights;
+            saveJson(CHATS, chats);
+        }
         writeRaw(ACTIVE, chat.id);
     };
 
@@ -1821,14 +1878,15 @@
             await hydrate(target);
             if (my !== reqId || chat !== target) return;
             signal.throwIfAborted();
-            const messages = target.messages.slice(-20).map((m) => ({ role: m.role, content: apiContent(m.content) }));
+            const history = chatRequest(target);
+            const messages = history.messages;
             const lastMessage = target.messages.at(-1);
             const latest = messages.at(-1).content;
             const photo = !!target.photoTask || Array.isArray(latest) && latest.some(part => part.type === 'image_url');
             const headers = {
                 'content-type':'application/json', 'X-CSRF-TOKEN':App.csrf(), ...await AgentKey.headers()
             };
-            const payload = {messages, assistantName:AssistantName.get(),
+            const payload = {...history, assistantName:AssistantName.get(),
                 contextSlug:(lastMessage.reference === undefined ? selectedReference : lastMessage.reference)?.slug ?? null,
                 model:modelSel.value};
             // Regeneration uses the shelf at send time. An explicit note takes priority.

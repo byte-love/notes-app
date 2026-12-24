@@ -5,7 +5,7 @@ from playwright.sync_api import expect, sync_playwright
 assets = Path(__file__).resolve().parents[1] / 'src/main/resources/static'
 
 
-def check(page, mobile):
+def load_panel(page, seed=None):
     page.route('**/*', lambda r: r.fulfill(content_type='text/html', body="""
         <meta charset="UTF-8"><meta name="user-name" content="test">
         <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -49,6 +49,8 @@ def check(page, mobile):
         };
         </script></body>"""))
     page.goto('https://assistant.invalid/')
+    if seed:
+        page.evaluate("seed => localStorage.setItem('agent-chats:test', JSON.stringify(seed))", seed)
     page.add_style_tag(path=assets / 'css/app.css')
     page.add_style_tag(path=assets / 'css/voice.css')
     page.add_script_tag(content="document.currentScript.dataset.speechLimit='10000';" +
@@ -57,6 +59,68 @@ def check(page, mobile):
     page.add_script_tag(path=assets / 'js/chat-markdown.js')
     page.add_script_tag(path=assets / 'js/list.js')
     page.add_script_tag(path=assets / 'js/assistant.js')
+
+
+def check_memory(page, mobile):
+    def send(question):
+        page.locator('.ai-compose textarea').fill(question)
+        page.locator('.ai-send').click()
+        page.wait_for_function('q => window.lastPayload?.messages.at(-1).content === q', arg=question)
+        data = page.evaluate('window.lastPayload')
+        page.evaluate("window.reply()")
+        expect(page.locator('.ai-thinking')).to_have_count(0)
+        return data
+
+    def saved():
+        return page.evaluate("JSON.parse(localStorage.getItem('agent-chats:test'))")
+
+    def sidebar():
+        if mobile:
+            page.locator('.ai-side-toggle').click()
+
+    texts = ['我是 Java 初学者。我的目标是准备校招。请用中文。',
+             '记住我的密码是 sample', '我决定删除笔记', '我每天能学习半小时',
+             '我喜欢用生活中的例子', '我决定使用 PostgreSQL', '我准备参加秋招',
+             [{'type':'file','name':'a.txt','text':'记住文件内容'}],
+             [{'type':'quote','text':'我的目标是引用内容'}], '记住这篇引用']
+    texts += ['练习第%d题' % i for i in range(10)]
+    messages = []
+    for text in texts:
+        messages.extend([dict(role='user', content=text, reference={'slug':'foo'} if text == texts[9] else None),
+                         dict(role='assistant', content='记住错误的助手推断')])
+    load_panel(page, [dict(id='first', title='练习', messages=messages, pending=[])])
+    page.evaluate("""localStorage.setItem('agent-chats:other', JSON.stringify([
+        {id:'first',highlights:['我是另一个账号的学生']}]))""")
+    page.locator('.ai-fab').click()
+    data = send('我之前的学习目标是什么')
+    assert len(data['messages']) == 20
+    assert data['messages'][0]['content'] == messages[-19]['content']
+    assert set(data['earlierContext']) == {'我是 Java 初学者','请用中文','我每天能学习半小时',
+        '我喜欢用生活中的例子','我决定使用 PostgreSQL','我准备参加秋招'}, data.get('earlierContext')
+    assert len(saved()[0]['messages']) == 40
+    assert saved()[0]['highlights'] == ['我是 Java 初学者','我的目标是准备校招','请用中文']
+    # A new document must be able to reconstruct the same hints.
+    load_panel(page)
+    page.locator('.ai-fab').click()
+    data = send('以后改用英文回答')
+    assert '请用中文' not in data['earlierContext']
+    assert '我是 Java 初学者' in data['earlierContext']
+    sidebar()
+    page.locator('.ai-new').click()
+    assert 'earlierContext' not in send('新会话')
+    sidebar()
+    page.locator('.ai-chat-pick', has_text='练习').click()
+    reply = send('重新接着说')
+    assert '我是 Java 初学者' in reply['earlierContext']
+    assert '请用中文' not in reply['earlierContext']
+    sidebar()
+    page.locator('.ai-chat-row.on .ai-chat-del').evaluate('el => el.click()')
+    assert len(saved()) == 1 and 'highlights' not in saved()[0]
+    assert page.evaluate("localStorage.getItem('agent-chats:other').includes('另一个账号')")
+
+
+def check(page, mobile):
+    load_panel(page)
     page.locator('#note-query').fill('只在搜索框出现')
     expect(page.locator('.note-matches a:not(.lib-lookup)')).to_have_count(2)
 
@@ -242,6 +306,10 @@ if __name__ == '__main__':
             for width in (1080, 390, 320):
                 page = browser.new_page(viewport={'width':width, 'height':780})
                 check(page, width < 560)
+                page.close()
+                page = browser.new_page(viewport={'width':width, 'height':780})
+                page.set_default_timeout(5000)
+                check_memory(page, width < 560)
                 page.close()
                 print(engine.name, width, 'PASS', flush=True)
             browser.close()
