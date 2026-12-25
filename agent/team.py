@@ -4,6 +4,7 @@ import json
 import logging
 import re
 from typing import TypedDict
+from personal_notes import STRICT
 from langgraph.graph import StateGraph, START, END
 from langgraph.runtime import Runtime
 
@@ -23,13 +24,17 @@ STEPS = {
 }
 
 
-def tasks(question, expert):
+def tasks(question, expert, *, check=False):
     if expert not in {"study", "mixed", "knowledge", "notes", "general"} or not isinstance(question, str):
         return ()
     q = re.sub("《[^》]*》", "", question).strip()
     if (not q or len(q) > 3000 or re.search(
             r"联网|上网|搜索网页|删[除掉]|移动|重命名|不要出题|无需出题|如何使用|怎么使用|功能入口", q)):
         return ()
+    # Recognise more formats in the free output check without adding paid steps.
+    if check:
+        q = re.sub(r"情[景境]判断题", "判断题", q)
+        q = re.sub(r"每([天日])\s*\d{1,3}\s*分钟[，、, ]*", r"每\1", q)
     found = [k for k, pattern in STEPS.items() if re.search(pattern, q)]
     if len(found) < 2 or not any(k in found for k in ("plan", "quiz", "editor", "review")):
         return ()
@@ -180,3 +185,111 @@ async def collaborate(ctx, question, required, material):
         return []
     finally:
         ctx.team_usage = desk.usage
+
+
+# Only work on the text that survived citation validation, never on the raw draft.
+_NUM = {s: i for i, s in enumerate("〇一二三四五六七八九十")} | {"两": 2}
+_DAY = re.compile(r"(?im)^[ \t#>*\-]*(?:day\s*(\d{1,2})|第?([一二三四五六七八九十\d]{1,2})天)")
+_PAIR = re.compile(r"(?m)^[ \t*>#\-0-9.、]*(?:自测|练习|问题|判断题|题目|问)[：:题\s]")
+
+
+def _number(value):
+    return int(value) if value.isdecimal() else _NUM.get(value, 0)
+
+
+def _daily(question, text):
+    days = re.search(r"(?<![一二两三四五六七八九十\d])([一二两三四五六七八九十1-9])\s*天.{0,8}(?:复习|计划|安排|学习)", question)
+    if not days or not re.search(r"每[天日].{0,16}(?:一|1)道.{0,5}题", question):
+        return text, []
+    count = _number(days[1])
+    duration = re.search(r"每[天日]\s*(\d{1,3})\s*分钟", question)
+    def sections():
+        return list(_DAY.finditer(text))
+    labels = sections()
+
+    def answered(part):
+        return bool(re.search(r"(?:答案|答|解答)[* \t]*[：:][* \t]*[^\s*]|(?:正确|错误|无法确定|无法判断|对|错)[。！]|[✅❌]", part))
+    # Recover missing day breaks only when there is exactly one complete,
+    # separately labelled exercise per day and no conflicting assignment.
+    pairs = list(_PAIR.finditer(text))
+    if (len(labels) == 1 and labels[0].group(1, 2) in (("1", None), (None, "一"), (None, "1"))
+            and len(pairs) == count and labels[0].start() < pairs[0].start()
+            and all(answered(text[m.start():pairs[i+1].start() if i+1 < count else None])
+                    for i, m in enumerate(pairs))):
+        for i in reversed(range(1, count)):
+            pos = pairs[i].start()
+            time = f"（{duration[1]} 分钟）" if duration else ""
+            label = f"Day{i+1}" if labels[0][1] else f"第{i+1}天"
+            text = text[:pos].rstrip() + f"\n\n{label}{time}\n" + text[pos:]
+        labels = sections()
+    missing = []
+    for day in range(1, count+1):
+        index = next((i for i, m in enumerate(labels) if _number(m[1] or m[2]) == day), None)
+        if index is None:
+            missing.append(f"第{day}天安排")
+            continue
+        part = text[labels[index].end():labels[index+1].start() if index+1 < len(labels) else None]
+        if not re.search(r"自测|题|问|练习|[？?]", part) or not answered(part):
+            missing.append(f"第{day}天的题目或答案")
+        if duration and not re.search(r"(?<!\d)" + duration[1] + r"\s*(?:分钟|min)", part, re.I):
+            missing.append(f"第{day}天的时长")
+    return text, missing
+
+
+def complete_answer(question, text, facts=()):
+    """Small, deterministic post-check. No history, tool results, I/O or model calls."""
+    if not question or not text.strip() or len(text) > 8000 or re.search(r"\x60{3}|~~~|^\s*\|", text, re.M):
+        return text
+    missing = []
+    # Only use reviewed public material selected *before* generation for this
+    # request. The caller passes no facts at all for restricted questions.
+    titles = set() if STRICT.search(question) else {row.partition("　")[0] for row in facts}
+    if re.search(r"击穿|stampede", question, re.I) and re.search(r"触发|条件|区别|比较|对比|原理", question):
+        pattern = r"(?:缓存)?击穿[：:是指\s*]*(?:[^。\n；]{0,100})"
+        clauses = re.findall(pattern, text)
+        if not any(re.search("热[点门]|高频|单个|同一|某个", c) and re.search("失效|过期|未命中", c)
+                   and re.search("并发|同时|大量请求", c) and re.search("数据库|回源|后端|查库|DB", c, re.I) for c in clauses):
+            if "缓存回源与降载" in titles:
+                supplement = "通用补充：缓存击穿指热点键过期或失效，大量并发请求同时回源访问数据库。"
+                # Replace a weak definition, never attach its old citation to a new claim.
+                text, n = re.subn(r"(?im)^[ \t#>*\-]*(?:缓存)?击穿[* \t]*[：:][^\n。；]{0,52}(?:设置|设定).{0,8}过期时间[。 \t*\[\]\d]*$",
+                                  supplement, text, count=1)
+                if not n:
+                    text = supplement + "\n" + text
+            else:
+                missing.append("击穿的触发条件及影响")
+    if re.search(r"RDB", question, re.I) and re.search(r"AOF", question, re.I) and re.search("记录|恢复|持久化", question):
+        broad = re.compile(r"(?im)^[ \t#>*\-]*(?:AOF|追加日志)[^\n。；]{0,25}(?<!不)(?<!并非)记录(?:了)?(?:所有|全部|每(?:次|一条))(?:执行的)?命令[^\n。；]*[。；]?")
+        wrong = bool(broad.search(text))
+        if wrong:
+            text = broad.sub("", text)
+        if wrong or not all(re.search(p, text, re.I) for p in
+                            (r"RDB.{0,18}快照", r"AOF.{0,20}写(?:入|操作|命令|指令|请求)", r"重放|回放|重新执行")):
+            if "Redis 持久化" in titles:
+                text = "通用补充：RDB 保存时点快照，恢复时加载快照。AOF 记录写操作，恢复时重放日志。\n" + text.lstrip()
+            else:
+                missing.append("RDB 和 AOF 的记录范围与恢复方式")
+        if wrong:
+            text = re.sub(r"\n{3,}", "\n\n", text)
+    text, daily_missing = _daily(question, text)
+    missing.extend(daily_missing)
+    ask = re.search(r"(?:出|设计|生成)([两二三四五六七八九十2-9])道(?:判断|自测|练习|变式)?题", question)
+    if ask and re.search("答案|核对|验算|判断", question):
+        count = _number(ask[1])
+        # “答案：正确” is one response. Count each verdict once, including
+        # compact forms like “对[4]” or “错——理由”.
+        replies = re.findall(r"(?:答案|答)[* \t]*[：:]\s*(?:正确|错误|无法确定|无法判断|[对错✅❌]|(?=\S))"
+                             r"|正确|错误|无法确定|无法判断|[✅❌]|(?<=[。！？：: ])(?:对|错)(?=[。！—\[])", text)
+        if len(replies) < count and re.search(r"部分说法无法确认|自测|判断题|答案[：:]|答[：:]", text):
+            missing.append(f"{count} 道题的完整答案")
+    if "部分说法无法确认，已略去。" in text and re.search("比较|对比|区别|分别|差异",question):
+        # Only check explicitly named subjects, not arbitrary snippets from the question.
+        pairs = re.findall(r"(?:比较|对比|整理|梳理|，|^)\s*([a-zA-Z0-9_+.#]{2,24}|缓存[\u4e00-\u9fff]{2})\s*(?:和|与|、)\s*([a-zA-Z0-9_+.#]{2,24}|缓存[\u4e00-\u9fff]{2})", question)
+        for left, right in pairs:
+            if not all(term.lower() in text.lower() for term in (left,right)):
+                missing.append("对比双方的说明")
+                break
+    if missing:
+        text = text.removesuffix("部分说法无法确认，已略去。").rstrip()
+        text += "\n\n未能完整核实：" + "、".join(missing) + "。"
+    return text

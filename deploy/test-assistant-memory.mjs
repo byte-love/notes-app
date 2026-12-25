@@ -58,3 +58,14 @@ test('exclude assistant replies, credentials, quotes, attachments, commands, ima
     c.messages.push(message([{type:'image_url'}]));
     assert.equal(chatRequest(c).earlierContext, undefined);
 });
+
+test('history shows cited note links only, retaining adjacent ids and directory titles', () => {
+    const cited = vm.runInNewContext(src.slice(src.indexOf('function citedSources'), src.indexOf('function appendSources')) + 'citedSources');
+    const sources = Array.from({length:8},(_,i) => ({id:String(i+1),path:'/notes/'+i,title:'文档'+(i+1)}));
+    const ids = (content, directoryIds) => cited({sources,content,directoryIds}).map(x=>x.id);
+    assert.deepEqual(ids('见[1]，`a[7]` [3](x) ![4](img) [11]'),['1']);
+    assert.deepEqual(ids('[1][3] 《文档6》'),['1','3','6']);
+    assert.deepEqual(ids('文档6', [6]),['6']);
+    assert.deepEqual(ids('没有引用'),[]);
+    assert.equal(sources.length,8);
+});

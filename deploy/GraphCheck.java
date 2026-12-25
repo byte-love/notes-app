@@ -117,7 +117,7 @@ public class GraphCheck {
         var result = mapper.valueToTree(controller.chat("fixture-controller", null,
                 new AgentController.ChatIn(List.of(msg), "fixture", "deepseek-flash", null)));
         check(result.path("reply").asText().equals("回答controller"));
-        check(result.path("sources").size() == 1 && result.path("tools").size() == 3);
+        check(result.path("sources").isEmpty() && result.path("tools").size() == 3); // no reference in the reply
         check(result.path("billedPrompt").asLong() == 30 && result.path("billedCompletion").asLong() == 15);
         var draft = result.path("proposals").path(0);
         check(draft.path("body").asText().equals("新草稿") && draft.path("oldBody").asText().equals(original.getBody()));

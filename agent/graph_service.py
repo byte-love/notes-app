@@ -19,7 +19,7 @@ from fact_check import guard_supplements, verify
 from authority import guidance, references
 from directory_text import enrich, batches
 from personal_notes import STRICT, scope
-from team import collaborate, schedule, tasks
+from team import collaborate, schedule, tasks, complete_answer
 from supervisor import (DIRECTORY_MISS, expand_directory, PROMPTS, TOOLS, DRAFT, choose,
                         check_draft_claim, specialist_prompt, concise_knowledge, public_question)
 
@@ -71,6 +71,8 @@ class Session:
     directory_hits: bool = False
     personal: object = None
     team_usage: list | None = None
+    check_goal: str = ""
+    check_facts: tuple[str, ...] = ()
 
 
 async def supervise(state: State, runtime: Runtime[Session]):
@@ -93,7 +95,7 @@ async def specialize(state: State, runtime: Runtime[Session]):
     expert = state["expert"]
     question = request["messages"][-1]["content"]
     standalone = question.rsplit("【本轮问题】", 1)[-1] if isinstance(question, str) else ""
-    required = () if request.get("selection") or request.get("currentImages") else tasks(standalone, expert)
+    required = () if request.get("selection") or request.get("currentImages") else tasks(standalone, expert, check=True)
     supplied_only = bool(required and question == standalone and re.search(
         r"(?:仅(?:限|用|根据|依据)|只(?:用|依据|根据))(?:下列|以下|这段|所给)(?:材料|资料|题干|文字)[：:]", standalone))
     rag = request.get("owner", 0) > 0 and os.environ.get("NOTES_RAG_DEV") == "1"
@@ -218,7 +220,7 @@ async def specialize(state: State, runtime: Runtime[Session]):
         content = messages[-1]["content"]
         goal = standalone.strip()
         material = content.rpartition("【本轮问题】")[0]
-        steps = schedule(required, goal, material)
+        steps = schedule(tasks(goal, expert), goal, material)
         work = await collaborate(ctx, goal, steps, material) if steps else []
         if ctx.citations:
             ctx.citations.team = True
@@ -228,6 +230,13 @@ async def specialize(state: State, runtime: Runtime[Session]):
                    "材料没提到不等于事实为假，遇到用户指定但证据不足的命题，只答无法确定，不标对错。"
                    "题目考用户指定主题，不考资料是否缺失。不要用长引文复述答案。"
                    "每个结论用完整短句。不要展示内部建议或分工。")
+        if "quiz" in required or "plan" in required:
+            ctx.check_goal = goal
+            if not restricted and not (ctx.citations and ctx.citations.strict) and not re.search(r"项目|个人经历|本站|配置",goal):
+                ctx.check_facts = ctx.public_facts
+            prompt += ("逐一核对定义的对象、触发条件、范围、结果和步骤。按天安排时每天独占一段，"
+                       "第一行写第几天和要求的时长，题目与答案另起行并一一对应。"
+                       "标题与正文分行，避免一句被拒时丢掉整段结构。")
         if restricted:
             prompt += "严格只用指定材料，信息不足明确说无法确定。不得补充外部知识。"
         elif "笔记" in goal:
@@ -310,6 +319,9 @@ async def generate(state, ctx, *, final):
     # Hold unverified draft announcements until the tool result is known.
     hold = ctx.needs_draft_check and not ctx.draft_confirmed
     review = bool(ctx.review_question)
+    # A missing heading or rejected condition cannot be repaired after sending
+    # a delta. Buffer only compound study tasks, preserving the fast path.
+    buffer_answer = hold or review or bool(ctx.check_goal)
     request_messages = messages
     if hold and not final:
         hint = ("\n当前还没有草稿回执。若用户提出创建或修改笔记，请按用户要求收集资料后调用对应的草稿工具，"
@@ -331,9 +343,9 @@ async def generate(state, ctx, *, final):
                 text = ctx.citations.feed(chunk.text) if ctx.citations and chunk.text else chunk.text
                 if text:
                     visible |= bool(text.strip())
-                    if hold or review or filtered:
+                    if buffer_answer or filtered:
                         held.append(text)
-                    if not (hold or review):
+                    if not buffer_answer:
                         await ctx.socket.send_json({"type": "delta", "value": text})
                 chunks.append(chunk)
                 if len(chunks) == 128:
@@ -346,11 +358,11 @@ async def generate(state, ctx, *, final):
                 tail = ctx.citations.feed("", final=True)
                 if tail:
                     visible |= bool(tail.strip())
-                    if hold or review or filtered:
+                    if buffer_answer or filtered:
                         held.append(tail)
-                    if not (hold or review):
+                    if not buffer_answer:
                         await ctx.socket.send_json({"type": "delta", "value": tail})
-            if hold or review or (filtered and not answer.tool_calls):
+            if buffer_answer or (filtered and not answer.tool_calls):
                 content = "" if answer.tool_calls else "".join(held)
                 if hold:
                     content = check_draft_claim(content, False)
@@ -381,9 +393,12 @@ async def generate(state, ctx, *, final):
             for item, call in zip(total.tool_call_chunks, calls, strict=True):
                 if json.loads(item["args"] or "{}") != call["args"]:
                     raise ValueError("incomplete tool")
+    if ctx.check_goal and not calls and visible:
+        checked = complete_answer(ctx.check_goal, answer.text, ctx.check_facts)
+        answer = answer.model_copy(update={"content": checked})
     pending = review and not calls and visible and finish == "stop"
     if not pending:
-        await publish(ctx, answer, final, (final or hold or review) and visible)
+        await publish(ctx, answer, final, (final or buffer_answer) and visible)
     return {"messages": messages + [answer], "rounds": state["rounds"] + 1,
             "pending_review": pending, "summary": final, "empty": finish == "stop" and not visible}
 

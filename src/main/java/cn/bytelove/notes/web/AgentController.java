@@ -380,6 +380,10 @@ public class AgentController {
         if (in == null || in.messages() == null || in.messages().isEmpty()) return null;
         Msg last = in.messages().getLast();
         if (last == null || !"user".equals(last.role()) || last.content() == null || !last.content().isTextual()) return null;
+        if ((in.contextSlug() == null || in.contextSlug().isBlank()) && !(in.directory() != null && in.directory().selection())
+                && AnswerScope.downloadFailure(last.content()))
+            return Map.of("engine","local","intent","site","reply",AnswerScope.HELP,
+                    "tools",List.of(),"sources",List.of(),"proposals",List.of());
         var found = SiteHelp.match(last.content().textValue(), false);
         if (found.isEmpty()) return null;
         var out = new LinkedHashMap<>(found);
@@ -498,6 +502,29 @@ public class AgentController {
         Usage usage = new Usage();
         JsonNode lastContent = (JsonNode) apiMessages.getLast().get("content");
         if (hasImages(lastContent)) {
+            if ((in.contextSlug() == null || in.contextSlug().isBlank()) && !(in.directory() != null && in.directory().selection())
+                    && AnswerScope.downloadFailure(lastContent)) {
+                // Single vision turn. No prior messages, private placement hints, tools or exam parser.
+                var body = Map.<String,Object>of("model","deepseek-flash", "messages",List.of(
+                        Map.of("role","system","content",AnswerScope.PHOTO), apiMessages.getLast()));
+                JsonNode response = call(key, body);
+                usage.record(response);
+                JsonNode choice = response.path("choices").path(0);
+                String text = choice.path("message").path("content").asText("");
+                if (text.isBlank() || !"stop".equals(choice.path("finish_reason").asText())) text = AnswerScope.HELP;
+                if (progress != null) progress.emit("delta",text);
+                var result = new LinkedHashMap<String,Object>();
+                result.put("engine","java");
+                result.put("model","deepseek-flash");
+                result.put("intent","site");
+                result.put("contextLimit",CONTEXT_LIMIT);
+                result.put("reply",text);
+                result.put("tools",List.of());
+                result.put("proposals",List.of());
+                result.put("sources",List.of());
+                usage.includeIn(result);
+                return result;
+            }
             Map<String, Object> exam = recognizeExam(key, userId, lastContent, usage);
             if (exam != null) return exam;
         }
@@ -636,12 +663,6 @@ public class AgentController {
                 return retrieved;
             }
 
-            void keepCitations(String answer) {
-                if (!retrieved.isEmpty() || directoryCalls > 0) sources.values().removeIf(source ->
-                        source.containsKey("path") && !answer.contains("[" + source.get("id") + "]")
-                        && !(directoryCalls > 0 && !source.get("title").isBlank() && answer.contains(source.get("title"))));
-            }
-
             @Override public List<Map<String, Object>> execute(JsonNode calls) throws Exception {
                 List<Map<String, Object>> results = new ArrayList<>();
                 // Parallel tool calls in the same round share a scope; widening requires the model
@@ -702,7 +723,7 @@ public class AgentController {
         if (reply.isBlank() && made.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "本次没有收到回答，请点「重新生成」或换个说法。");
         }
-        tools.keepCitations(reply);
+        AnswerScope.keepCitations(sources, reply, tools.directoryCalls > 0);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("engine", tools.expert == null ? "java" : "langgraph");

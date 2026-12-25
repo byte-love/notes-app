@@ -1429,6 +1429,18 @@
         return el;
     };
 
+    // Older local conversations may contain the entire search candidate set.
+    function citedSources(message) {
+        if (!Array.isArray(message.sources)) return [];
+        const prose = String(message.content || '').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`/g, ' ');
+        const ids = new Set();
+        for (const m of prose.matchAll(/\[([1-9]\d{0,5})\](?!\()/g)) {
+            if (!m.index || !'!\\'.includes(prose[m.index - 1])) ids.add(m[1]);
+        }
+        return message.sources.filter(s => ids.has(String(s.id)) || (s.path && s.title &&
+            (message.directoryIds ? prose.includes(s.title) : prose.includes('《' + s.title + '》'))));
+    }
+
     function appendSources(bubble, sources) {
         if (!Array.isArray(sources) || !sources.length) return;
         const section = document.createElement('details');
@@ -1592,7 +1604,7 @@
             if (m.role === 'user') {
                 renderUserContent(m.content, m.reference);
             } else if (m.role === 'assistant') {
-                appendSources(append('assistant', m.content || ''), m.sources);
+                appendSources(append('assistant', m.content || ''), citedSources(m));
             }
         });
         chat.pending.forEach(renderProposal);
@@ -1895,7 +1907,7 @@
             if (!photo && !payload.contextSlug && previous?.role === 'assistant'
                     && Array.isArray(previous.sources) && !previous.directoryIds) {
                 // Only the previous answer of this chat. No quotes, titles or foreign links.
-                const refs = previous.sources.filter(s => notePath.test(s.path || ''));
+                const refs = citedSources(previous).filter(s => notePath.test(s.path || ''));
                 const order = s => String(previous.content).indexOf('[' + s.id + ']');
                 const hints = refs.filter(s => order(s) >= 0).sort((a, b) => order(a) - order(b))
                     .slice(0, 6).map(s => notePath.exec(s.path)[1]);

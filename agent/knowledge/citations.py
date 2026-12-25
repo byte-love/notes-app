@@ -191,6 +191,11 @@ class Citations:
         self.blocked += 1
         self.rejected += len(self.support)
         self.omitted = True
+        if self.team:
+            # Keep structural labels, never the rejected fact, quote or source.
+            day = re.match(r"^[ \t#>*-]*(day[ \t]*\d{1,2}|第[一二三四五六七八九十\d]{1,2}天)(?=[：:（( \t*])", part, re.I)
+            if day:
+                return day[1] + "\n"
         return "\n" if part.endswith("\n") else ""
 
     def _release(self, part, final):
