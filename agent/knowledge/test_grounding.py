@@ -8,6 +8,48 @@ from test_index import note, source
 
 
 class Grounding(unittest.IsolatedAsyncioTestCase):
+    def test_images_match_multiple_topics_only_with_authorised_identity(self):
+        from grounding import scan_passages, combine_scans
+        from personal_notes import Scope
+        plan = Scope("比较雨季降水和旱季蒸发的区别")
+        body = "## 雨季降水\n![1](/app/media/redis/01.webp)\n## 旱季蒸发\n![2](/app/media/redis/02.webp)"
+        item = note(1,2,body, _images={
+             "redis/01.webp":dict(text="雨季降水通常更频繁，注意山洪风险。",digest="a"),
+             "redis/02.webp":dict(text="旱季蒸发强，需要做好蓄水。",digest="b"),
+             "redis/03.webp":dict(text="不再引用的降水图片",digest="c")})
+        def get(obj, scope=plan):
+            return scan_passages(scope,[self.row],{2:obj},1)
+        rows = get(item)
+        self.assertEqual({r[2]["image"] for r in rows},{"redis/01.webp","redis/02.webp"})
+        self.assertFalse(material(rows,{}))
+        self.assertEqual(len(material(combine_scans(rows,rows,plan),{"2":"1"})),2)
+        for overrides in (dict(owner_id=2), dict(id=3), dict(slug="other"),dict(body="已删图")):
+            self.assertFalse(get(item | overrides))
+        for scope in (Scope("降水",titles=("别篇",)),Scope("降水",slugs=("other",)),Scope("降水",unresolved=True)):
+            self.assertFalse(get(item,scope))
+
+    def test_overview_cannot_displace_individual_definitions(self):
+        from grounding import scan_passages
+        from personal_notes import Scope
+        topics = ["总览","水果苹果","水果梨子","水果香蕉","水果桃子","水果柚子"]
+        paths = [f"redis/{i:02}.webp" for i in range(len(topics))]
+        body = "".join(f"## {t}\n### 介绍\n![图](/app/media/{path})\n" for t,path in zip(topics,paths))
+        images = {path:dict(digest="abc",text=t+"的特征包括颜色、产地及采摘季节。") for t,path in zip(topics,paths)}
+        images[paths[0]]["text"] = "目录"+"。" * 100 + "水果柚子 水果桃子 水果香蕉 水果梨子 水果苹果"
+        item = note(1,2,body,_images=images)
+        rows = scan_passages(Scope("根据笔记比较水果桃子与柚子的区别"),[self.row],{2:item},1)
+        self.assertEqual({r[2]["image"] for r in rows[:2]},set(paths[-2:]))
+
+    def test_unique_named_scan_candidate_needs_current_revision(self):
+        from grounding import named_scan
+        db = Mock()
+        row = self.row[:-1]+("v1",)
+        for hits,expected in [([],0),([row,row],0),([row[:-1]+("old",)],0),([row],1)]:
+            db.execute.return_value.fetchall.return_value=hits
+            found = named_scan(db,1,{(1,2):("v1",None)},"从我的 abc 笔记中找资料",[])
+            self.assertEqual(len(found),expected)
+            self.assertEqual(db.execute.call_args.args[1],(1,"abc"))
+
     def test_project_history(self):
         from personal_notes import scope, Scope
         from grounding import personal_focus

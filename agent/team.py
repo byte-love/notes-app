@@ -8,11 +8,11 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.runtime import Runtime
 
 ROLES = {
-    "research": "资料专家。逐项比对材料并提取有依据的事实、条件和缺口。保留原句与对应来源号，不能将常识写成笔记原文。",
+    "research": "资料专家。逐项比对材料并提取有依据的事实、条件和缺口。image 对应的 text 即图中文字，应逐项检查。保留原句与对应来源号，不能将常识写成笔记原文。",
     "plan": "学习规划专家。按时长、先修关系和用户要求分配每天目标、练习量及验收方式，不虚构学习记录。",
-    "quiz": "出题专家。按目标设计符合题型及数量的题目，独立计算答案，标明易错点。区分原创题与原文。",
+    "quiz": "出题专家。按目标设计符合题型及数量的题目，独立计算答案，标明易错点。区分原创题与原文。自拟判断题用材料能直接证实或证伪的命题，未知不能判错。按用户要求覆盖所有主题，不把取证困难改成考题。",
     "editor": "整理专家。整理结构清晰且满足用户约束的内容草案，保留前提与例外。",
-    "review": "审核专家。独立验算并核对题意、引用和数量。有实质错误才写 REVISE 并列出错误和修正值。无实质错误只写 PASS；资料不足标明未知，不要求编造或返工。",
+    "review": "审核专家。独立验算并核对题意、引用和数量。有实质错误才写 REVISE 并列出错误和修正值。无实质错误只写 PASS；资料不足标明未知，不把未知判为错误。",
 }
 STEPS = {
     "research": r"对比|比较|区别|检索|查找|搜索|提取|纠错|错因|分析|归纳|梳理|整理|总结|根据.{0,32}(?:笔记|资料|原文)|结合.{0,24}笔记",
@@ -36,6 +36,29 @@ def tasks(question, expert):
     if not re.search(r"再|然后|同时|接着|并|最后|每天|每[日天]|以及|还要|[，、；。\n]|根据|结合|先", q):
         return ()
     return tuple(found)
+
+
+def schedule(required, question, material):
+    """Keep permission gating in tasks(). Elide redundant LLM work only."""
+    if not required:
+        return ()
+    steps = list(required)
+    # Source verification already runs for every citation. A request to
+    # check the sources alone does not require a separate answer review.
+    if "review" in steps and not re.search(STEPS["review"], re.sub(
+            r"(?:核对|检查|查验|复核)(?:原文依据|原文出处|引用来源|引用依据)", "", question)):
+        steps.remove("review")
+    # Raw material supplied inline is already visible to the author and reviewer.
+    if "research" in steps and not material and not re.search(r"笔记|检索|搜索|资料库", question):
+        steps.remove("research")
+    # A short, single deliverable plus extraction can be written by the
+    # parent directly. Keep independent checks and multi-source comparisons.
+    if len(steps) < 2:
+        return ()
+    if (len(steps) == 2 and "research" in steps and "review" not in steps
+            and not re.search(r"跨篇|多篇|两篇|项目|分别|逐篇|逐项|《|多份|各自", question)):
+        return ()
+    return tuple(steps)
 
 
 class Team(TypedDict):
@@ -80,11 +103,14 @@ async def manage(s: Team, runtime: Runtime[Desk]):
         return {"target": "finish"}
     if len(done) >= 6:
         return {"target": "finish"}
-    # The manager assigns the initial task and revisits choices on intermediate results.
+    # A forced transition needs no model call. Ask only for a real choice.
     if not done and "research" in options:
         options = ["research"]
         default = "research"
-    if not done or len(options) > 1 or done[-1] == "review":
+    if set(options) == {"plan", "quiz"} and re.search(r"每[天日]|按[天日周]", s["question"]):
+        # The daily schedule is a prerequisite for allocating questions.
+        return {"target":"plan", "assignment":"先确定每日主题、时间和题量，具体题目交给出题专家。"}
+    if len(options) > 1:
         raw = await runtime.context.ask(
             '你是主管。结合目标、已完成结果和审核意见，选择下一位合适专家，先资料后应用。'
             '只能选 options 中的角色。若审核要求返工，只派最相关的一位修正。'
@@ -96,7 +122,8 @@ async def manage(s: Team, runtime: Runtime[Desk]):
             choice = None
         if isinstance(choice, dict) and choice.get("role") in options and isinstance(choice.get("job"), str):
             return {"target": choice["role"], "assignment": choice["job"][:150]}
-    return {"target": default, "assignment": ROLES[default]}
+    repair = done and done[-1] == "review"
+    return {"target": default, "assignment": "按最后的审核意见修订你的结果。" if repair else "完成本角色任务。"}
 
 
 async def delegate(s: Team, runtime: Runtime[Desk]):
@@ -130,7 +157,7 @@ def excerpts(material):
         try:
             rows, _ = json.JSONDecoder().raw_decode(material.split("】",1)[1].lstrip())
             if isinstance(rows, list) and rows and all(isinstance(r,dict) for r in rows):
-                return json.dumps([{"source":r.get("source"), "title":str(r.get("title",""))[:75],
+                return json.dumps([{"source":r.get("source"), "image":bool(r.get("image")), "title":str(r.get("title",""))[:75],
                                     "text":str(r.get("text",""))[:420]} for r in rows[:8]], ensure_ascii=False)
         except ValueError:
             pass
