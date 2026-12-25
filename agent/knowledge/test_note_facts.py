@@ -8,6 +8,18 @@ from note_facts import extract
 
 
 class Notes(unittest.TestCase):
+    def test_team_title_requires_unique_source_and_literal_support(self):
+        from citations import Citations
+        first = dict(source=1, title="校园 · 选课系统", text="语文试卷总分一百分")
+        other = dict(source=2, title="校园 · 题库系统", text="数学试卷总分一百分")
+        for rows, quote, expected in (([first],"语文试卷总分",True), ([first],"数学试卷总分",False),
+                                       ([first,other],"语文试卷总分",False)):
+            c = Citations(rows)
+            c.team = True
+            self.assertEqual(c.feed("依据〔校园｜") + c.feed(quote + "〕",final=True),
+                             "依据[1]" if expected else "依据")
+            self.assertEqual(bool(c.anchors),expected)
+
     def test_alternate_brackets_still_verify_each_source(self):
         text = "【项目】框架绑定工具【1|框架绑定工具】，按身份执行。【1｜按身份执行】\n"
         text += "| 角色 | 框架绑定工具【1|框架绑定工具】 |\n"

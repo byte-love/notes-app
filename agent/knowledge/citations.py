@@ -65,7 +65,11 @@ class Citations:
         self.images = set()
         self.image_cited = False
         self.rejected = 0
+        self.titles = set()
+        self.team = False
         for row in evidence:
+            if row.get("title"):
+                self.titles.add((row["title"].strip(), str(row["source"])))
             # A bare heading or Markdown image URL cannot verify a claim.
             text = row["text"]
             if not row.get("code"):  # A fenced comment can start with "# ".
@@ -299,6 +303,15 @@ class Citations:
             # Never interpret Python slices such as [1:10] as references.
             if marker == "〔":
                 body = re.sub(r"^([1-9]\d{0,2})[:：]", r"\1|", body)
+                named = re.fullmatch(r"([^|｜\n]{2,55})[|｜]([^\n]+)", body) if self.team and end > 0 else None
+                if named and not named[1].strip().isdigit() and not self.previous.count("\x60") % 2:
+                    title = named[1].strip().strip("《》")
+                    ids = {ref for name, ref in self.titles if title and title in (name, name.split("·")[0].strip())}
+                    if len(ids) != 1:
+                        self.rejected += 1
+                        self.buffer = self.buffer[end+1:]
+                        continue
+                    body = ids.pop() + "|" + named[2]
             match = re.fullmatch(r"([1-9]\d{0,2})(?:[|｜]([^\n]*))?", body) if end > 0 else None
             # Preserve ordinary array accesses and code blocks.
             literal = marker == "[" and (self.previous.endswith(("]", ")")) or

@@ -16,6 +16,7 @@ prod_file agent/directory_text.py "$out/agent/directory_text.py"
 prod_file agent/authority.py "$out/agent/authority.py"
 prod_file agent/fact_check.py "$out/agent/fact_check.py"
 prod_file agent/supervisor.py "$out/agent/supervisor.py"
+prod_file agent/team.py "$out/agent/team.py"
 prod_file agent/graph_service.py "$out/agent/graph_service.py"
 prod_file deploy/notes-agent-dev.service "$out/systemd/notes-agent-prod.service"
 for unit in notes-rag-dev.service notes-rag-dev.timer notes-vector-dev.service; do prod_file "agent/knowledge/$unit" "$out/systemd/${unit/dev/prod}"; done
