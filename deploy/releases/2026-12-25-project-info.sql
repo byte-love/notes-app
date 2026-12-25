@@ -1,0 +1,18 @@
+begin;
+do $$ begin
+    if current_database() <> 'notes_test' or exists (
+        select 1 from changelog_entry where released_on=date '2026-12-25'
+        and (version <> '1.14.3' or title <> '项目问答与资料核验'
+            or (sort_order=1 and content not like '助手可查本站架构和近期更新%'))
+    ) then
+        raise exception '请核对测试站和当日更新记录';
+    end if;
+end $$;
+insert into changelog_entry (released_on,version,title,section,content,sort_order)
+select date '2026-12-25','1.14.3','项目问答与资料核验','修复与优化',
+       '助手可查本站架构和近期更新，回答项目问题时区分历史记录和当前实现，合并重复的核验提示。',1
+where not exists (select 1 from changelog_entry where released_on=date '2026-12-25' and sort_order=1);
+insert into glossary_term(term,sense,tip)
+select 'Handoff','','智能体交接。当前智能体将会话控制权和必要上下文交给另一个智能体，由接手方继续处理。仅按意图选择处理流程，或仅调用工具，都不能证明发生了交接。'
+where not exists(select 1 from glossary_term where lower(trim(term))='handoff' and sense='');
+commit;

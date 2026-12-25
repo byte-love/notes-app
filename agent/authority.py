@@ -6,6 +6,10 @@ import unicodedata
 
 # Topic, scope, independently paraphrased constraint, traceable public source.
 SOURCES = (
+    (r"\bagent\s*skills?\b|\bskill\.md\b|(?:大模型|智能体|提示词|\bai\b|\bllm\b).{0,12}\bskills?\b|\bskills?\b.{0,12}(?:提示词|智能体|大模型)",
+     "Agent Skills 开放规范",
+     "采用该规范的技能以 SKILL.md 为核心，可附脚本、参考资料或模板。智能体启动时通常已加载名称和简介，尚未启用技能也会占用少量上下文。选中技能后才加载完整任务指令，其他资源按需读取。任务可能依赖外部服务、权限或运行环境。口语泛称的技能没有统一格式，不推测各含义的使用人数。",
+     "https://agentskills.io/specification"),
     (r"zset|有序集合|listpack|ziplist", "Redis 紧凑编码",
      "有序集合的紧凑编码受条目数、成员长度和配置共同约束，具体编码依版本。",
      "https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/memory-optimization/"),

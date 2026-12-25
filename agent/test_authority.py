@@ -6,6 +6,12 @@ from fact_check import audit_units
 
 
 class ReviewSourcesTest(unittest.TestCase):
+    def test_skills_scope(self):
+        for q in ("Agent Skills 如何加载？", "大模型的 skill 怎么写", "SKILL.md 有哪些内容"):
+            self.assertTrue(any("Agent Skills" in x for x in a.references(q)), q)
+        for q in ("soft skills 是什么意思", "什么是 MCP", "如何训练智能体"):
+            self.assertFalse(any("Agent Skills" in x for x in a.references(q)), q)
+
     def test_shared_catalogue_and_provenance(self):
         entries = a.SOURCES + a.REVIEW_SOURCES + a.CHECK_ONLY + a.REVIEW_GUIDES
         self.assertEqual(len({title for _, title, _, _ in entries}), len(entries))

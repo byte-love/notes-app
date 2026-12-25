@@ -3,7 +3,7 @@ import asyncio
 import json
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from langchain_core.messages import AIMessage, AIMessageChunk
 
@@ -68,6 +68,19 @@ def retrieve(owner, question, rewrite):
 
 
 class EvidenceFlow(unittest.IsolatedAsyncioTestCase):
+    async def test_open_spec_definition_does_not_read_personal_examples(self):
+        for q in ("什么是 Agent Skills？", "那平常我们说的大模型的 skill 是指什么？"):
+            fixture = Fixture("可复用的指令和可选资源。")
+            request = dict(owner=1,tools=[],priorNotes=["old"],messages=[
+                dict(role="system",content="系统"),dict(role="user",content="介绍技能"),
+                dict(role="assistant",content="旧说法[1]"),dict(role="user",content=q)])
+            ctx = Session(fixture,asyncio.Queue(),None,False,fixture,request)
+            with patch.dict(os.environ, {"NOTES_RAG_DEV":"1"}), patch("grounding.ground",new_callable=AsyncMock,return_value=None) as lookup:
+                await graph.ainvoke({"messages":[], "rounds":0, "limit":6},context=ctx)
+                lookup.assert_not_awaited()
+            self.assertTrue(any("Agent Skills" in row for row in ctx.public_facts))
+            self.assertFalse(ctx.allowed)
+
     async def test_personal_page_facts_isolated_in_user_message(self):
         async def turn(uid):
             delay = 20 * uid

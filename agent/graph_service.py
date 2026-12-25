@@ -104,6 +104,14 @@ async def specialize(state: State, runtime: Runtime[Session]):
         prompt += guidance(ctx.public_facts)
     if topic and not plan and concise_knowledge(expert, question):
         ctx.review_question = question
+    # A standalone definition with a matching open specification does not
+    # require access to personal examples. Preserve all explicit source scopes.
+    definition = (bool(ctx.review_question) and not plan and not request.get("selection")
+                  and any("开放规范" in row.partition("　")[0] for row in ctx.public_facts)
+                  and bool(re.search(r"是什么|什么是|指什么|干嘛|什么意思|定义|是做什么", question))
+                  and not re.search(r"《|原文|之前|上次|搜索|查找|资料|笔记|项目|文档|结合|[我你]的", question))
+    if definition:
+        prompt += "\n当前问的是术语含义，按公开规范解释。区分技术格式与口语泛称。不借用历史笔记的类比推断资源消耗和权限。"
     if expert == "directory":
         ctx.directory_question = question
     current = request.pop("currentImages", None)
@@ -116,6 +124,16 @@ async def specialize(state: State, runtime: Runtime[Session]):
         question = str(request["messages"][-1]["content"]).rsplit("【本轮问题】", 1)[-1]
         ctx.needs_draft_check = bool(re.search(r"草稿|笔记|记下来|收录", question))
     names = TOOLS[expert] if expert == "directory" else TOOLS[expert] | {"search_site_help"}
+    if expert in {"site", "knowledge", "mixed"} and not (plan and (plan.strict or plan.pinned)) and not (
+            isinstance(question, str) and STRICT.search(question.rsplit("【本轮问题】", 1)[-1])):
+        names = names | {"get_project_info"}
+        prompt += ("\n涉及 byte-love 本站的当前实现时，先用 get_project_info 查公开版本说明，"
+                   "单独标为本站说明，不挂笔记编号。不把本站能力套到其他项目，不把同名笔记视为本站。"
+                   "未要求网站信息时只回答用户的问题。")
+        if expert == "site" or (isinstance(question, str) and re.search(r"本站|大肥鱼|我们网站|byte-?love", question, re.I)):
+            prompt += ("\n说明本站搜索原理时区分两条可选路径，不串成必经步骤。知识问答可由 Python 在生成前做混合检索、"
+                       "按需改写与重排，再由 Java 核验笔记归属和版本。模型也可主动请求 search_notes，"
+                       "由 Java 在授权范围内查询，按情况使用关联、语义或关键词检索。不能推断具体某一轮调用了哪条路径。")
     if plan and plan.strict:
         names = names - {"search_explore", "search_site_help"}
     if plan and plan.pinned:
@@ -136,10 +154,12 @@ async def specialize(state: State, runtime: Runtime[Session]):
                   "若找不到指定主题，用一句话说明并询问是否扩大范围，不罗列无关标题。")
         request["messages"][-1]["content"] = ("【用户指定的笔记资料】\n" + json.dumps(request["selection"], ensure_ascii=False)
                                                + "\n\n【本轮问题】\n" + question)
+    if definition:
+        names = set()
     definitions = [d for d in request["tools"] if d["function"]["name"] in names]
     ctx.allowed = frozenset(d["function"]["name"] for d in definitions)
     ctx.model = ctx.plain_model.bind_tools(definitions, tool_choice="auto") if definitions else ctx.plain_model
-    if expert in {"knowledge", "study", "mixed"} and rag:
+    if expert in {"knowledge", "study", "mixed"} and rag and not definition:
         from grounding import ground
         brief = bool(ctx.review_question)
         ctx.citations = await ground(ctx.socket, ctx.incoming, request, ctx.plain_model,

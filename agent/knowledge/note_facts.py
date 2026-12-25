@@ -246,6 +246,46 @@ def _nearest(words, lines):
     return [s for s,n in zip(lines,scores) if n == best]
 
 
+ABSENCE = re.compile(r"(?:没有|未曾?|没|不曾?|从未)(?:使用|用到|用过|采用|接入|引入|实现|集成|部署|涉及|支持|启用|上线|配置|依赖|包含|用)")
+TECH_TARGET = re.compile(r"\s*([A-Za-z][\w.+-]+(?:\s*[/／、]\s*[A-Za-z][\w.+-]+)*)", re.ASCII)
+EXCLUSIVE = re.compile(r"(?:不是|而非|并非|非|纯|仅用|只用|只采用|只有)\s*"
+                       r"[A-Za-z][\w.+-]{1,35}(?:\s*[/／、]\s*[A-Za-z][\w.+-]{1,35})*"
+                       r"|(?:只有|仅有)(?:前|后|第)[一二两三四五六七八九十\d]+(?:个|项|篇)", re.ASCII)
+
+
+def unsupported_absence(words, support):
+    """An ordinary implementation detail is not proof that an alternative is absent."""
+    if GENERAL.search(words) or re.search(r"不能|不代表|不等于|无法|不意味着|不确定|不宜|没法", words):
+        return False
+    if re.search(r"(?:笔记|资料).{0,8}(?:没有|未)(?:记录|提到|提及).{0,4}任何项目", words):
+        return True
+    # Formatting in a heading must not hide a claim from the same check as body text.
+    words = re.sub(r"[*`]|__", "", words)
+    lines = [line for _, group in support for line in group]
+    for claim in EXCLUSIVE.finditer(words):
+        if (claim[0].startswith(("不是","并非","而非"))
+                and not re.search(r"项目|架构|系统|框架|技术栈|平台|本站|实现|使用|智能体|^#|^[-*]?\s*(?:不是|并非)|[/／]", words)):
+            continue
+        if not any(clean(claim[0]) in clean(line) for line in lines):
+            return True
+    if not ABSENCE.search(words):
+        return False
+    if not re.search(r"项目|本站|系统|助手|智能体|网站|平台|[A-Za-z]{2,}",words):
+        return False
+    for match in ABSENCE.finditer(words):
+        target = TECH_TARGET.match(words, match.end())
+        if target:
+            # The negation has to apply to this target, not a different
+            # framework mentioned in the same sentence.
+            if not any(clean(match[0] + target[1]) in clean(line) for line in lines):
+                return True
+        elif match[0].startswith("不") or match[0].endswith(("依赖", "包含")):
+            continue
+        elif not any(ABSENCE.search(line) for line in lines):
+            return True
+    return False
+
+
 def problem(clause, support, rejected, strict):
     """Reject a contradicted clause before release. Returns a reason code only.
 
@@ -254,7 +294,11 @@ def problem(clause, support, rejected, strict):
     """
     words = MARK.sub("",clause).strip(" \n。；")
     if (not words or words.endswith(("？","?")) or words.startswith(("~~~","```"))
-            or DISCLAIM.match(words) or not re.search(r"[\u4e00-\u9fffA-Za-z]",words)):
+            or not re.search(r"[\u4e00-\u9fffA-Za-z]",words)):
+        return ""
+    if unsupported_absence(words, support):
+        return "unsupported"
+    if DISCLAIM.match(words):
         return ""
     if not support:
         if rejected and len(clean(words)) >= 5:

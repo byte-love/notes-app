@@ -92,6 +92,17 @@ def retrieve(owner, query, rewrite, *, plan=None):
             if plan and plan.pinned:
                 rows, routes = scoped_rows(db, owner, current, plan)
                 return rows, current, routes
+            if plan and re.search(r"(?:我的笔记(?:里|中)?的?|本人|我做过的|我的)项目", query):
+                # Prefer actual projects over courses mentioning the same technologies.
+                ids = db.execute("""select note_id,revision from active_passage
+                    where owner_id=%s and position=0 and metadata->>'kind'='PROJECT'""", (owner,))
+                projects = {(owner,n):current[owner,n] for n,rev in ids
+                            if (owner,n) in current and current[owner,n][0] == rev}
+                if projects:
+                    hits = engine().search(db,owner,projects,query,limit=10)
+                    topics = keywords(query) - {"项目","笔记","我的","里的","中的","目中","目的"}
+                    if any(topics & keywords(row[3]) for row in hits):
+                        return hits, current, 1
             stats = {}
             rows = engine().search(db, owner, current, query, limit=10, model=rewrite, stats=stats)
             return rows, current, stats.get("routes", 0)
@@ -153,6 +164,7 @@ def material(rows, refs):
         ref = refs.get(str(nid))
         if ref:
             results.append(dict(source=ref, title=meta["title"], slug=meta["slug"],
+                                updatedAt=str(meta.get("updated_at") or "")[:10],kind=meta.get("kind"),
                                 heading=meta["heading"], image=meta.get("image"), text=context or excerpt))
     return results
 
@@ -162,6 +174,8 @@ def personal_focus(plan, rows):
     if not rows:
         return []
     wanted = keywords(plan.query) - {"笔记","我的","记录","综合","总结","原文","相关","项目","内容","资料","多篇"}
+    dates = sorted({str(row[2].get("updated_at") or "")[:10] for row in rows} - {""})
+    historical = re.search(r"当时|以前|过去|最初|旧版|历史|早期|\d{4}年|[vV]?\d+\.\d+", plan.query)
     ranked = []
     for rank,row in enumerate(rows):
         _, _, meta, excerpt, context, _ = row
@@ -174,6 +188,13 @@ def personal_focus(plan, rows):
         direct = len(plan.query) >= 2 and normalize(plan.query) in normalize(excerpt)
         around = len(keywords(context or excerpt) & wanted)
         score = 3 * direct + min(4, overlap) + .25 * min(4, around) + 1 / (rank + 1)
+        # Time breaks close ties only. A newer edit cannot establish deployment.
+        edited = str(meta.get("updated_at") or "")[:10]
+        if overlap and not historical and edited and len(dates) > 1:
+            score += .35 * dates.index(edited) / (len(dates)-1)
+        for version in re.findall(r"(?<!\d)\d+(?:\.\d+){1,3}(?!\d)", plan.query):
+            if re.search(r"(?<![\d.])"+re.escape(version)+r"(?![\d.])", excerpt):
+                score += 1
         ranked.append((score,overlap,terms,row))
     if not plan.pinned or len(plan.titles or plan.slugs) <= 1:
         ranked.sort(key=lambda item: -item[0])

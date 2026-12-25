@@ -8,6 +8,17 @@ from test_index import note, source
 
 
 class Grounding(unittest.IsolatedAsyncioTestCase):
+    def test_project_history(self):
+        from personal_notes import scope, Scope
+        from grounding import personal_focus
+        q = "我的笔记中的项目有没有涉及多智能体？如何交接？用了 LangGraph 吗？"
+        self.assertEqual(scope([dict(role="user",content=q)]).query,q)
+        rows = [(i,0,dict(updated_at=f"2026-12-0{i}"),"缓存版本 "+v,"",1)
+                for i,v in enumerate(("1.1","1.2","1.3"),1)]
+        self.assertEqual(personal_focus(Scope("缓存版本"), rows)[1][0],3)
+        self.assertEqual(personal_focus(Scope("早期缓存版本"),rows)[1][0],2)
+        self.assertEqual(personal_focus(Scope("缓存版本 1.2"), rows)[0][0],2)
+
     def setUp(self):
         self.note = note(1, 2, "原文")
         self.row = (2, 0, dict(title="标题", slug="test", heading="节"), "原文", "上下文", 1)

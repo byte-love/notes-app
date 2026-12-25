@@ -49,6 +49,7 @@ class Citations:
         self.strict = strict
         self.support = []
         self.blocked = 0
+        self.omitted = False
         self.fence = ""
         self.texts = {}
         # Literal matching can ignore punctuation. Factual review must retain
@@ -180,9 +181,8 @@ class Citations:
         self.last_ref = ""
         self.blocked += 1
         self.rejected += len(self.support)
-        text = ("这处数值与引用的原文不一致，暂时无法确认。" if reason == "value" else
-                "这处说法缺少足够的原文依据，暂时无法确认。")
-        return text + ("\n" if part.endswith("\n") else "")
+        self.omitted = True
+        return "\n" if part.endswith("\n") else ""
 
     def feed(self, chunk, final=False):
         if not self.personal:
@@ -203,6 +203,26 @@ class Citations:
                 if fence:
                     self.fence = "" if self.fence == fence[1] else fence[1]
                 continue
+            # Keep table delimiters outside the checked clauses. Never let a
+            # rejected claim erase another column or consume a citation's pipe.
+            if self.pending.lstrip(" \t").startswith("|"):
+                newline = self.pending.find("\n")
+                if newline < 0 and not final and len(self.pending) < 4096:
+                    break
+                if newline >= 0 or final:
+                    end = newline+1 if newline >= 0 else len(self.pending)
+                    line, self.pending = self.pending[:end], self.pending[end:]
+                    start = 0
+                    for token in re.finditer(r"〔[^〕\n]{0,78}〕|\\\||\||$", line.rstrip("\n")):
+                        if token[0] not in ("|",""):
+                            continue
+                        cell = line[start:token.start()]
+                        checked = self._sentence(cell, True)
+                        out.append((checked if checked or not cell.strip() else "—") + token[0])
+                        start = token.end()
+                    if newline >= 0:
+                        out.append("\n")
+                    continue
             boundary = next((m for m in re.finditer(
                 r"〔[^〕\n]{0,78}(?:〕|$)|[。！？；\n]|(?<=[〕\]])[，,]",self.pending)
                 if not m[0].startswith("〔")), None)
@@ -222,6 +242,9 @@ class Citations:
             out.append(self._sentence(part, final and not self.pending))
         if final and self.buffer:
             out.append(self._sentence("", True))
+        if final and self.omitted:
+            self.omitted = False
+            out.append("\n\n部分说法无法确认，已略去。")
         return "".join(out)
 
     def _feed(self, chunk, final=False):

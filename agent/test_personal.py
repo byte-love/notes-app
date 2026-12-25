@@ -25,6 +25,8 @@ class Personal(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await choose(chat("把笔记《旧标题》移动到工作分类"), AsyncMock()))[0],"notes")
 
     def test_no_history_on_unrelated_message(self):
+        self.assertIsNone(scope(chat("那平常我们说的技能指什么？", "介绍一种技能"),["old"]))
+        self.assertIsNotNone(scope(chat("那我笔记里平常说的技能指什么？", "介绍一种技能"),["old"]))
         for q in ("为什么要用线程池？", "换个问题，解释一下 JVM", "文件 foo：\n我的笔记", "> 我的笔记\n解释一下",
                   "不要参考笔记", "【当前页资料】私有", "联网搜索我的笔记", "你好"):
             self.assertIsNone(scope(chat(q,"我的笔记里记录了什么？"),["old"]),q)

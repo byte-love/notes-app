@@ -34,7 +34,14 @@ class Scope:
         text = ("按个人笔记回答。仅把本轮已授权且能直接支持结论的段落当作笔记依据。"
                 "先说原文有记录的事实，保留原文中的条件、单位、否定和不确定性。逐项就近引用。"
                 "问题中的假设、历史回复和旧编号均不能证明事实。未找到或没有说明的内容要明确说未能确认，"
-                "不推断没有这篇笔记，也不编造原因、参数或项目经历。")
+                "不推断没有这篇笔记，也不编造原因、参数或项目经历。"
+                "多项目回答优先使用项目名小标题和短段落，除非用户要求表格。记录使用了某个框架不能证明只用了它，也不能排除其他技术。"
+                "标题只写项目名称。按项目逐一列出有依据的框架，不用‘只有前两个’或‘不是某框架’排除其余项目。每个事实用独立完整句，避免分号。"
+                "没提及的框架写‘现有材料未说明是否使用’，不从检索的几篇推断所有项目。分开项目实做、课程示例、计划和已上线功能。"
+                "区分主管分流到一个角色、固定流程节点和独立智能体之间移交控制权。"
+                "问协作方式时，优先核对原文中的入口、分工与状态传递。项目摘要没有细节时按需用 read_note 补读已授权的对应项目。"
+                "先核对版本、时间和环境，历史问题按对应时期回答。updatedAt 是编辑时间，不能单凭它推断上线时间。"
+                "相互矛盾的记录注明时期或范围。只保留有依据的要点，缺项末尾统一说明一次。")
         if self.pinned:
             text += "只在指定篇目内回答；缺失的篇目说明缺失，不用其他文档代替。"
         if self.follow:
@@ -72,7 +79,8 @@ def scope(messages, prior=()):
     titles = tuple(dict.fromkeys(t.strip() for t in TITLE.findall(text) if t.strip()))
     explicit = bool(PERSONAL.search(TITLE.sub(" ",text)) or STRICT.search(text))
     prior = tuple(prior) if isinstance(prior, (list, tuple)) and len(prior) <= 6 else ()
-    previous = [] if titles or RESET.search(text) or not REFERENCE.search(text) else list(_history(messages))
+    general_usage = not explicit and re.search(r"(?:平时|平常|通常|一般|日常).{0,8}说的", text)
+    previous = [] if titles or general_usage or RESET.search(text) or not REFERENCE.search(text) else list(_history(messages))
     follow = bool(previous and (prior or PERSONAL.search(previous[-1]) or TITLE.search(previous[-1])))
     if not follow and not explicit and not (titles and re.search(r"笔记|文中|原文|我写|我的|这篇|对比|这两篇|》(?:中|里|这篇)",text)):
         return None
@@ -101,6 +109,9 @@ def scope(messages, prior=()):
     clean = TITLE.sub(" ", text).strip()
     about = ABOUT.search(clean)
     query = about[1].strip() if about else clean
+    if "项目" in clean and re.search(r"[？?].+|[，,].*(?:怎么|如何|是否|有没有)",clean):
+        # Preserve the technology names and follow-up clauses in compound questions.
+        query = clean
     if follow and not about:
         # Carry the subject, never the previous answer or a title, into a vague
         # follow-up. In particular "为什么这样做" alone has no retrieval terms.

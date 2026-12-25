@@ -8,6 +8,34 @@ from note_facts import extract
 
 
 class Notes(unittest.TestCase):
+    def test_missing_evidence_is_not_negative_evidence(self):
+        out, c = self.check("项目使用 Java 执行工具。", "两个项目都没有实现多智能体。"
+                            "### 项目未使用 Python\n"
+                            "项目未接入编排服务〔1|执行工具〕。"
+                            "项目使用 Java 执行工具〔1|执行工具〕。", 3)
+        self.assertEqual(out.count("无法确认"),1)
+        self.assertIn("执行工具[1]",out)
+        self.assertNotIn("未使用",out)
+        self.check("项目未接入外部服务。","项目未接入外部服务〔1|未接入外部服务〕。",0)
+        self.check("项目使用 Spring AI。","### 项目（Spring AI，非 LangChain）\n")
+        self.check("项目使用 Java。","项目是纯 Java 实现。")
+        self.check("项目未接入 Redis。","项目未接入 Python〔1|未接入 Redis〕。")
+        self.check("项目使用 Java。","笔记里没有记录任何项目采用过交接。")
+        self.check("项目使用 Java。","本轮资料不足，无法判断项目是否使用其他语言。",0)
+
+    def test_project_framework_exclusions(self):
+        source = "项目使用 Spring AI。"
+        self.check(source,"#### 项目（多智能体，但是 Spring AI，不是 **LangChain/LangGraph**）\n")
+        self.check(source,"不是 `LangChain`。")
+        self.check(source,"使用 LangChain、LangGraph 的只有前两个。")
+        self.check(source,"使用 Spring AI，现有材料未说明是否使用 LangChain。",0)
+        self.check(source,"Tool 不是 MCP 协议本身。",0)
+        self.check(source,"基于 Spring AI，不涉及 LangChain / LangGraph（技术栈列的是 Spring AI）。")
+        self.check("项目使用 Java，未使用 Python。","项目未使用 Java〔1|未使用 Python〕。")
+        self.check("项目未使用 Java。","项目未使用 Java / Python〔1|未使用 Java〕。")
+        self.check("项目不涉及 Redis。","项目不涉及 Redis〔1|不涉及 Redis〕。",0)
+        self.check("项目不是 LangChain 实现。","项目不是 LangChain 实现〔1|不是 LangChain〕。",0)
+
     def check(self, source, reply, rejects=1, strict=True):
         texts = [source] if isinstance(source,str) else source
         evidence = [dict(source=str(i+1),text=s) for i,s in enumerate(texts)]
@@ -75,6 +103,10 @@ class Notes(unittest.TestCase):
         self.check("配置允许延迟提交","原文提到允许延迟提交〔1|配置允许延迟提交〕。",0)
 
     def test_reference_syntax_and_literal_code(self):
+        table = "| 项目 | 错误推论 | 技术栈 |\n| --- | --- | --- |\n| 项目甲 | 未使用 Java；未使用 Python | LangGraph〔1|使用 LangGraph〕 |\n"
+        result, _ = self.check("项目使用 LangGraph。",table)
+        self.assertIn("| 项目甲 |—| LangGraph[1] |",result)
+        self.assertEqual(result.count("无法确认"),1)
         self.check("测试环境等待30秒","测试环境等待60秒[1]。")
         self.check("测试环境等待30秒","测试环境等待30秒。〔1|测试环境等待〕",0)
         self.check("测试环境等待30秒","```txt\n默认时长=50ms\n```\n",0)

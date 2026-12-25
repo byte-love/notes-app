@@ -7,6 +7,14 @@ from supervisor import check_draft_claim, MANAGE, TOOLS, choose, classify, speci
 
 
 class SupervisorTest(unittest.IsolatedAsyncioTestCase):
+    def test_general_usage_still_respects_source_scope(self):
+        from supervisor import public_question
+        for text in ("我们平时说的 API 是什么？","日常我们沟通说的模型技能指什么？"):
+            self.assertEqual(public_question("knowledge",text),text)
+            self.assertTrue(concise_knowledge("knowledge",text))
+        for text in ("我们项目里的 API 是什么？","笔记里我们平时说的 API 指什么？","我们平时说的这个项目用什么？"):
+            self.assertFalse(public_question("knowledge",text))
+
     def test_single_and_combined_tasks(self):
         for question, expected in [
             ("帮我把这篇笔记移到学习分类", "notes"),
@@ -17,6 +25,10 @@ class SupervisorTest(unittest.IsolatedAsyncioTestCase):
             ("考考我笔记里的算法", "study"),
             ("帮我写一首诗", "general"),
             ("这个网站的功能入口在哪", "site"),
+            ("大肥鱼用了 LangGraph 吗？", "site"),
+            ("你有长期记忆吗？", "site"),
+            ("byte-love 最新版本更新了什么？", "site"),
+            ("我的笔记中的项目有没有涉及到多智能体？", "knowledge"),
             ("网上搜一下 Linux 的最新版本", "web"),
         ]:
             with self.subTest(question=question):
