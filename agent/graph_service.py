@@ -134,6 +134,9 @@ async def specialize(state: State, runtime: Runtime[Session]):
             prompt += ("\n说明本站搜索原理时区分两条可选路径，不串成必经步骤。知识问答可由 Python 在生成前做混合检索、"
                        "按需改写与重排，再由 Java 核验笔记归属和版本。模型也可主动请求 search_notes，"
                        "由 Java 在授权范围内查询，按情况使用关联、语义或关键词检索。不能推断具体某一轮调用了哪条路径。")
+            if isinstance(question, str) and re.search(r"主管|路由|分流|智能体|调用工具|工具调用|搜索笔记|怎么搜|交接",question):
+                prompt += ("解释本站流程需交代主管判断意图和选择本轮角色，专家节点如何限定提示词与工具，"
+                           "模型如何选择实际调用及 Java 如何校验。主管职责不能简化为选工具。")
     if plan and plan.strict:
         names = names - {"search_explore", "search_site_help"}
     if plan and plan.pinned:
@@ -393,6 +396,18 @@ async def tools(state: State, runtime: Runtime[Session]):
     if [c["id"] for c in calls] != [m["tool_call_id"] for m in results]:
         raise ValueError("mismatched tool results")
     for call, result in zip(calls, results, strict=True):
+        if call["function"]["name"] == "get_project_info":
+            try:
+                info = json.loads(result["content"])
+            except (TypeError, ValueError):
+                continue
+            if isinstance(info, dict) and info.get("architecture") and "error" not in info:
+                info["routing"] = (
+                    "LangGraph 的主管节点先依据规则识别意图，模糊时可请模型分类，再选定本轮一个专家角色。"
+                    "专家节点设置提示词和允许使用的工具，LangChain 绑定这些工具。模型按需提出具体调用，"
+                    "Java 根据登录身份和权限检查并执行。路由不能授予额外权限。"
+                    "早期 Java 工具循环也使用 Tool Calling，后续变化是编排位置。")
+                result["content"] = json.dumps(info, ensure_ascii=False)
         if call["function"]["name"] in DRAFT:
             try:
                 value = json.loads(result["content"])

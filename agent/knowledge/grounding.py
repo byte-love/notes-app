@@ -214,6 +214,44 @@ def personal_focus(plan, rows):
     return (primary + extra)[:6]
 
 
+def project_details(evidence, verified, refs, owner, plan):
+    """Retrieve framework facts only from live, registered projects of this turn."""
+    if not plan.frameworks or plan.unresolved:
+        return
+    names = {name:re.compile(r"(?<![a-z0-9_])" + name.replace(" ",r"\s*") + r"(?![a-z0-9_])", re.I)
+             for name in plan.frameworks}
+    for nid,note in verified.items():
+        ref = refs.get(str(nid))
+        if (not ref or note["owner_id"] != owner or note["id"] != nid
+                or note.get("kind") != "PROJECT"):
+            continue
+        group = [r for r in evidence if r["source"] == ref and r["slug"] == note["slug"]
+                 and r.get("kind") == "PROJECT" and not r.get("image")]
+        if not group:
+            continue
+        # Prefer a responsibility over a bare stack list. Keep the complete
+        # sentence including negations, and keep all excerpts in user data.
+        choices = {}
+        body = note.get("body") or ""
+        lines = re.split(r"[。！？\n]",body[:60000])
+        if len(body) > 60000:
+            lines.pop()
+        for raw in lines:
+            line = raw.strip()
+            if not 5 <= len(line) <= 200 or line.startswith(("#","![")):
+                continue
+            for name, pattern in names.items():
+                if not pattern.search(line):
+                    continue
+                score = bool(re.search(r"负责|绑定|编排|对接|调用|分流|串起|实现|节点|路由|状态机|工具",line))
+                if name not in choices or score > choices[name][0]:
+                    choices[name] = (score,line)
+        if choices:
+            parts = list(dict.fromkeys(line for _,line in choices.values()))
+            evidence.append(dict(group[0], heading="", text="\n".join(parts), separate=True,
+                                 requestedFrameworks=True))
+
+
 def complete_scoped(evidence, verified, refs, owner, plan, question):
     """Use the live body only for the exact note that earned this turn's registered source."""
     if not evidence or not plan.pinned or plan.unresolved:
@@ -273,7 +311,7 @@ async def ground(ws, incoming, request, model, *, brief=False, public_facts=(), 
     await ws.send_json({"type": "verify_notes", "ids": list(dict.fromkeys(r[0] for r in rows)),
                         "usage": rewrite.usage})
     raw = await asyncio.wait_for(incoming.get(), timeout=15)
-    verified = {} if plan and plan.pinned else None
+    verified = {} if plan and (plan.pinned or plan.frameworks) else None
     checked = approved(rows, owner, current, raw, limit=10 if plan else 6, verified=verified)
     if plan:
         checked = personal_focus(plan, checked)
@@ -285,6 +323,7 @@ async def ground(ws, incoming, request, model, *, brief=False, public_facts=(), 
     evidence = material(checked, refs)
     if verified:
         evidence = await asyncio.to_thread(complete_scoped, evidence, verified, refs, owner, plan, query)
+        project_details(evidence, verified, refs, owner, plan)
     if plan:
         # These hints are derived solely from already approved passages. They
         # remain untrusted data in the user payload, never system instructions.
@@ -309,6 +348,9 @@ async def ground(ws, incoming, request, model, *, brief=False, public_facts=(), 
     attribution = ("通用知识直接解释，不要求额外写一段补充，只在有直接证据时引用。" if brief else
                    "无依据时用‘补充’标出通用知识，不附无关引用。")
     if plan:
+        if plan.frameworks:
+            attribution += ("requestedFrameworks 标记的是当前项目笔记中与问题对应的原句，"
+                            "需结合上下文核对其含义，按项目分别说明每个框架的用途并就近引用。")
         if any(r.get("separate") for r in evidence):
             request["messages"][0]["content"] += (
                 "\nseparate 为真时各行来自同篇不同位置，须逐行核对，不能跨行拼接引用。"

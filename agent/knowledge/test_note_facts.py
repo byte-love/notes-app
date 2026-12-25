@@ -8,6 +8,30 @@ from note_facts import extract
 
 
 class Notes(unittest.TestCase):
+    def test_alternate_brackets_still_verify_each_source(self):
+        text = "【项目】框架绑定工具【1|框架绑定工具】，按身份执行。【1｜按身份执行】\n"
+        text += "| 角色 | 框架绑定工具【1|框架绑定工具】 |\n"
+        out,c = self.check("框架绑定工具，按身份执行。",text,0)
+        self.assertIn("【项目】框架绑定工具[1]，按身份执行。[1]",out)
+        self.assertIn("| 角色 | 框架绑定工具[1] |",out)
+        self.assertIn("1",c.anchors)
+        out,c = self.check("框架绑定工具。","项目采用了其他工具【2|无权引用的段落】。")
+        self.assertFalse(c.anchors or c.matched)
+        self.assertNotIn("无权引用",out)
+        code = "~~~\n【1|框架绑定工具】\n~~~\n"
+        self.assertEqual(self.check("框架绑定工具。",code,0)[0],code)
+
+    def test_joiner_waits_for_the_next_verified_clause(self):
+        for sep in ("，", ",", "；"):
+            first = "项目使用 Java〔1|使用 Java〕" + sep
+            out, c = self.check("项目使用 Java。", first + "项目未使用 Python。\n### 另一项目\n")
+            self.assertEqual(out, "项目使用 Java[1]。\n### 另一项目\n\n\n部分说法无法确认，已略去。")
+            self.assertEqual(set(c.matched), {"1"})
+            out, _ = self.check("项目使用 Java。", first + "具体版本尚未确认。",0)
+            self.assertIn("[1]" + sep + "具体版本", out)
+        out,_ = self.check("使用 Java。", "项目使用 Java；项目未使用 Python。")
+        self.assertTrue(out.startswith("项目使用 Java。"))
+
     def test_missing_evidence_is_not_negative_evidence(self):
         out, c = self.check("项目使用 Java 执行工具。", "两个项目都没有实现多智能体。"
                             "### 项目未使用 Python\n"

@@ -30,6 +30,14 @@ class Scope:
     def pinned(self):
         return bool(self.titles or self.slugs or self.unresolved)
 
+    @property
+    def frameworks(self):
+        if not re.search(r"项目|框架|技术栈|架构|智能体", self.query):
+            return ()
+        return tuple(name for name in ("LangChain","LangGraph","Spring AI")
+                     if re.search(r"(?<![a-z0-9_])" + name.replace(" ",r"\s*") + r"(?![a-z0-9_])",
+                                  self.query, re.I))
+
     def instructions(self):
         text = ("按个人笔记回答。仅把本轮已授权且能直接支持结论的段落当作笔记依据。"
                 "先说原文有记录的事实，保留原文中的条件、单位、否定和不确定性。逐项就近引用。"
@@ -42,6 +50,11 @@ class Scope:
                 "问协作方式时，优先核对原文中的入口、分工与状态传递。项目摘要没有细节时按需用 read_note 补读已授权的对应项目。"
                 "先核对版本、时间和环境，历史问题按对应时期回答。updatedAt 是编辑时间，不能单凭它推断上线时间。"
                 "相互矛盾的记录注明时期或范围。只保留有依据的要点，缺项末尾统一说明一次。")
+        if self.frameworks:
+            text += ("本轮逐个项目核对用户点名的框架（" + "、".join(self.frameworks) +
+                     "）。同一项目的多篇笔记合起来看，不要把另一个项目的结论挪过来。"
+                     "先逐项交代是否使用、各自负责什么，再说明角色分流或交接。"
+                     "原文只出现名称时不臆测用途。不要因另一个项目已介绍过同一框架而省略这一项。")
         if self.pinned:
             text += "只在指定篇目内回答；缺失的篇目说明缺失，不用其他文档代替。"
         if self.follow:

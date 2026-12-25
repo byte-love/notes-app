@@ -153,6 +153,37 @@ class Grounding(unittest.IsolatedAsyncioTestCase):
         with patch("grounding.retrieve",side_effect=retrieve):
             await gather(run(1),run(2),run(1,stale=True),run(2,registered=False))
 
+    async def test_framework_details_require_live_registered_project(self):
+        from asyncio import gather
+        from personal_notes import Scope
+        plan = Scope("我的项目用 langchain 和 LangGraph 做什么？")
+        self.assertEqual(plan.frameworks,("LangChain","LangGraph"))
+        def project(owner):
+            return note(owner,2,f"框架 LangChain 和 LangGraph。账号{owner}用 LangChain 绑定工具。"
+                        "LangGraph 管理节点。",kind="PROJECT")
+        def lookup(owner, query, rewrite, *, plan):
+            row = (2,0,dict(title="笔记",slug="test",heading="",kind="PROJECT"),"框架 LangChain","框架 LangChain",1)
+            return [row],source(project(owner)),1
+        async def run(owner, stale=False, registered=True):
+            queue = Queue()
+            live = project(owner)
+            if stale:
+                live["updated_at"] = "changed"
+            queue.put_nowait(list(map(json.dumps,[project(3-owner),live])))
+            queue.put_nowait({"2":"1"} if registered else {})
+            request = dict(owner=owner,messages=[{"content":"系统"},{"content":plan.query}])
+            links = await ground(AsyncMock(),queue,request,Mock(),plan=plan)
+            self.assertNotIn(f"账号{3-owner}",str(request))
+            self.assertNotIn(f"账号{owner}",request["messages"][0]["content"])
+            if stale or not registered:
+                self.assertNotIn("绑定工具",str(request))
+                self.assertFalse(links.texts)
+            else:
+                self.assertIn(f"账号{owner}用 LangChain 绑定工具",str(request))
+                self.assertEqual(links.citation("1","LangGraph 管理节点"),"[1]")
+        with patch("grounding.retrieve",side_effect=lookup):
+            await gather(run(1),run(2),run(1,True),run(2,False,False))
+
     def test_scope_budget_and_nonmatching_identity(self):
         from personal_notes import Scope
         from grounding import complete_scoped

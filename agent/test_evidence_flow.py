@@ -68,6 +68,25 @@ def retrieve(owner, question, rewrite):
 
 
 class EvidenceFlow(unittest.IsolatedAsyncioTestCase):
+    async def test_routing_description_only_on_successful_site_tool(self):
+        from types import SimpleNamespace
+        from graph_service import tools
+        for name, info, expected in (
+                ("get_project_info", {"architecture":["本站"]}, True),
+                ("get_project_info", {"error":"denied"}, False),
+                ("read_note", {"architecture":["其他项目"]}, False)):
+            fixture = Fixture("")
+            incoming = asyncio.Queue()
+            incoming.put_nowait([dict(content=json.dumps(info),tool_call_id="a")])
+            ctx = Session(fixture,incoming,None,False,fixture,{},allowed=frozenset({name}))
+            call = AIMessage(content="",tool_calls=[dict(name=name,args={},id="a")])
+            result = await tools({"expert":"knowledge","messages":[call]},SimpleNamespace(context=ctx))
+            data = json.loads(result["messages"][-1].content)
+            self.assertEqual("routing" in data,expected)
+            if expected:
+                for term in ("意图","角色","提示词","权限"):
+                    self.assertIn(term,data["routing"])
+
     async def test_open_spec_definition_does_not_read_personal_examples(self):
         for q in ("什么是 Agent Skills？", "那平常我们说的大模型的 skill 是指什么？"):
             fixture = Fixture("可复用的指令和可选资源。")

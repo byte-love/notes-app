@@ -5,6 +5,10 @@ import unicodedata
 
 from note_facts import problem, SENTENCE
 
+# Some models substitute another CJK bracket pair. Accept only numbered
+# quotations, never an ordinary label such as 【版本说明】 or 【1】.
+ALT_QUOTE = re.compile(r"【([1-9]\d{0,2}[|｜][^】\n]{1,74})】")
+
 
 def compact(text):
     return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", text).casefold())
@@ -46,6 +50,7 @@ class Citations:
         self.slugs = {row["slug"] for row in evidence if row.get("slug")}
         self.anchors = {}
         self.pending = ""
+        self.joiner = ""
         self.strict = strict
         self.support = []
         self.blocked = 0
@@ -173,7 +178,7 @@ class Citations:
         old = (self.anchors.copy(), {k:v[:] for k,v in self.matched.items()}, self.image_cited)
         failures = self.rejected
         self.support = []
-        verified = self._feed(part, final)
+        verified = self._feed(ALT_QUOTE.sub(r"〔\1〕",part), final)
         reason = problem(verified, self.support, self.rejected > failures, self.strict)
         if not reason:
             return verified
@@ -183,6 +188,18 @@ class Citations:
         self.rejected += len(self.support)
         self.omitted = True
         return "\n" if part.endswith("\n") else ""
+
+    def _release(self, part, final):
+        # A streamed separator cannot be recalled after a later clause fails.
+        # Retain only the separator, never delay the whole preceding sentence.
+        blocked = self.blocked
+        text = self._sentence(part, final)
+        prefix, self.joiner = self.joiner, ""
+        if prefix and self.blocked != blocked:
+            prefix = "。"
+        if text.endswith(("，", ",", "；")):
+            self.joiner, text = text[-1], text[:-1]
+        return prefix + text
 
     def feed(self, chunk, final=False):
         if not self.personal:
@@ -194,6 +211,9 @@ class Citations:
         while self.pending:
             fence = re.match(r"[ \t]*(```|~~~)", self.pending)
             if fence or self.fence:
+                if self.joiner:
+                    out.append(self.joiner)
+                    self.joiner = ""
                 br = self.pending.find("\n")
                 if br < 0 and not final and len(self.pending) < 4096:
                     break
@@ -210,10 +230,13 @@ class Citations:
                 if newline < 0 and not final and len(self.pending) < 4096:
                     break
                 if newline >= 0 or final:
+                    if self.joiner:
+                        out.append(self.joiner)
+                        self.joiner = ""
                     end = newline+1 if newline >= 0 else len(self.pending)
                     line, self.pending = self.pending[:end], self.pending[end:]
                     start = 0
-                    for token in re.finditer(r"〔[^〕\n]{0,78}〕|\\\||\||$", line.rstrip("\n")):
+                    for token in re.finditer(r"〔[^〕\n]{0,78}〕|【[1-9]\d{0,2}[|｜][^】\n]{1,74}】|\\\||\||$", line.rstrip("\n")):
                         if token[0] not in ("|",""):
                             continue
                         cell = line[start:token.start()]
@@ -224,8 +247,8 @@ class Citations:
                         out.append("\n")
                     continue
             boundary = next((m for m in re.finditer(
-                r"〔[^〕\n]{0,78}(?:〕|$)|[。！？；\n]|(?<=[〕\]])[，,]",self.pending)
-                if not m[0].startswith("〔")), None)
+                r"〔[^〕\n]{0,78}(?:〕|$)|【[1-9]\d{0,2}[|｜][^】\n]{0,74}(?:】|$)|[。！？；\n]|(?<=[〕】\]])[，,]",self.pending)
+                if not m[0].startswith(("〔","【"))), None)
             if not boundary and not final and len(self.pending) < 768:
                 break
             end = boundary.end() if boundary else len(self.pending)
@@ -233,15 +256,18 @@ class Citations:
                 # Some answers put the marker immediately after punctuation.
                 # Wait for just enough look-ahead to attach it to that sentence.
                 tail = self.pending[end:]
-                link = re.match(r"[ \t]*(?:〔[1-9][^〕\n]{0,78}〕|\[\d{1,3}\])",tail)
+                link = re.match(r"[ \t]*(?:〔[1-9][^〕\n]{0,78}〕|【[1-9]\d{0,2}[|｜][^】\n]{1,74}】|\[\d{1,3}\])",tail)
                 if link:
                     end += link.end()
-                elif not final and len(tail) < 80 and re.fullmatch(r"[ \t]*(?:[〔\[][^〕\]\n]*)?",tail):
+                elif not final and len(tail) < 80 and re.fullmatch(r"[ \t]*(?:[〔【\[][^〕】\]\n]*)?",tail):
                     break
             part, self.pending = self.pending[:end], self.pending[end:]
-            out.append(self._sentence(part, final and not self.pending))
+            out.append(self._release(part, final and not self.pending))
         if final and self.buffer:
-            out.append(self._sentence("", True))
+            out.append(self._release("", True))
+        if final and self.joiner:
+            out.append(self.joiner)
+            self.joiner = ""
         if final and self.omitted:
             self.omitted = False
             out.append("\n\n部分说法无法确认，已略去。")
