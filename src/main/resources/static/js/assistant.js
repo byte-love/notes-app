@@ -1955,6 +1955,25 @@
         if (!response.ok) throw new Error('会话同步暂不可用');
         return response.json();
     };
+    // A new browser creates a local empty chat so the panel can render before
+    // the first message is sent. Do not upload that placeholder or let it hide
+    // the real history pulled from another device.
+    const hasLocalConversationData = (conversation) => {
+        if (!conversation) return false;
+        if (String(conversation.title || '').trim() || conversation.pinned || Number(conversation.at) > 0) {
+            return true;
+        }
+        if (Array.isArray(conversation.highlights) && conversation.highlights.length) return true;
+        return Array.isArray(conversation.messages)
+            && conversation.messages.some(message => message
+                && (message.role === 'user' || message.role === 'assistant'));
+    };
+    const hasRemoteConversationData = (conversation) => {
+        if (!conversation || conversation.deleted) return false;
+        return Number(conversation.messageCount) > 0
+            || String(conversation.title || '').trim().length > 0
+            || !!conversation.pinned;
+    };
     const syncRemoteChats = async () => {
         if (remoteSyncing) return;
         remoteSyncing = true;
@@ -1962,11 +1981,23 @@
             const listing = await remoteGet(App.root + '/api/agent/conversations');
             const remoteMap = new Map((Array.isArray(listing) ? listing : [])
                 .map(row => [row.clientId, row]));
-            const localMap = new Map(chats.map(c => [c.id, c]));
             let changed = false;
+            // A first visit on a new device starts with one empty local chat.
+            // If the account already has history, discard only that untouched
+            // placeholder before the merge. Real empty chats with a title or a
+            // pin are retained.
+            if ([...remoteMap.values()].some(hasRemoteConversationData)) {
+                const withoutPlaceholder = chats.filter(conversation => hasLocalConversationData(conversation));
+                if (withoutPlaceholder.length !== chats.length) {
+                    chats = withoutPlaceholder;
+                    changed = true;
+                }
+            }
+            const localMap = new Map(chats.map(c => [c.id, c]));
             // Migrate existing local text history once, and send only local
             // conversations that contain newer messages or metadata.
             for (const local of [...chats]) {
+                if (!hasLocalConversationData(local)) continue;
                 const remote = remoteMap.get(local.id);
                 if (remote?.deleted) {
                     chats = chats.filter(c => c.id !== local.id);
@@ -1982,6 +2013,7 @@
             }
             for (const [id, remote] of remoteMap) {
                 if (remote.deleted) continue;
+                if (!hasRemoteConversationData(remote)) continue;
                 let local = localMap.get(id);
                 if (!local) {
                     const detail = await remoteGet(App.root + '/api/agent/conversations/' + encodeURIComponent(id));
