@@ -1,4 +1,14 @@
 # 开发版交接
+## 2026-12-30 · 助手流式首字与高置信检索加速，仅测试站
+
+测试站应用包已部署并通过 `/app/login`、`/app/notes` 健康检查，应用包 SHA-256 为 `b75bdd082d6d10287e3f5a1fe1acd4ec29172bae085a7d7ade8023eaece8fa5f`。助手服务仅更新测试环境，`notes-agent-dev` 于 11:32:37 CST 重新启动并返回 `{"ready":true}`。正式站应用、配置和数据未改。
+
+`ddb5375` 让公开知识回答在引用清洗后直接流式下发；私人笔记回答仍等权限、版本和事实核验完成后再显示，避免先显示错误结论。首轮本地混合检索命中高置信结果时跳过一次查询改写模型调用，命中较弱时仍保留原问句加两条改写的三路召回。检索候选移到请求上下文，避免把正文放进 LangGraph 状态。前端流式请求声明 NDJSON、禁用缓存，并行读取助手图片缓存。
+
+测试站文件校验：`graph_service.py` 为 `aa92f1731e0fa88d5f6f72f03e7d0b3167991b6268961c78a60eebcb0072aeb5`，`multi_query.py` 为 `69e3cae12175681581ddac3466cabd17cb086c5a8bed6eeb3a3bf28fb921faf7`。远端 Python 3.12 回归运行 `test_multi_query`、`test_grounding` 共 7 项全部通过；本机 `py_compile`、`node --check`、`git diff --check` 通过。旧助手文件备份在 `/srv/backup/releases/latency-python-dev-20261230-113237`。
+
+本轮没有把“首 token 变快”当作准确率提升。公开回答可缩短生成前等待；私人笔记问题仍受检索、权限和事实核验耗时约束，后续实测应在同一登录态下记录首个 `delta`、完整 `done`、引用准确性和用量。GitHub `dev` 已同步 `ddb5375`、`d28415f`、`b0a3c77`，正式发布等待明确指令。
+
 ## 2026-12-25 · 1.14.3 复合回答完整性和来源筛选，仅测试站
 
 Java 和 Python 已更新到测试站，同版测试日志第 4 项已登记。备份 /srv/backup/releases/integrity-dev-vQTYjJ4n。复合学习问答在引用核验后检查题数、每日安排和部分概念限定，保留严格材料边界。只对明确的下载页访问故障独立分流。Java 统一筛选来源，历史对话展示时再筛，不改历史记录、页面样式和笔记。正式应用与配置未发布。
