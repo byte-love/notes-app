@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import httpx
 from langchain_deepseek import ChatDeepSeek
 
-from multi_query import MultiQueryRetriever, expand, merge, parse_rewrites, rewrite_prompt
+from multi_query import MultiQueryRetriever, confident_match, expand, merge, parse_rewrites, rewrite_prompt
 
 
 class Queries(unittest.TestCase):
@@ -44,6 +44,25 @@ class Queries(unittest.TestCase):
         self.assertEqual(4, len(rows))
         self.assertEqual({1, 3, 4}, {r[0] for r in rows[:3]})
         self.assertEqual(row(2)[:5], rows[3][:5])
+
+    def test_confident_match_skips_rewrite_but_weak_match_does_not(self):
+        strong = (1, 0, {"title": "Redis 持久化", "heading": "AOF 写操作"},
+                  "AOF 记录写操作，恢复时重放日志。", "", 0.6, 0.9)
+        self.assertTrue(confident_match("Redis 持久化中的 AOF 如何恢复？", [strong]))
+        weak = (1, 0, {"title": "Redis", "heading": ""},
+                "这里介绍缓存的基本概念。", "", 0.6, 0.9)
+        self.assertFalse(confident_match("Redis 持久化中的 AOF 如何恢复？", [weak]))
+
+        db = Mock()
+        db.execute.return_value.fetchall.return_value = [(1,)]
+        engine = MultiQueryRetriever(None)
+        engine.hybrid.candidates = Mock(return_value=[strong])
+        model = Mock()
+        stats = {}
+        engine.search(db, 7, {(7, 1): ("rev", None)},
+                      "Redis 持久化中的 AOF 如何恢复？", model=model, stats=stats)
+        model.invoke.assert_not_called()
+        self.assertEqual(1, stats["routes"])
 
     def test_provider_and_graph(self):
         sent = []

@@ -331,9 +331,17 @@ async def generate(state, ctx, *, final):
     async with asyncio.timeout(120):
         if ctx.streaming and not final:
             held = []
+            cleaned = []
             # Stream long answers immediately, but keep the same verified links
             # in the completed graph message as in the text delivered to Java.
-            filtered = bool(ctx.citations)
+            # Public grounding only validates numbered anchors and can safely
+            # pass its cleaned chunks through as they arrive.  Personal note
+            # evidence still stays buffered because its sentence checker may
+            # remove an unsupported claim together with its citation.  This
+            # preserves the accuracy guard for private material while letting
+            # ordinary knowledge answers show their first tokens immediately
+            # after the retrieval preflight.
+            filtered = bool(ctx.citations and ctx.citations.personal)
             chunks = []
             thinking = False
             async for chunk in model.astream(request_messages):
@@ -343,6 +351,8 @@ async def generate(state, ctx, *, final):
                 text = ctx.citations.feed(chunk.text) if ctx.citations and chunk.text else chunk.text
                 if text:
                     visible |= bool(text.strip())
+                    if ctx.citations:
+                        cleaned.append(text)
                     if buffer_answer or filtered:
                         held.append(text)
                     if not buffer_answer:
@@ -358,12 +368,18 @@ async def generate(state, ctx, *, final):
                 tail = ctx.citations.feed("", final=True)
                 if tail:
                     visible |= bool(tail.strip())
+                    if ctx.citations:
+                        cleaned.append(tail)
                     if buffer_answer or filtered:
                         held.append(tail)
                     if not buffer_answer:
                         await ctx.socket.send_json({"type": "delta", "value": tail})
-            if buffer_answer or (filtered and not answer.tool_calls):
-                content = "" if answer.tool_calls else "".join(held)
+            if (buffer_answer or filtered or ctx.citations) and not answer.tool_calls:
+                # Keep the graph state aligned with what was emitted after
+                # citation sanitisation. Public citations are streamed, while
+                # private citations remain in `held` until the sentence guard
+                # has accepted them.
+                content = "".join(held if (buffer_answer or filtered) else cleaned)
                 if hold:
                     content = check_draft_claim(content, False)
                 visible = bool(content.strip())

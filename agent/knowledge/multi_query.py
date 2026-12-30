@@ -3,7 +3,7 @@ import json
 import re
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Optional, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
@@ -11,7 +11,7 @@ from psycopg.types.json import Jsonb
 
 from hybrid import HybridRetriever
 from ranking import normalize
-from rerank import rerank
+from rerank import keywords, rerank
 
 
 PROMPT = ("检索改写测试。仅根据每个问句自身独立改写成两条笔记检索词，不回答问题，不调用工具，不搜索，不写入。"
@@ -109,6 +109,7 @@ def merge(routes, limit):
 class State(TypedDict):
     query: str
     variants: list[str]
+    base: Optional[list]
 
 
 @dataclass
@@ -123,6 +124,11 @@ class Request:
 
 
 def rewrite_query(state: State, runtime: Runtime[Request]):
+    # The first local hybrid pass is already available here. If it contains
+    # strong evidence, a second model call is unlikely to improve the result
+    # enough to justify its latency. Ambiguous matches keep the old rewrite.
+    if confident_match(state["query"], state.get("base", ())):
+        return {"variants": []}
     return {"variants": expand(state["query"], runtime.context.model)}
 
 
@@ -143,8 +149,13 @@ class MultiQueryRetriever:
     def _retrieve(self, state: State, runtime: Runtime[Request]):
         req = runtime.context
         # Keep note text out of graph state. Execute sequentially on one limited CPU.
-        for q in [state["query"], *state["variants"]]:
+        routes = []
+        if state.get("base") is not None:
+            routes.append((state["query"], state["base"]))
+        for q in ([] if routes else [state["query"]]) + state["variants"]:
             candidates = self.hybrid.candidates(req.db, req.owner, req.current, q)
+            routes.append((q, candidates))
+        for q, candidates in routes:
             req.routes.append((q, rerank(q, candidates, limit=15)))
         return {}
 
@@ -164,7 +175,28 @@ class MultiQueryRetriever:
         if not any(uid == owner for uid, _ in current):
             return []
         request = Request(db, owner, current, model, limit, [], [])
-        self.graph.invoke({"query": query, "variants": []}, context=request)
+        base = self.hybrid.candidates(db, owner, current, query)
+        self.graph.invoke({"query": query, "variants": [], "base": base}, context=request)
         if stats is not None:
             stats["routes"] = len(request.routes)
+            stats["rewrite"] = 0 if confident_match(query, base) else 1
         return request.results
+
+
+def confident_match(query, candidates):
+    """Conservative local confidence check for skipping query rewriting."""
+    if not candidates or not isinstance(query, str) or not query.strip():
+        return False
+    _, _, meta, excerpt, _, _, _ = candidates[0]
+    title = "\n".join((meta.get("title", ""), meta.get("heading", "")))
+    haystack = normalize(title + "\n" + excerpt)
+    needle = normalize(query).strip(" ?!？。！")
+    if len(needle) >= 4 and needle in haystack:
+        return True
+    wanted = keywords(query)
+    if len(wanted) < 2:
+        return False
+    title_hits = wanted & keywords(title)
+    body_hits = wanted & keywords(excerpt)
+    overlap = title_hits | body_hits
+    return bool(title_hits and body_hits) and len(overlap) >= 2 and len(overlap) * 2 >= len(wanted)

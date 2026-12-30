@@ -116,6 +116,7 @@
     const imgCache = {};
     const idb = (() => {
         let db = null;
+        let opening = null;
         const open = () => new Promise((resolve, reject) => {
             const req = indexedDB.open('agent-img', 1);
             req.onupgradeneeded = () => req.result.createObjectStore('img');
@@ -125,10 +126,18 @@
             };
             req.onerror = () => reject(req.error);
         });
+        const openStore = async () => {
+            if (db) return db;
+            // Multiple image reads can start together when a long chat is
+            // opened. Share one open operation instead of queuing duplicate
+            // IndexedDB connections.
+            opening ??= open().finally(() => { opening = null; });
+            return opening;
+        };
         return {
             async put(dataUrl) {
                 if (!('indexedDB' in window)) throw new Error('no idb');
-                const store = await (db ? Promise.resolve(db) : open());
+                const store = await openStore();
                 return new Promise((resolve, reject) => {
                     const tx = store.transaction('img', 'readwrite');
                     const id = uid();
@@ -139,7 +148,7 @@
             },
             async get(id) {
                 if (!('indexedDB' in window)) return null;
-                const store = await (db ? Promise.resolve(db) : open());
+                const store = await openStore();
                 return new Promise((resolve) => {
                     const tx = store.transaction('img', 'readonly');
                     const req = tx.objectStore('img').get(id);
@@ -203,15 +212,20 @@
     }
 
     const hydrate = async (c) => {
+        const reads = [];
+        const pending = new Set();
         for (const m of c.messages) {
             if (!Array.isArray(m.content)) continue;
             for (const b of m.content) {
-                if (b.type === 'image' && b.id && !imgCache[b.id]) {
-                    const url = await idb.get(b.id);
-                    if (url) imgCache[b.id] = url;
+                if (b.type === 'image' && b.id && !imgCache[b.id] && !pending.has(b.id)) {
+                    pending.add(b.id);
+                    reads.push(idb.get(b.id).then(url => {
+                        if (url) imgCache[b.id] = url;
+                    }));
                 }
             }
         }
+        if (reads.length) await Promise.all(reads);
     };
 
     // Same-chat, extractive memory. Only compact messages as they leave local
@@ -1932,7 +1946,13 @@
             } else {
                 stage.textContent = '正在等待模型回复…';
                 const res = await fetch(App.root + '/api/agent/chat/stream', {
-                    method:'POST', credentials:'same-origin', headers, body:JSON.stringify(payload), signal
+                    method:'POST', credentials:'same-origin',
+                    headers: {
+                        ...headers,
+                        'Accept': 'application/x-ndjson',
+                        'Cache-Control': 'no-cache',
+                    },
+                    body:JSON.stringify(payload), signal
                 });
                 if (res.ok) data = await readReply(res, update);
                 else {
