@@ -210,6 +210,10 @@
         if (!chats.length) chats.push(chat);
         activeId = chat.id;
     }
+    // Server synchronization is assigned after the UI helpers are ready. Keeping
+    // this as a no-op during boot lets the existing local-only initialization
+    // continue to work if the network is unavailable.
+    let scheduleRemoteSync = () => {};
 
     const hydrate = async (c) => {
         const reads = [];
@@ -291,6 +295,56 @@
             saveJson(CHATS, chats);
         }
         writeRaw(ACTIVE, chat.id);
+        scheduleRemoteSync();
+    };
+
+    const syncTextOf = (content) => {
+        if (typeof content === 'string') return content;
+        if (!Array.isArray(content)) return '';
+        return content.map((block) => {
+            if (!block || typeof block !== 'object') return '';
+            if (block.type === 'text' || block.type === 'quote') return block.text || '';
+            if (block.type === 'file') return `文件 ${block.name || '附件'}：\n${block.text || ''}`;
+            if (block.type === 'image') return '[图片仅保存在原设备，当前设备不可用]';
+            return '';
+        }).filter(Boolean).join('\n\n');
+    };
+
+    const syncMetadata = (message) => {
+        const metadata = {};
+        if (message.reference?.slug && message.reference?.title) {
+            metadata.reference = {slug: message.reference.slug, title: message.reference.title};
+        }
+        if (Array.isArray(message.sources)) {
+            metadata.sources = message.sources.map((source) => ({
+                id: source.id, title: source.title, path: source.path, url: source.url, anchor: source.anchor,
+            })).filter((source) => source.id != null && (source.title || source.path || source.url));
+        }
+        if (Array.isArray(message.directoryNext)) metadata.directoryNext = message.directoryNext.slice(0, 501);
+        if (Array.isArray(message.directoryIds)) metadata.directoryIds = message.directoryIds.slice(0, 501);
+        return metadata;
+    };
+
+    const syncSnapshot = (c) => {
+        c.messages.forEach((message, index) => {
+            if (!message.id) message.id = uid();
+            if (!message.role || !['user', 'assistant'].includes(message.role)) return;
+            message._syncSeq = index;
+        });
+        return {
+            clientId: c.id,
+            title: c.title || '',
+            pinned: !!c.pinned,
+            at: c.at || Date.now(),
+            messages: c.messages.filter((message) => ['user', 'assistant'].includes(message.role))
+                .slice(-2000).map((message, index) => ({
+                    clientId: message.id,
+                    seq: Number.isInteger(message._syncSeq) ? message._syncSeq : index,
+                    role: message.role,
+                    content: syncTextOf(message.content).slice(0, 20000),
+                    metadata: syncMetadata(message),
+                })),
+        };
     };
 
     const apiContent = (content) => {
@@ -1326,6 +1380,8 @@
                     activeId = chat.id;
                 }
                 saveChats();
+                remoteDelete(App.root + '/api/agent/conversations/' + encodeURIComponent(c.id)
+                    + '?at=' + encodeURIComponent(Date.now())).catch(() => {});
                 renderChatList();
                 renderAll();
             });
@@ -1826,6 +1882,151 @@
         return res;
     };
 
+    let remoteSyncing = false;
+    let remoteSyncTimer;
+    const remoteHeaders = () => ({
+        'X-Agent-Account': encodeURIComponent(user),
+        'X-CSRF-TOKEN': App.csrf(),
+    });
+    const remoteGet = async (url) => {
+        const response = await fetch(url, {
+            credentials: 'same-origin',
+            headers: remoteHeaders(),
+            cache: 'no-store',
+        });
+        if (!response.ok) throw new Error('会话同步暂不可用');
+        return response.json();
+    };
+    const remoteDelete = async (url) => {
+        const call = () => fetch(url, {
+            method: 'DELETE',
+            credentials: 'same-origin',
+            headers: remoteHeaders(),
+        });
+        let response = await call();
+        if (response.status === 403) {
+            await App.refreshCsrf();
+            response = await call();
+        }
+        if (!response.ok) throw new Error('删除会话同步失败');
+    };
+    const serverMessage = (message) => {
+        const metadata = message.metadata && typeof message.metadata === 'object' ? message.metadata : {};
+        const local = {
+            id: message.clientId,
+            role: message.role,
+            content: message.content || '',
+        };
+        if (metadata.reference) local.reference = metadata.reference;
+        if (Array.isArray(metadata.sources)) local.sources = metadata.sources;
+        if (Array.isArray(metadata.directoryNext)) local.directoryNext = metadata.directoryNext;
+        if (Array.isArray(metadata.directoryIds)) local.directoryIds = metadata.directoryIds;
+        return local;
+    };
+    const mergeServerConversation = (local, remote) => {
+        const localById = new Map((local?.messages || []).filter(m => m?.id).map(m => [m.id, m]));
+        const merged = [];
+        for (const message of remote.messages || []) {
+            const current = localById.get(message.clientId);
+            merged.push(current || serverMessage(message));
+            localById.delete(message.clientId);
+        }
+        // Messages are append-only. Keep local-only messages after the server
+        // sequence so an offline send is not lost during a later pull.
+        merged.push(...localById.values());
+        const result = local || newChat();
+        result.messages = merged.slice(-2000);
+        const localAt = local?.at || 0;
+        if (!local || (remote.at || 0) >= localAt) {
+            result.title = remote.title || '';
+            result.pinned = !!remote.pinned;
+            result.at = Math.max(localAt, remote.at || 0, remote.updatedAt || 0);
+        } else {
+            result.at = Math.max(localAt, remote.updatedAt || 0);
+        }
+        return result;
+    };
+    const syncOneConversation = async (conversation) => {
+        const response = await post(
+            App.root + '/api/agent/conversations/' + encodeURIComponent(conversation.id) + '/sync',
+            syncSnapshot(conversation),
+            {'X-Agent-Account': encodeURIComponent(user)}
+        );
+        if (!response.ok) throw new Error('会话同步暂不可用');
+        return response.json();
+    };
+    const syncRemoteChats = async () => {
+        if (remoteSyncing) return;
+        remoteSyncing = true;
+        try {
+            const listing = await remoteGet(App.root + '/api/agent/conversations');
+            const remoteMap = new Map((Array.isArray(listing) ? listing : [])
+                .map(row => [row.clientId, row]));
+            const localMap = new Map(chats.map(c => [c.id, c]));
+            let changed = false;
+            // Migrate existing local text history once, and send only local
+            // conversations that contain newer messages or metadata.
+            for (const local of [...chats]) {
+                const remote = remoteMap.get(local.id);
+                if (remote?.deleted) {
+                    chats = chats.filter(c => c.id !== local.id);
+                    localMap.delete(local.id);
+                    changed = true;
+                    continue;
+                }
+                if (!remote || (local.at || 0) > (remote.at || 0)
+                        || local.messages.length > (remote.messageCount || 0)) {
+                    const saved = await syncOneConversation(local);
+                    remoteMap.set(local.id, saved);
+                }
+            }
+            for (const [id, remote] of remoteMap) {
+                if (remote.deleted) continue;
+                let local = localMap.get(id);
+                if (!local) {
+                    const detail = await remoteGet(App.root + '/api/agent/conversations/' + encodeURIComponent(id));
+                    local = mergeServerConversation(null, detail);
+                    chats.push(local);
+                    localMap.set(id, local);
+                    changed = true;
+                    continue;
+                }
+                if ((remote.messageCount || 0) > local.messages.length
+                        || (remote.at || 0) > (local.at || 0)) {
+                    const detail = await remoteGet(App.root + '/api/agent/conversations/' + encodeURIComponent(id));
+                    mergeServerConversation(local, detail);
+                    changed = true;
+                }
+            }
+            if (!chats.length) {
+                chats.push(newChat());
+                changed = true;
+            }
+            const active = chats.find(c => c.id === activeId);
+            if (active) chat = active;
+            else {
+                chat = chats[0];
+                activeId = chat.id;
+                changed = true;
+            }
+            if (changed) {
+                saveJson(CHATS, chats);
+                writeRaw(ACTIVE, chat.id);
+                if (!panel.hidden) renderAll();
+            }
+        } catch (e) {
+            // Local history remains available when the server or network is
+            // unavailable. A later save/open retries the sync.
+        } finally {
+            remoteSyncing = false;
+        }
+    };
+    scheduleRemoteSync = () => {
+        if (remoteSyncing) return;
+        clearTimeout(remoteSyncTimer);
+        remoteSyncTimer = setTimeout(() => syncRemoteChats(), 700);
+    };
+
     const thinking = () => {
         const el = document.createElement('div');
         el.className = 'ai-msg ai-thinking';
@@ -2304,6 +2505,7 @@
         if (!await AssistantName.open()) return;
         renderName();
         await refreshKey();
+        await syncRemoteChats();
         panel.hidden = false;
         watchBack();
         fab.setAttribute('aria-expanded', 'true');

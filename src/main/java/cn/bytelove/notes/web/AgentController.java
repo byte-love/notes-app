@@ -114,6 +114,11 @@ public class AgentController {
     private static final int CONTEXT_LIMIT = 1_000_000;
     private static final int MAX_IMAGES = 6;
     private static final int MAX_IMAGE_CHARS = 16 * 1024 * 1024;
+    private static final int MAX_SYNC_CONVERSATIONS = 100;
+    private static final int MAX_SYNC_MESSAGES = 2_000;
+    private static final int MAX_SYNC_MESSAGE_CHARS = 20_000;
+    private static final int MAX_SYNC_TOTAL_CHARS = 1_000_000;
+    private static final int MAX_SYNC_METADATA_CHARS = 24_000;
     private static final long PROPOSAL_TTL = 30 * 60 * 1000L;
     private static final DateTimeFormatter STAMP =
             DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneId.systemDefault());
@@ -283,6 +288,12 @@ public class AgentController {
 
     public record ReferenceOption(String slug, String title, String label) {}
 
+    public record ConversationSync(String clientId, String title, boolean pinned, long at,
+                                   List<ConversationMessage> messages) {}
+
+    public record ConversationMessage(String clientId, int seq, String role, String content,
+                                      JsonNode metadata) {}
+
     @GetMapping("/api/agent/references")
     @ResponseBody
     public ResponseEntity<List<ReferenceOption>> references(Authentication auth,
@@ -306,6 +317,192 @@ public class AgentController {
             return new ReferenceOption(rs.getString("slug"), rs.getString("title"), category == null ? label : category);
         }, owner, term, term);
         return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(rows);
+    }
+
+    /**
+     * The assistant's visible history is text-only and scoped to the authenticated
+     * account. Browser IndexedDB remains the only place where image data lives.
+     */
+    @GetMapping("/api/agent/conversations")
+    @ResponseBody
+    public ResponseEntity<List<Map<String, Object>>> conversations(Authentication auth) {
+        long owner = requireUser(auth);
+        List<Map<String, Object>> rows = jdbc.query("""
+                select c.client_id, c.title, c.pinned, c.client_at, c.updated_at, c.deleted_at,
+                       count(m.id) as message_count
+                  from assistant_conversation c
+                  left join assistant_message m on m.conversation_id = c.id
+                 where c.user_id = ?
+                 group by c.id
+                 order by (c.deleted_at is not null), c.pinned desc, c.updated_at desc, c.id desc
+                 limit ?
+                """, (rs, row) -> {
+            Map<String, Object> value = new LinkedHashMap<>();
+            value.put("clientId", rs.getString("client_id"));
+            value.put("title", rs.getString("title"));
+            value.put("pinned", rs.getBoolean("pinned"));
+            value.put("at", rs.getLong("client_at"));
+            value.put("updatedAt", rs.getTimestamp("updated_at").toInstant().toEpochMilli());
+            value.put("deleted", rs.getTimestamp("deleted_at") != null);
+            value.put("messageCount", rs.getInt("message_count"));
+            return value;
+        }, owner, MAX_SYNC_CONVERSATIONS);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(rows);
+    }
+
+    @GetMapping("/api/agent/conversations/{clientId}")
+    @ResponseBody
+    public ResponseEntity<Map<String, Object>> conversation(Authentication auth,
+                                                            @PathVariable String clientId) {
+        long owner = requireUser(auth);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(conversationDetail(owner, validConversationId(clientId)));
+    }
+
+    @PostMapping("/api/agent/conversations/{clientId}/sync")
+    @ResponseBody
+    @Transactional
+    public ResponseEntity<Map<String, Object>> syncConversation(Authentication auth,
+                                                                @PathVariable String clientId,
+                                                                @RequestBody ConversationSync in) {
+        long owner = requireUser(auth);
+        String id = validConversationId(clientId);
+        if (in == null || !id.equals(validConversationId(in.clientId()))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "会话标识无效");
+        }
+        String title = in.title() == null ? "" : in.title().strip();
+        if (title.length() > MAX_TITLE) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "会话标题过长");
+        List<ConversationMessage> messages = in.messages() == null ? List.of() : in.messages();
+        if (messages.size() > MAX_SYNC_MESSAGES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "单个会话消息过多");
+        }
+        Boolean exists = jdbc.queryForObject(
+                "select exists(select 1 from assistant_conversation where user_id=? and client_id=?)",
+                Boolean.class, owner, id);
+        if (!Boolean.TRUE.equals(exists)) {
+            Integer count = jdbc.queryForObject(
+                    "select count(*) from assistant_conversation where user_id=? and deleted_at is null",
+                    Integer.class, owner);
+            if (count != null && count >= MAX_SYNC_CONVERSATIONS) {
+                throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "会话数量已达上限");
+            }
+        }
+        long at = Math.max(0L, in.at());
+        int totalChars = 0;
+        jdbc.update("""
+                insert into assistant_conversation(user_id, client_id, title, pinned, client_at)
+                values (?, ?, ?, ?, ?)
+                on conflict (user_id, client_id) do update set
+                    title = case when excluded.client_at >= assistant_conversation.client_at
+                                 then excluded.title else assistant_conversation.title end,
+                    pinned = case when excluded.client_at >= assistant_conversation.client_at
+                                  then excluded.pinned else assistant_conversation.pinned end,
+                    client_at = greatest(assistant_conversation.client_at, excluded.client_at),
+                    deleted_at = case when excluded.client_at >= assistant_conversation.client_at
+                                      then null else assistant_conversation.deleted_at end,
+                    updated_at = case when excluded.client_at >= assistant_conversation.client_at
+                                      then now() else assistant_conversation.updated_at end
+                """, owner, id, title, in.pinned(), at);
+        Long conversationId = jdbc.queryForObject(
+                "select id from assistant_conversation where user_id=? and client_id=?",
+                Long.class, owner, id);
+        for (int index = 0; index < messages.size(); index++) {
+            ConversationMessage message = messages.get(index);
+            String messageId = validConversationId(message == null ? null : message.clientId());
+            String role = message.role() == null ? "" : message.role().strip();
+            if (!Set.of("user", "assistant").contains(role)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "消息角色无效");
+            }
+            String content = message.content() == null ? "" : message.content();
+            if (content.length() > MAX_SYNC_MESSAGE_CHARS) {
+                throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "单条消息过长");
+            }
+            totalChars += content.length();
+            if (totalChars > MAX_SYNC_TOTAL_CHARS) {
+                throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "会话内容过大");
+            }
+            JsonNode metadata = message.metadata() == null || !message.metadata().isObject()
+                    ? mapper.createObjectNode() : message.metadata();
+            String metadataText;
+            try {
+                metadataText = mapper.writeValueAsString(metadata);
+            } catch (Exception e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "消息附加信息无效");
+            }
+            if (metadataText.length() > MAX_SYNC_METADATA_CHARS) {
+                throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "消息附加信息过长");
+            }
+            int seq = Math.max(0, message.seq());
+            jdbc.update("""
+                    insert into assistant_message(conversation_id, client_id, seq, role, content, metadata)
+                    values (?, ?, ?, ?, ?, cast(? as jsonb))
+                    on conflict (conversation_id, client_id) do update set
+                        seq=excluded.seq, role=excluded.role, content=excluded.content,
+                        metadata=excluded.metadata
+                    """, conversationId, messageId, seq, role, content, metadataText);
+        }
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(conversationDetail(owner, id));
+    }
+
+    @DeleteMapping("/api/agent/conversations/{clientId}")
+    @ResponseBody
+    @Transactional
+    public Map<String, Boolean> deleteConversation(Authentication auth, @PathVariable String clientId,
+                                                   @RequestParam(defaultValue = "0") long at) {
+        long owner = requireUser(auth);
+        String id = validConversationId(clientId);
+        jdbc.update("""
+                update assistant_conversation
+                   set deleted_at=now(), client_at=greatest(client_at, ?), updated_at=now()
+                 where user_id=? and client_id=? and deleted_at is null
+                """, Math.max(0L, at), owner, id);
+        return Map.of("ok", true);
+    }
+
+    private String validConversationId(String value) {
+        if (value == null || !value.matches("[A-Za-z0-9_-]{1,80}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "会话标识无效");
+        }
+        return value;
+    }
+
+    private Map<String, Object> conversationDetail(long owner, String clientId) {
+        Map<String, Object> result = jdbc.query("""
+                select client_id, title, pinned, client_at, updated_at
+                  from assistant_conversation
+                 where user_id=? and client_id=? and deleted_at is null
+                """, rs -> {
+            if (!rs.next()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "会话不存在");
+            Map<String, Object> value = new LinkedHashMap<>();
+            value.put("clientId", rs.getString("client_id"));
+            value.put("title", rs.getString("title"));
+            value.put("pinned", rs.getBoolean("pinned"));
+            value.put("at", rs.getLong("client_at"));
+            value.put("updatedAt", rs.getTimestamp("updated_at").toInstant().toEpochMilli());
+            return value;
+        }, owner, clientId);
+        List<Map<String, Object>> messages = jdbc.query("""
+                select m.client_id, m.seq, m.role, m.content, m.metadata
+                  from assistant_message m
+                  join assistant_conversation c on c.id=m.conversation_id
+                 where c.user_id=? and c.client_id=? and c.deleted_at is null
+                 order by m.seq, m.id
+                """, (rs, row) -> {
+            Map<String, Object> message = new LinkedHashMap<>();
+            message.put("clientId", rs.getString("client_id"));
+            message.put("seq", rs.getInt("seq"));
+            message.put("role", rs.getString("role"));
+            message.put("content", rs.getString("content"));
+            try {
+                message.put("metadata", mapper.readTree(rs.getString("metadata")));
+            } catch (Exception e) {
+                message.put("metadata", mapper.createObjectNode());
+            }
+            return message;
+        }, owner, clientId);
+        result.put("messages", messages);
+        return result;
     }
 
     @GetMapping("/api/agent/name")
