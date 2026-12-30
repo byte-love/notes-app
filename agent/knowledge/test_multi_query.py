@@ -82,9 +82,11 @@ class Queries(unittest.TestCase):
             engine.hybrid.candidates = Mock(return_value=[])
             self.assertEqual([], engine.search(db, 2, notes, q, model=model))
             self.assertFalse(sent)
-            engine.search(db, 1, notes, q, model=model)
+            stats = {}
+            engine.search(db, 1, notes, q, model=model, stats=stats)
             self.assertEqual([q, "并发控制", "防止同时写入"],
                              [args.args[3] for args in engine.hybrid.candidates.call_args_list])
+            self.assertEqual(3, stats["routes"])
             self.assertEqual(1, len(sent))
             self.assertEqual([{"role": "user", "content": rewrite_prompt([q])}], sent[0]["messages"])
             self.assertNotIn("tools", sent[0])
