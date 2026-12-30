@@ -109,7 +109,6 @@ def merge(routes, limit):
 class State(TypedDict):
     query: str
     variants: list[str]
-    base: Optional[list]
 
 
 @dataclass
@@ -121,13 +120,14 @@ class Request:
     limit: int
     routes: list
     results: list
+    base: Optional[list] = None
 
 
 def rewrite_query(state: State, runtime: Runtime[Request]):
     # The first local hybrid pass is already available here. If it contains
     # strong evidence, a second model call is unlikely to improve the result
     # enough to justify its latency. Ambiguous matches keep the old rewrite.
-    if confident_match(state["query"], state.get("base", ())):
+    if confident_match(state["query"], runtime.context.base or ()):
         return {"variants": []}
     return {"variants": expand(state["query"], runtime.context.model)}
 
@@ -150,8 +150,8 @@ class MultiQueryRetriever:
         req = runtime.context
         # Keep note text out of graph state. Execute sequentially on one limited CPU.
         routes = []
-        if state.get("base") is not None:
-            routes.append((state["query"], state["base"]))
+        if req.base is not None:
+            routes.append((state["query"], req.base))
         for q in ([] if routes else [state["query"]]) + state["variants"]:
             candidates = self.hybrid.candidates(req.db, req.owner, req.current, q)
             routes.append((q, candidates))
@@ -174,9 +174,9 @@ class MultiQueryRetriever:
             raise ValueError("invalid scope or query")
         if not any(uid == owner for uid, _ in current):
             return []
-        request = Request(db, owner, current, model, limit, [], [])
         base = self.hybrid.candidates(db, owner, current, query)
-        self.graph.invoke({"query": query, "variants": [], "base": base}, context=request)
+        request = Request(db, owner, current, model, limit, [], [], base)
+        self.graph.invoke({"query": query, "variants": []}, context=request)
         if stats is not None:
             stats["routes"] = len(request.routes)
             stats["rewrite"] = 0 if confident_match(query, base) else 1
